@@ -15,25 +15,17 @@ export function hashFile(path: string): Promise<string> {
   });
 }
 
-/**
- * Impronta dell'insieme di allegati di un destinatario: sha256 degli hash dei
- * singoli file, ordinati e senza ripetizioni (ordine/nome file irrilevanti).
- * Nessun allegato → null (niente da confrontare). Un allegato comune a più
- * campagne (es. informativa) da solo non basta a fare un doppio invio: conta
- * l'insieme completo.
- */
-export function attachmentFingerprint(fileHashes: string[]): string | null {
-  const unique = [...new Set(fileHashes)].sort();
-  if (unique.length === 0) return null;
-  return createHash('sha256').update(unique.join('\n')).digest('hex');
+/** Hash degli allegati senza ripetizioni, ordinati. */
+export function uniqueHashes(fileHashes: string[]): string[] {
+  return [...new Set(fileHashes)].sort();
 }
 
-export interface FingerprintedRecipient {
+export interface HashedRecipient {
   codiceFiscale: string;
-  fingerprint: string | null;
+  hashes: string[];
 }
 
-export interface PreviousSend extends FingerprintedRecipient {
+export interface PreviousSend extends HashedRecipient {
   campaignId: string;
   campaignName: string;
   createdAt: Date;
@@ -46,24 +38,35 @@ export interface DuplicateSend {
   createdAt: Date;
 }
 
-/** Destinatari del lancio con stesso CF/P.IVA e stessa impronta di un invio precedente. */
-export function findDuplicateSends(current: FingerprintedRecipient[], previous: PreviousSend[]): DuplicateSend[] {
-  const byKey = new Map<string, PreviousSend>();
+const cfKey = (cf: string) => cf.trim().toUpperCase();
+
+/**
+ * Destinatari del lancio con stesso CF/P.IVA a cui almeno uno degli allegati
+ * (stesso sha256) è già stato inviato. Basta un file in comune: rimandare
+ * solo uno degli atti di un invio precedente è comunque un doppio invio (bug
+ * reale: un solo allegato di un invio a due file non veniva bloccato).
+ */
+export function findDuplicateSends(current: HashedRecipient[], previous: PreviousSend[]): DuplicateSend[] {
+  const byCf = new Map<string, PreviousSend[]>();
   for (const p of previous) {
-    if (!p.fingerprint) continue;
-    const key = `${p.codiceFiscale.trim().toUpperCase()}|${p.fingerprint}`;
-    const known = byKey.get(key);
-    if (!known || p.createdAt > known.createdAt) byKey.set(key, p);
+    if (p.hashes.length === 0) continue;
+    const list = byCf.get(cfKey(p.codiceFiscale)) ?? [];
+    list.push(p);
+    byCf.set(cfKey(p.codiceFiscale), list);
   }
   const out: DuplicateSend[] = [];
   const seen = new Set<string>();
   for (const c of current) {
-    if (!c.fingerprint) continue;
-    const key = `${c.codiceFiscale.trim().toUpperCase()}|${c.fingerprint}`;
-    const hit = byKey.get(key);
-    if (!hit || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ codiceFiscale: c.codiceFiscale.trim().toUpperCase(), campaignId: hit.campaignId, campaignName: hit.campaignName, createdAt: hit.createdAt });
+    const cf = cfKey(c.codiceFiscale);
+    if (c.hashes.length === 0 || seen.has(cf)) continue;
+    const mine = new Set(c.hashes);
+    let hit: PreviousSend | undefined;
+    for (const p of byCf.get(cf) ?? []) {
+      if (p.hashes.some((h) => mine.has(h)) && (!hit || p.createdAt > hit.createdAt)) hit = p;
+    }
+    if (!hit) continue;
+    seen.add(cf);
+    out.push({ codiceFiscale: cf, campaignId: hit.campaignId, campaignName: hit.campaignName, createdAt: hit.createdAt });
   }
   return out;
 }

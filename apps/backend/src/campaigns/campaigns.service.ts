@@ -15,7 +15,7 @@ import { AppSettingsService } from '../settings/app-settings.service.js';
 import { processTemplate, processSubjectTemplate, wrapInHtmlLayout, hasValidAttachmentPlaceholders, resolveCitizenPortalUrl, buildParallelChannelNotice, formatAppIoMarkdown } from '../channels/template.helper.js';
 import { getEffectiveRetentionDays } from './retention.util.js';
 import { sendSubjectTooLong } from '../channels/send/send-limits.js';
-import { DUPLICATE_ATTACHMENT_WINDOW_DAYS, attachmentFingerprint, duplicateSendsMessage, findDuplicateSends, hashFile, type PreviousSend } from './attachment-fingerprint.util.js';
+import { DUPLICATE_ATTACHMENT_WINDOW_DAYS, duplicateSendsMessage, findDuplicateSends, hashFile, uniqueHashes, type PreviousSend } from './attachment-hashes.util.js';
 import { getUploadsDir, getUnsignedBackupDir } from '../attachments/attachment-paths.js';
 import { resolveAttachmentsConfig, resolveAttachmentLabel, resolveCustomAttachmentFilename } from '../attachments/attachment.service.js';
 import { resolveSubjectTemplate } from '../channels/subject-mapping.util.js';
@@ -959,14 +959,15 @@ export class CampaignsService {
   }
 
   /**
-   * SEND + CF/P.IVA + stesso insieme di allegati (sha256) già notificato negli
-   * ultimi 30 giorni → messaggio di blocco, altrimenti null. Bug reale: lo
-   * stesso atto notificato 3 volte in 5 minuti alla stessa persona.
-   * L'impronta si salva sui destinatari del lancio; gli invii precedenti senza
-   * impronta (anteriori a questo controllo) la calcolano al volo dai file
-   * ancora presenti e la salvano. Contano solo invii partiti davvero (non
-   * test, non bozza, destinatario non fallito/annullato/saltato): rimandare
-   * un atto dopo un invio fallito resta possibile.
+   * SEND + CF/P.IVA + almeno un allegato identico (sha256) già notificato
+   * negli ultimi 30 giorni → messaggio di blocco, altrimenti null. Bug reale:
+   * lo stesso atto notificato 3 volte in 5 minuti alla stessa persona; poi
+   * uno solo dei due allegati di un invio precedente. Nessun hash salvato:
+   * prima si cercano gli invii SEND precedenti per CF, poi si calcolano gli
+   * hash solo dei destinatari che ne hanno (i file SEND restano sul disco,
+   * la retention non li cancella). Contano solo invii partiti davvero (non
+   * test, non bozza, destinatario non fallito/annullato/saltato, notifica
+   * non annullata/rifiutata da SEND).
    */
   private async checkDuplicateSendAttachments(campaign: Campaign): Promise<string | null> {
     if (campaign.channelType !== 'SEND') return null;
@@ -982,14 +983,19 @@ export class CampaignsService {
     campaign: Campaign,
     recipients: Array<Pick<Recipient, 'id' | 'codiceFiscale' | 'extraData'>>,
   ): Promise<string | null> {
-    if (campaign.channelType !== 'SEND' || recipients.length === 0) return null;
-    const current = await this.fingerprintRecipients(campaign, recipients);
-    const withPrint = current.filter((c) => c.fingerprint);
-    if (withPrint.length === 0) return null;
-
-    const cfs = [...new Set(withPrint.flatMap((c) => [c.codiceFiscale, c.codiceFiscale.trim().toUpperCase()]))];
-    const rows: Array<{ id: string; codice_fiscale: string; extra_data: Record<string, unknown>; attachment_fingerprint: string | null; campaign_id: string; campaign_name: string; channel_config: Record<string, unknown>; created_at: Date }> = await this.recipientRepo.query(
-      `SELECT r.id, r.codice_fiscale, r.extra_data, r.attachment_fingerprint, r.campaign_id, r.created_at AT TIME ZONE 'UTC' AS created_at,
+    if (campaign.channelType !== 'SEND') return null;
+    // Solo destinatari con almeno un allegato sul disco: senza file non c'è
+    // nulla da confrontare, nemmeno la query.
+    const dir = getUploadsDir(campaign.id);
+    const slots = Math.max(resolveAttachmentsConfig(campaign.channelConfig).length, 1);
+    recipients = recipients.filter((r) => Array.from({ length: slots }, (_, i) =>
+      resolveCustomAttachmentFilename({ campaign, extraData: r.extraData } as unknown as Recipient, i),
+    ).some((f) => !!f && fs.existsSync(join(dir, f))));
+    if (recipients.length === 0) return null;
+    const cfKey = (cf: string) => cf.trim().toUpperCase();
+    const cfs = [...new Set(recipients.flatMap((r) => [r.codiceFiscale, cfKey(r.codiceFiscale)]))];
+    const rows: Array<{ id: string; codice_fiscale: string; extra_data: Record<string, unknown>; campaign_id: string; campaign_name: string; channel_config: Record<string, unknown>; created_at: Date }> = await this.recipientRepo.query(
+      `SELECT r.id, r.codice_fiscale, r.extra_data, r.campaign_id, r.created_at AT TIME ZONE 'UTC' AS created_at,
               c.name AS campaign_name, c.channel_config
          FROM recipients r
          JOIN campaigns c ON c.id = r.campaign_id
@@ -999,55 +1005,65 @@ export class CampaignsService {
           AND c.is_test = false
           AND c.status <> 'draft'
           AND r.status NOT IN ('failed', 'cancelled', 'skipped')
-          AND r.created_at > (now() AT TIME ZONE 'UTC') - make_interval(days => $3)`,
+          AND r.created_at > (now() AT TIME ZONE 'UTC') - make_interval(days => $3)
+          -- Notifica annullata/rifiutata da SEND (o annullamento già chiesto
+          -- dal dettaglio notifica): nulla di valido notificato, il reinvio
+          -- corretto non è un doppione.
+          AND NOT EXISTS (
+            SELECT 1 FROM (
+              SELECT a.send_status, a.response_payload FROM notification_attempts a
+               WHERE a.recipient_id = r.id ORDER BY a.attempt_number DESC LIMIT 1
+            ) last
+             WHERE last.send_status IN ('CANCELLED', 'REFUSED')
+                OR last.response_payload ? 'cancellationRequestedAt'
+          )`,
       [cfs, campaign.id, DUPLICATE_ATTACHMENT_WINDOW_DAYS],
     );
+    if (rows.length === 0) return null;
+
+    // Hash solo dove serve: destinatari attuali con un invio precedente allo stesso CF.
+    const previousCfs = new Set(rows.map((r) => cfKey(r.codice_fiscale)));
+    const current = await this.hashRecipientAttachments(campaign, recipients.filter((r) => previousCfs.has(cfKey(r.codiceFiscale))));
+    if (current.every((c) => c.hashes.length === 0)) return null;
 
     const previous: PreviousSend[] = [];
     const byCampaign = new Map<string, typeof rows>();
     for (const row of rows) {
-      if (row.attachment_fingerprint) {
-        previous.push({ codiceFiscale: row.codice_fiscale, fingerprint: row.attachment_fingerprint, campaignId: row.campaign_id, campaignName: row.campaign_name, createdAt: new Date(row.created_at) });
-      } else {
-        const list = byCampaign.get(row.campaign_id) ?? [];
-        list.push(row);
-        byCampaign.set(row.campaign_id, list);
-      }
+      const list = byCampaign.get(row.campaign_id) ?? [];
+      list.push(row);
+      byCampaign.set(row.campaign_id, list);
     }
-    // Invii precedenti senza impronta: calcolo al volo e salvataggio.
     for (const [campaignId, list] of byCampaign) {
       const prevCampaign = { id: campaignId, channelConfig: list[0].channel_config } as Campaign;
-      const computed = await this.fingerprintRecipients(
+      const computed = await this.hashRecipientAttachments(
         prevCampaign,
         list.map((r) => ({ id: r.id, codiceFiscale: r.codice_fiscale, extraData: r.extra_data }) as Recipient),
       );
       computed.forEach((c, i) => {
-        if (!c.fingerprint) return;
         const row = list[i];
-        previous.push({ codiceFiscale: row.codice_fiscale, fingerprint: c.fingerprint, campaignId, campaignName: row.campaign_name, createdAt: new Date(row.created_at) });
+        previous.push({ codiceFiscale: row.codice_fiscale, hashes: c.hashes, campaignId, campaignName: row.campaign_name, createdAt: new Date(row.created_at) });
       });
     }
 
-    const duplicates = findDuplicateSends(withPrint, previous);
+    const duplicates = findDuplicateSends(current, previous);
     return duplicates.length > 0 ? duplicateSendsMessage(duplicates) : null;
   }
 
   /**
-   * Impronta allegati per destinatario (null se non ha allegati o se un file
-   * manca, es. già cancellato dalla retention), salvata sulla riga. Hash per
-   * file in cache: un allegato comune a tutta la campagna si legge una volta.
+   * sha256 di ogni allegato del destinatario (file mancante saltato, non
+   * annulla gli altri). Hash per file in cache: un allegato comune a tutta
+   * la campagna si legge una volta.
    */
-  private async fingerprintRecipients(
+  private async hashRecipientAttachments(
     campaign: Campaign,
     recipients: Array<Pick<Recipient, 'id' | 'codiceFiscale' | 'extraData'>>,
-  ): Promise<Array<{ id: string; codiceFiscale: string; fingerprint: string | null }>> {
+  ): Promise<Array<{ id: string; codiceFiscale: string; hashes: string[] }>> {
     const dir = getUploadsDir(campaign.id);
     const count = Math.max(resolveAttachmentsConfig(campaign.channelConfig).length, 1);
     const cache = new Map<string, string | null>();
-    const out: Array<{ id: string; codiceFiscale: string; fingerprint: string | null }> = [];
+    const out: Array<{ id: string; codiceFiscale: string; hashes: string[] }> = [];
     for (const r of recipients) {
       const hashes: string[] = [];
-      let missing = false;
       for (let i = 0; i < count; i++) {
         const filename = resolveCustomAttachmentFilename({ campaign, extraData: r.extraData } as unknown as Recipient, i);
         if (!filename) continue;
@@ -1057,19 +1073,8 @@ export class CampaignsService {
         }
         const h = cache.get(filename);
         if (h) hashes.push(h);
-        else missing = true;
       }
-      out.push({ id: r.id, codiceFiscale: r.codiceFiscale, fingerprint: missing ? null : attachmentFingerprint(hashes) });
-    }
-    const toSave = out.filter((o) => o.fingerprint);
-    for (let i = 0; i < toSave.length; i += 1000) {
-      const chunk = toSave.slice(i, i + 1000);
-      await this.recipientRepo.query(
-        `UPDATE recipients r SET attachment_fingerprint = v.fp
-           FROM unnest($1::uuid[], $2::varchar[]) AS v(id, fp)
-          WHERE r.id = v.id`,
-        [chunk.map((c) => c.id), chunk.map((c) => c.fingerprint)],
-      );
+      out.push({ id: r.id, codiceFiscale: r.codiceFiscale, hashes: uniqueHashes(hashes) });
     }
     return out;
   }
@@ -4449,17 +4454,8 @@ export class CampaignsService {
     };
   }
 
-  /**
-   * Campagna avviata in cui nessun invio è mai arrivato al provider: tutti i
-   * destinatari falliti/annullati/saltati e nessun tentativo con IUN SEND,
-   * raccomandata accettata/tracciata o data di invio. Nulla è stato
-   * notificato, quindi anche se a valore legale si può eliminare (bug reale:
-   * campagna SEND fallita per oggetto troppo lungo, non eliminabile).
-   * Campagna in corso (QUEUED/RUNNING/CHECKING_INAD) mai: un reinvio può
-   * essere in volo.
-   */
-  private async isNeverDelivered(campaign: Campaign): Promise<boolean> {
-    if (![CampaignStatus.COMPLETED, CampaignStatus.FAILED, CampaignStatus.CANCELLED].includes(campaign.status)) return false;
+  /** Destinatari totali, ancora aperti (non falliti/annullati/saltati) e tentativi arrivati al provider. */
+  private async deliveryCounts(campaignId: string): Promise<{ total: number; open: number; delivered: number }> {
     const [row]: Array<{ total: string; open: string; delivered: string }> = await this.recipientRepo.query(
       `SELECT
          (SELECT count(*) FROM recipients r WHERE r.campaign_id = $1) AS total,
@@ -4469,17 +4465,50 @@ export class CampaignsService {
            WHERE r.campaign_id = $1
              AND (a.iun IS NOT NULL OR a.postal_acceptance_id IS NOT NULL
                   OR a.postal_tracking_id IS NOT NULL OR a.sent_at IS NOT NULL)) AS delivered`,
-      [campaign.id],
+      [campaignId],
     );
-    return Number(row?.total ?? 0) > 0 && Number(row.open) === 0 && Number(row.delivered) === 0;
+    return { total: Number(row?.total ?? 0), open: Number(row?.open ?? 0), delivered: Number(row?.delivered ?? 0) };
+  }
+
+  /**
+   * Campagna avviata in cui nessun invio è mai arrivato al provider: tutti i
+   * destinatari falliti/annullati/saltati e nessun tentativo con IUN SEND,
+   * raccomandata accettata/tracciata o data di invio. Nulla è stato
+   * notificato, quindi anche se a valore legale si può eliminare (bug reale:
+   * campagna SEND fallita per oggetto troppo lungo, non eliminabile).
+   * Campagna in corso (QUEUED/RUNNING/CHECKING_INAD) mai: remove() la annulla
+   * prima di chiederlo.
+   */
+  private async isNeverDelivered(campaign: Campaign): Promise<boolean> {
+    if (![CampaignStatus.COMPLETED, CampaignStatus.FAILED, CampaignStatus.CANCELLED].includes(campaign.status)) return false;
+    const { total, open, delivered } = await this.deliveryCounts(campaign.id);
+    return total > 0 && open === 0 && delivered === 0;
   }
 
   async remove(campaignId: string, requester: CampaignRequester): Promise<{ deleted: true }> {
-    const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
+    let campaign = await this.campaignRepo.findOneBy({ id: campaignId });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
     this.assertOwnership(campaign, requester);
-    if (isCampaignLegalValue(campaign) && campaign.status !== CampaignStatus.DRAFT && !(await this.isNeverDelivered(campaign))) {
-      throw new BadRequestException('Campagna a valore legale: eliminazione non consentita per campagne avviate');
+    const legalValue = isCampaignLegalValue(campaign);
+    const legalBlocked = 'Campagna a valore legale: eliminazione non consentita per campagne avviate';
+
+    // Campagna ancora in coda/in corso: si annulla prima di eliminarla (job
+    // rimossi, nessun invio parte più). Valore legale: solo se nessun invio è
+    // già arrivato al provider — controllato PRIMA di annullare, per non
+    // fermare una campagna che poi non si potrebbe comunque eliminare.
+    if ([CampaignStatus.QUEUED, CampaignStatus.CHECKING_INAD, CampaignStatus.RUNNING].includes(campaign.status)) {
+      if (legalValue && (await this.deliveryCounts(campaignId)).delivered > 0) {
+        throw new BadRequestException(legalBlocked);
+      }
+      await this.cancel(campaignId, requester);
+      campaign = (await this.campaignRepo.findOneBy({ id: campaignId })) ?? campaign;
+      if (legalValue && !(await this.isNeverDelivered(campaign))) {
+        throw new BadRequestException(
+          'Campagna annullata, ma alcuni invii erano già in elaborazione: riprova a eliminarla tra qualche minuto. Se nel frattempo un invio arriva a destinazione, la campagna resta nello storico.',
+        );
+      }
+    } else if (legalValue && campaign.status !== CampaignStatus.DRAFT && !(await this.isNeverDelivered(campaign))) {
+      throw new BadRequestException(legalBlocked);
     }
 
     const linkedTestCampaign = await this.campaignRepo.findOneBy({ parentCampaignId: campaignId, isTest: true });

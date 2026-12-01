@@ -38,6 +38,57 @@ describe('SendLegalFactsService', () => {
     service = module.get(SendLegalFactsService);
   });
 
+  const timelineRes = (categories: string[]) => ({
+    ok: true,
+    status: 200,
+    text: () => Promise.resolve(JSON.stringify({ timeline: categories.map((category) => ({ category })) })),
+  });
+
+  it('cancelNotification: PUT su delivery-push/v2.0/notifications/cancel/{iun} con x-api-key e voucher', async () => {
+    mockFetch.mockResolvedValueOnce(timelineRes(['REQUEST_ACCEPTED', 'SEND_COURTESY_MESSAGE']));
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 202,
+      text: () => Promise.resolve(JSON.stringify({ status: 'OK', details: [{ code: 'NOTIFICATION_CANCELLATION_ACCEPTED', level: 'INFO' }] })),
+    });
+    const result = await service.cancelNotification('ABCD-EFGH-IJKL-202612-A-1');
+    expect(mockFetch.mock.calls[0][0]).toBe('https://send.test/delivery/v2.9/notifications/sent/ABCD-EFGH-IJKL-202612-A-1');
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://send.test/delivery-push/v2.0/notifications/cancel/ABCD-EFGH-IJKL-202612-A-1',
+      { method: 'PUT', headers: { 'x-api-key': 'apikey-abc', Authorization: 'Bearer voucher-abc' } },
+    );
+    expect(result).toEqual({ status: 'OK', details: [{ code: 'NOTIFICATION_CANCELLATION_ACCEPTED', level: 'INFO' }] });
+  });
+
+  it('cancelNotification: notifica già aperta o raccomandata partita → rifiutata, nessuna PUT', async () => {
+    mockFetch.mockResolvedValueOnce(timelineRes(['REQUEST_ACCEPTED', 'NOTIFICATION_VIEWED']));
+    await expect(service.cancelNotification('ABCD-EFGH-IJKL-202612-A-1')).rejects.toThrow('ha già aperto la notifica');
+    mockFetch.mockResolvedValueOnce(timelineRes(['REQUEST_ACCEPTED', 'PREPARE_ANALOG_DOMICILE', 'SEND_ANALOG_DOMICILE']));
+    await expect(service.cancelNotification('ABCD-EFGH-IJKL-202612-A-1')).rejects.toThrow('raccomandata è già partita');
+    expect(mockFetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+  });
+
+  it('cancelNotification: timeline non leggibile → rifiutata, mai annullamento alla cieca', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500, text: () => Promise.resolve('boom') });
+    await expect(service.cancelNotification('ABCD-EFGH-IJKL-202612-A-1')).rejects.toThrow('non leggibile');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancelNotification: errore PN → eccezione col dettaglio del Problem', async () => {
+    mockFetch.mockResolvedValueOnce(timelineRes(['REQUEST_ACCEPTED']));
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      text: () => Promise.resolve(JSON.stringify({ status: 404, title: 'Not found', errors: [{ code: 'PN_GENERIC', detail: 'Notifica non trovata' }] })),
+    });
+    await expect(service.cancelNotification('ABCD-EFGH-IJKL-202612-A-1')).rejects.toThrow('SEND ha rifiutato l\'annullamento (HTTP 404): Not found — Notifica non trovata');
+  });
+
+  it('cancelNotification: IUN non valido → rifiutato senza chiamare PN', async () => {
+    await expect(service.cancelNotification('../x')).rejects.toThrow('IUN non valido');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('listLegalFacts: mappa la risposta PN in legalFactId/category', async () => {
     mockFetch.mockResolvedValue({
       ok: true,

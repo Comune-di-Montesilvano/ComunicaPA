@@ -83,6 +83,7 @@ import { AddDomicileVerificationJobOwner1790700000000 } from './migrations/17907
 import { AddDomicileVerificationAnpr1791200000000 } from './migrations/1791200000000-AddDomicileVerificationAnpr.js';
 import { AddDomicileVerificationCancelled1791300000000 } from './migrations/1791300000000-AddDomicileVerificationCancelled.js';
 import { AddRecipientAttachmentFingerprint1791400000000 } from './migrations/1791400000000-AddRecipientAttachmentFingerprint.js';
+import { DropRecipientAttachmentFingerprint1791500000000 } from './migrations/1791500000000-DropRecipientAttachmentFingerprint.js';
 import { AddSendTimeline1790800000000 } from './migrations/1790800000000-AddSendTimeline.js';
 import { FixPosteMovementTimezone1790900000000 } from './migrations/1790900000000-FixPosteMovementTimezone.js';
 import { AddCampaignSigner1791000000000 } from './migrations/1791000000000-AddCampaignSigner.js';
@@ -187,4 +188,5 @@ export const MIGRATIONS: Function[] = [
   AddDomicileVerificationAnpr1791200000000,
   AddDomicileVerificationCancelled1791300000000,
   AddRecipientAttachmentFingerprint1791400000000,
+  DropRecipientAttachmentFingerprint1791500000000,
 ];

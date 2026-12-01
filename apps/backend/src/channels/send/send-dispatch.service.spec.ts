@@ -36,6 +36,7 @@ describe('SendDispatchService', () => {
     createQueryBuilder: jest.fn(() => mockQb),
     find: jest.fn(),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
+    exists: jest.fn().mockResolvedValue(true),
   };
   const mockRecipientRepo = { update: jest.fn().mockResolvedValue(undefined) };
   const mockCampaignRepo = { increment: jest.fn().mockResolvedValue(undefined) };
@@ -79,6 +80,7 @@ describe('SendDispatchService', () => {
     // in modo persistente (non ...Once) — repristinare qui il default affinche' i test
     // successivi non lo ereditino silenziosamente.
     mockAttemptRepo.update.mockResolvedValue({ affected: 1 });
+    mockAttemptRepo.exists.mockResolvedValue(true);
     mockFetch.mockResolvedValue({ ok: true, status: 202, json: () => Promise.resolve({ notificationRequestId: 'req-001' }) });
     settingsValues['retention.maxDays'] = 90;
     const module = await Test.createTestingModule({
@@ -160,6 +162,18 @@ describe('SendDispatchService', () => {
 
     await service.handleCron();
 
+    expect(mockRecipientRepo.update).not.toHaveBeenCalled();
+    expect(mockCampaignRepo.increment).not.toHaveBeenCalled();
+  });
+
+  it('attempt annullato durante gli upload: nessun POST a PN, nessun esito', async () => {
+    mockAttemptRepo.exists.mockResolvedValue(false);
+    mockBatch([makeAttempt()]);
+
+    await service.handleCron();
+
+    expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/delivery/v2.6/requests'))).toBe(false);
+    expect(mockAttemptRepo.exists).toHaveBeenCalledWith({ where: { id: 'att-1', status: AttemptStatus.QUEUED } });
     expect(mockRecipientRepo.update).not.toHaveBeenCalled();
     expect(mockCampaignRepo.increment).not.toHaveBeenCalled();
   });

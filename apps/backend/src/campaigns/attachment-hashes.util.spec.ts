@@ -2,29 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { attachmentFingerprint, duplicateSendsMessage, findDuplicateSends, hashFile, type PreviousSend } from './attachment-fingerprint.util.js';
+import { duplicateSendsMessage, findDuplicateSends, hashFile, uniqueHashes, type PreviousSend } from './attachment-hashes.util.js';
 
 const prev = (over: Partial<PreviousSend> = {}): PreviousSend => ({
   codiceFiscale: 'RSSMRA80A01H501U',
-  fingerprint: 'fp1',
+  hashes: ['h1'],
   campaignId: 'c-old',
   campaignName: 'Ordinanza 1',
   createdAt: new Date('2026-11-30T10:00:00Z'),
   ...over,
 });
 
-describe('attachmentFingerprint', () => {
-  it('nessun allegato → null', () => {
-    expect(attachmentFingerprint([])).toBeNull();
-  });
-
-  it('ordine e ripetizioni irrilevanti', () => {
-    expect(attachmentFingerprint(['b', 'a', 'a'])).toBe(attachmentFingerprint(['a', 'b']));
-  });
-
-  it('insiemi diversi → impronte diverse (allegato comune da solo non basta)', () => {
-    expect(attachmentFingerprint(['comune', 'atto1'])).not.toBe(attachmentFingerprint(['comune', 'atto2']));
-    expect(attachmentFingerprint(['comune'])).not.toBe(attachmentFingerprint(['comune', 'atto1']));
+describe('uniqueHashes', () => {
+  it('ordinati e senza ripetizioni', () => {
+    expect(uniqueHashes(['b', 'a', 'a'])).toEqual(['a', 'b']);
+    expect(uniqueHashes([])).toEqual([]);
   });
 });
 
@@ -42,27 +34,40 @@ describe('hashFile', () => {
 });
 
 describe('findDuplicateSends', () => {
-  it('stesso CF + stessa impronta → duplicato (CF case-insensitive)', () => {
-    const out = findDuplicateSends([{ codiceFiscale: 'rssmra80a01h501u', fingerprint: 'fp1' }], [prev()]);
+  it('stesso CF + stesso file → duplicato (CF case-insensitive)', () => {
+    const out = findDuplicateSends([{ codiceFiscale: 'rssmra80a01h501u', hashes: ['h1'] }], [prev()]);
     expect(out).toEqual([{ codiceFiscale: 'RSSMRA80A01H501U', campaignId: 'c-old', campaignName: 'Ordinanza 1', createdAt: prev().createdAt }]);
   });
 
-  it('stesso CF, documento diverso → nessun blocco', () => {
-    expect(findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', fingerprint: 'fp2' }], [prev()])).toEqual([]);
+  it('solo uno degli allegati già inviati → duplicato', () => {
+    const out = findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', hashes: ['h2'] }], [prev({ hashes: ['h1', 'h2'] })]);
+    expect(out).toHaveLength(1);
+  });
+
+  it('un file già inviato insieme a uno nuovo → duplicato', () => {
+    const out = findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', hashes: ['h1', 'nuovo'] }], [prev()]);
+    expect(out).toHaveLength(1);
+  });
+
+  it('stesso CF, nessun file in comune → nessun blocco', () => {
+    expect(findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', hashes: ['h2'] }], [prev()])).toEqual([]);
   });
 
   it('stesso documento, altro CF → nessun blocco', () => {
-    expect(findDuplicateSends([{ codiceFiscale: 'VRDLGU70A01H501X', fingerprint: 'fp1' }], [prev()])).toEqual([]);
+    expect(findDuplicateSends([{ codiceFiscale: 'VRDLGU70A01H501X', hashes: ['h1'] }], [prev()])).toEqual([]);
   });
 
-  it('impronte null ignorate da entrambe le parti', () => {
-    expect(findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', fingerprint: null }], [prev()])).toEqual([]);
-    expect(findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', fingerprint: 'fp1' }], [prev({ fingerprint: null })])).toEqual([]);
+  it('nessun hash da una delle due parti → nessun blocco', () => {
+    expect(findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', hashes: [] }], [prev()])).toEqual([]);
+    expect(findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', hashes: ['h1'] }], [prev({ hashes: [] })])).toEqual([]);
   });
 
-  it('più invii precedenti → cita il più recente', () => {
+  it('più invii precedenti → cita il più recente, un solo blocco per CF', () => {
     const recent = prev({ campaignId: 'c-new', campaignName: 'Ordinanza 2', createdAt: new Date('2026-12-01T09:00:00Z') });
-    const out = findDuplicateSends([{ codiceFiscale: 'RSSMRA80A01H501U', fingerprint: 'fp1' }], [prev(), recent]);
+    const out = findDuplicateSends(
+      [{ codiceFiscale: 'RSSMRA80A01H501U', hashes: ['h1'] }, { codiceFiscale: 'RSSMRA80A01H501U', hashes: ['h1'] }],
+      [prev(), recent],
+    );
     expect(out.map((d) => d.campaignId)).toEqual(['c-new']);
   });
 });

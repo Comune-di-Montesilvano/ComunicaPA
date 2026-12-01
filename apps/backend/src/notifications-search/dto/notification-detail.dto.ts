@@ -73,4 +73,11 @@ export interface NotificationDetailDto {
   payment: ResolvedPaymentData | null;
   /** Regola allegati (creatore, admin, firmatario): false = link oscurati nelle anteprime e download disabilitato. */
   canReadAttachments: boolean;
+  /**
+   * Solo SEND con IUN: annullamento della notifica su PN. allowed = admin o
+   * creatore della campagna e notifica non già annullata; requestedAt =
+   * richiesta già inviata a PN (in attesa che lo stato diventi CANCELLED);
+   * blockedReason = raccomandata partita o notifica già aperta (non annullabile).
+   */
+  sendCancel?: { allowed: boolean; requestedAt: string | null; blockedReason: string | null } | null;
 }
