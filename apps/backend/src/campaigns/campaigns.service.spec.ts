@@ -695,7 +695,7 @@ describe('CampaignsService', () => {
       return tmpDir;
     };
     const previousRow = (over: Record<string, unknown>) => ({
-      id: 'old-r', codice_fiscale: CF, extra_data: { doc: 'vecchio.pdf' }, attachment_hashes: null,
+      id: 'old-r', codice_fiscale: CF, extra_data: { doc: 'vecchio.pdf' },
       campaign_id: 'c-old', campaign_name: 'Invio singolo a ROSSI MARIO',
       channel_config: { attachments: [{ key: 'doc', label: 'Atto' }] }, created_at: new Date('2026-12-01T09:00:00Z'), ...over,
     });
@@ -709,12 +709,8 @@ describe('CampaignsService', () => {
         expect(result.code).toBe('DUPLICATE_ATTACHMENTS');
         expect(result.message).toContain(`${CF}: già inviato con «Invio singolo a ROSSI MARIO»`);
         expect(mockCampaignRepo.update).toHaveBeenCalledWith({ id: 'c-new' }, { status: CampaignStatus.DRAFT });
-        // Hash salvati sia sul nuovo destinatario sia (backfill) sul vecchio.
-        const updates = mockRecipientRepo.query.mock.calls.filter(([sql]: [string]) => sql.includes('UPDATE recipients'));
-        const saved = updates.flatMap(([, params]: [string, string[]]) => JSON.parse(params[0]) as Array<{ id: string; h: string[] }>);
-        expect(saved.map((x) => x.id)).toEqual(['r1', 'old-r']);
-        expect(saved[0].h).toEqual(saved[1].h);
-        expect(saved[0].h[0]).toMatch(/^[0-9a-f]{64}$/);
+        // Nessun hash salvato: solo la SELECT degli invii precedenti.
+        expect(mockRecipientRepo.query.mock.calls.every(([sql]: [string]) => !sql.includes('UPDATE'))).toBe(true);
       } finally {
         mockRecipientRepo.query.mockReset().mockResolvedValue([]);
         fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -4010,7 +4006,7 @@ describe('CampaignsService.getFailures / retryRecipient', () => {
       id: 'r1', campaignId: 'c1', status: RecipientStatus.FAILED, codiceFiscale: 'RSSMRA80A01H501U', extraData: { doc: 'atto.pdf' },
     });
     const query = jest.fn(async (sql: string, _params?: unknown[]) => (sql.includes('SELECT') ? [{
-      id: 'old-r', codice_fiscale: 'RSSMRA80A01H501U', extra_data: { doc: 'atto.pdf' }, attachment_hashes: null,
+      id: 'old-r', codice_fiscale: 'RSSMRA80A01H501U', extra_data: { doc: 'atto.pdf' },
       campaign_id: 'c-new', campaign_name: 'Rifatta', channel_config: config, created_at: new Date('2026-12-01T09:00:00Z'),
     }] : []));
     (recipientRepoMock as Record<string, unknown>).query = query;

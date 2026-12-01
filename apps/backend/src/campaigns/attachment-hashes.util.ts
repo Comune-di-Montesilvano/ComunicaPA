@@ -15,7 +15,7 @@ export function hashFile(path: string): Promise<string> {
   });
 }
 
-/** Hash degli allegati senza ripetizioni, ordinati (forma salvata su recipients.attachment_hashes). */
+/** Hash degli allegati senza ripetizioni, ordinati. */
 export function uniqueHashes(fileHashes: string[]): string[] {
   return [...new Set(fileHashes)].sort();
 }

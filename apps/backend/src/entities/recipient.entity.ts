@@ -108,14 +108,6 @@ export class Recipient {
   @Column({ type: 'varchar', length: 512, name: 'last_content_resend_signature', nullable: true })
   lastContentResendSignature!: string | null;
 
-  // sha256 di ciascun allegato (attachment-hashes.util.ts), scritti al lancio
-  // o calcolati al volo per gli invii precedenti: un file già inviato allo
-  // stesso CF/P.IVA entro 30 giorni blocca il nuovo invio SEND (bug reale:
-  // stesso file inviato 3 volte in 5 minuti alla stessa persona). null = non
-  // ancora calcolati, [] = nessun file disponibile.
-  @Column({ type: 'jsonb', name: 'attachment_hashes', nullable: true })
-  attachmentHashes!: string[] | null;
-
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

@@ -962,13 +962,12 @@ export class CampaignsService {
    * SEND + CF/P.IVA + almeno un allegato identico (sha256) già notificato
    * negli ultimi 30 giorni → messaggio di blocco, altrimenti null. Bug reale:
    * lo stesso atto notificato 3 volte in 5 minuti alla stessa persona; poi
-   * uno solo dei due allegati di un invio precedente, non bloccato col
-   * confronto sull'insieme completo. Gli hash si salvano sui destinatari del
-   * lancio; gli invii precedenti senza hash (anteriori a questo controllo) li
-   * calcolano al volo dai file ancora presenti e li salvano. Contano solo
-   * invii partiti davvero (non test, non bozza, destinatario non
-   * fallito/annullato/saltato): rimandare un atto dopo un invio fallito resta
-   * possibile.
+   * uno solo dei due allegati di un invio precedente. Nessun hash salvato:
+   * prima si cercano gli invii SEND precedenti per CF, poi si calcolano gli
+   * hash solo dei destinatari che ne hanno (i file SEND restano sul disco,
+   * la retention non li cancella). Contano solo invii partiti davvero (non
+   * test, non bozza, destinatario non fallito/annullato/saltato, notifica
+   * non annullata/rifiutata da SEND).
    */
   private async checkDuplicateSendAttachments(campaign: Campaign): Promise<string | null> {
     if (campaign.channelType !== 'SEND') return null;
@@ -984,13 +983,19 @@ export class CampaignsService {
     campaign: Campaign,
     recipients: Array<Pick<Recipient, 'id' | 'codiceFiscale' | 'extraData'>>,
   ): Promise<string | null> {
-    if (campaign.channelType !== 'SEND' || recipients.length === 0) return null;
-    const current = (await this.hashRecipientAttachments(campaign, recipients)).filter((c) => c.hashes.length > 0);
-    if (current.length === 0) return null;
-
-    const cfs = [...new Set(current.flatMap((c) => [c.codiceFiscale, c.codiceFiscale.trim().toUpperCase()]))];
-    const rows: Array<{ id: string; codice_fiscale: string; extra_data: Record<string, unknown>; attachment_hashes: string[] | null; campaign_id: string; campaign_name: string; channel_config: Record<string, unknown>; created_at: Date }> = await this.recipientRepo.query(
-      `SELECT r.id, r.codice_fiscale, r.extra_data, r.attachment_hashes, r.campaign_id, r.created_at AT TIME ZONE 'UTC' AS created_at,
+    if (campaign.channelType !== 'SEND') return null;
+    // Solo destinatari con almeno un allegato sul disco: senza file non c'è
+    // nulla da confrontare, nemmeno la query.
+    const dir = getUploadsDir(campaign.id);
+    const slots = Math.max(resolveAttachmentsConfig(campaign.channelConfig).length, 1);
+    recipients = recipients.filter((r) => Array.from({ length: slots }, (_, i) =>
+      resolveCustomAttachmentFilename({ campaign, extraData: r.extraData } as unknown as Recipient, i),
+    ).some((f) => !!f && fs.existsSync(join(dir, f))));
+    if (recipients.length === 0) return null;
+    const cfKey = (cf: string) => cf.trim().toUpperCase();
+    const cfs = [...new Set(recipients.flatMap((r) => [r.codiceFiscale, cfKey(r.codiceFiscale)]))];
+    const rows: Array<{ id: string; codice_fiscale: string; extra_data: Record<string, unknown>; campaign_id: string; campaign_name: string; channel_config: Record<string, unknown>; created_at: Date }> = await this.recipientRepo.query(
+      `SELECT r.id, r.codice_fiscale, r.extra_data, r.campaign_id, r.created_at AT TIME ZONE 'UTC' AS created_at,
               c.name AS campaign_name, c.channel_config
          FROM recipients r
          JOIN campaigns c ON c.id = r.campaign_id
@@ -1014,25 +1019,25 @@ export class CampaignsService {
           )`,
       [cfs, campaign.id, DUPLICATE_ATTACHMENT_WINDOW_DAYS],
     );
+    if (rows.length === 0) return null;
+
+    // Hash solo dove serve: destinatari attuali con un invio precedente allo stesso CF.
+    const previousCfs = new Set(rows.map((r) => cfKey(r.codice_fiscale)));
+    const current = await this.hashRecipientAttachments(campaign, recipients.filter((r) => previousCfs.has(cfKey(r.codiceFiscale))));
+    if (current.every((c) => c.hashes.length === 0)) return null;
 
     const previous: PreviousSend[] = [];
     const byCampaign = new Map<string, typeof rows>();
     for (const row of rows) {
-      if (row.attachment_hashes) {
-        previous.push({ codiceFiscale: row.codice_fiscale, hashes: row.attachment_hashes, campaignId: row.campaign_id, campaignName: row.campaign_name, createdAt: new Date(row.created_at) });
-      } else {
-        const list = byCampaign.get(row.campaign_id) ?? [];
-        list.push(row);
-        byCampaign.set(row.campaign_id, list);
-      }
+      const list = byCampaign.get(row.campaign_id) ?? [];
+      list.push(row);
+      byCampaign.set(row.campaign_id, list);
     }
-    // Invii precedenti senza hash: calcolo al volo e salvataggio.
     for (const [campaignId, list] of byCampaign) {
       const prevCampaign = { id: campaignId, channelConfig: list[0].channel_config } as Campaign;
       const computed = await this.hashRecipientAttachments(
         prevCampaign,
         list.map((r) => ({ id: r.id, codiceFiscale: r.codice_fiscale, extraData: r.extra_data }) as Recipient),
-        { saveEmpty: true },
       );
       computed.forEach((c, i) => {
         const row = list[i];
@@ -1045,17 +1050,13 @@ export class CampaignsService {
   }
 
   /**
-   * sha256 di ogni allegato del destinatario, salvati sulla riga
-   * (attachment_hashes). Con saveEmpty (invii precedenti) si salva anche []
-   * quando i file non ci sono più, es. già cancellati dalla retention:
-   * inutile ricalcolare a ogni controllo. Un file mancante non annulla gli
-   * altri. Hash per file in cache: un allegato
-   * comune a tutta la campagna si legge una volta.
+   * sha256 di ogni allegato del destinatario (file mancante saltato, non
+   * annulla gli altri). Hash per file in cache: un allegato comune a tutta
+   * la campagna si legge una volta.
    */
   private async hashRecipientAttachments(
     campaign: Campaign,
     recipients: Array<Pick<Recipient, 'id' | 'codiceFiscale' | 'extraData'>>,
-    { saveEmpty = false }: { saveEmpty?: boolean } = {},
   ): Promise<Array<{ id: string; codiceFiscale: string; hashes: string[] }>> {
     const dir = getUploadsDir(campaign.id);
     const count = Math.max(resolveAttachmentsConfig(campaign.channelConfig).length, 1);
@@ -1074,16 +1075,6 @@ export class CampaignsService {
         if (h) hashes.push(h);
       }
       out.push({ id: r.id, codiceFiscale: r.codiceFiscale, hashes: uniqueHashes(hashes) });
-    }
-    const toSave = saveEmpty ? out : out.filter((o) => o.hashes.length > 0);
-    for (let i = 0; i < toSave.length; i += 1000) {
-      const chunk = toSave.slice(i, i + 1000);
-      await this.recipientRepo.query(
-        `UPDATE recipients r SET attachment_hashes = v.h
-           FROM jsonb_to_recordset($1::jsonb) AS v(id uuid, h jsonb)
-          WHERE r.id = v.id`,
-        [JSON.stringify(chunk.map((c) => ({ id: c.id, h: c.hashes })))],
-      );
     }
     return out;
   }
