@@ -13,13 +13,13 @@
   },
   "dependencies": {
     "@comunicapa/shared-types": "workspace:*",
-    "@sentry/react": "^11.16.0",
+    "@sentry/react": "^11.17.0",
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
     "@tiptap/extension-link": "^3.35.0",
     "@uiw/react-md-editor": "^4.2.4",
-    "lucide-react": "^1.77.0",
-    "recharts": "^3.11.0",
+    "lucide-react": "^1.78.0",
+    "recharts": "^3.11.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -33,7 +33,7 @@
     "vite": "^8.3.8",
     "eslint": "^10.15.0",
     "@eslint/js": "^10.0.1",
-    "typescript-eslint": "^8.73.0",
+    "typescript-eslint": "^8.74.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0"
