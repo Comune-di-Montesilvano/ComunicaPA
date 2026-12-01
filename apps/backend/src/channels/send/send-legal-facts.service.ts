@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { AppSettingsService } from '../../settings/app-settings.service.js';
 import type { SettingKey } from '../../settings/settings.registry.js';
 import { PdndAuthService } from '../../pdnd/pdnd-auth.service.js';
 import { PdfExtractorClient } from '../../enrichment/pdf-extractor.client.js';
 import { errorMessage } from '../../common/error-message.js';
+import { sendCancelBlockReason } from './send-cancel.util.js';
 
 export interface SendLegalFactItem {
   legalFactId: string;
@@ -108,6 +109,48 @@ export class SendLegalFactsService {
     const apiKey = await this.settings.get<string>(`send.${envKey}.${keyKind}` as SettingKey);
     const purposeId = await this.settings.get<string>(`send.${envKey}.purposeId` as SettingKey);
     return { envKey, baseUrl, apiKey, purposeId };
+  }
+
+  /**
+   * Annullamento notifica lato ente (PN notificationCancellation, PUT
+   * /delivery-push/v2.0/notifications/cancel/{iun}): 202 = richiesta presa in
+   * carico, l'annullamento si completa in modo asincrono e lo stato CANCELLED
+   * arriva poi da SendStatusSyncService. Errori PN → eccezione col dettaglio
+   * leggibile (es. notifica già annullata).
+   * PN annullerebbe anche dopo il perfezionamento: prima si rilegge la
+   * timeline viva e si rifiuta se la raccomandata è partita o se il
+   * destinatario ha già aperto la notifica (sendCancelBlockReason). Timeline
+   * non leggibile → rifiuto, mai annullamento alla cieca.
+   */
+  async cancelNotification(iun: string): Promise<{ status: string; details: Array<{ code: string; level?: string; detail?: string }> }> {
+    if (!isValidIun(iun)) throw new BadRequestException('IUN non valido');
+    const timeline = await this.fetchTimeline(iun);
+    if (!timeline) throw new BadGatewayException('Stato della notifica su SEND non leggibile in questo momento: riprova tra poco.');
+    const blocked = sendCancelBlockReason(timeline.map((el) => el.category));
+    if (blocked) throw new BadRequestException(blocked);
+    const { envKey, baseUrl, apiKey, purposeId } = await this.getEnvAndBaseUrl('apiKey');
+    const voucher = await this.pdndAuth.getVoucher(envKey, purposeId);
+    const res = await fetch(`${baseUrl}/delivery-push/v2.0/notifications/cancel/${encodeURIComponent(iun)}`, {
+      method: 'PUT',
+      headers: { 'x-api-key': apiKey, Authorization: `Bearer ${voucher}` },
+    });
+    const text = await res.text().catch(() => '');
+    if (!res.ok) {
+      this.logger.warn(`Annullamento SEND IUN ${iun} rifiutato: HTTP ${res.status} — ${text.slice(0, 500)}`);
+      let detail = '';
+      try {
+        const problem = JSON.parse(text) as { detail?: string; title?: string; errors?: Array<{ code?: string; detail?: string }> };
+        detail = [problem.detail ?? problem.title, ...(problem.errors ?? []).map((e) => e.detail ?? e.code)].filter(Boolean).join(' — ');
+      } catch { /* corpo non JSON */ }
+      const message = `SEND ha rifiutato l'annullamento (HTTP ${res.status})${detail ? `: ${detail}` : ''}`;
+      throw res.status >= 500 ? new BadGatewayException(message) : new BadRequestException(message);
+    }
+    try {
+      const data = JSON.parse(text) as { status?: string; details?: Array<{ code: string; level?: string; detail?: string }> };
+      return { status: data.status ?? 'OK', details: data.details ?? [] };
+    } catch {
+      return { status: 'OK', details: [] };
+    }
   }
 
   async listLegalFacts(iun: string, keyKind: SendApiKeyKind = 'apiKey'): Promise<SendLegalFactItem[]> {

@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { externalIdColumnOfCampaignSql, identifierSearchSql } from '../campaigns/recipient-identifier-search.util.js';
 import { resolveExternalId } from '../channels/external-id-mapping.util.js';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -18,6 +18,7 @@ import { PostalPosteTracking } from '../entities/postal-poste-tracking.entity.js
 import { posteDeliveredSql, toPosteVerificationDto } from '../channels/postal/poste-tracking/poste-tracking-effective.util.js';
 import { fromUtcWallClock } from '../legal-attention/legal-attention.util.js';
 import { buildSendPerfection } from '../campaigns/send-perfection.util.js';
+import { sendCancelBlockReason } from '../channels/send/send-cancel.util.js';
 
 // Canali digitali: "sent" con almeno un download = "read" (Letto), stato
 // derivato mai scritto su recipient.status. Stesso criterio del dettaglio
@@ -25,6 +26,23 @@ import { buildSendPerfection } from '../campaigns/send-perfection.util.js';
 const READ_STATUS_CHANNELS_SQL = "campaign.channelType IN ('EMAIL', 'PEC', 'APP_IO')";
 const RECIPIENT_HAS_DOWNLOAD_SQL = '(recipient.download_count > 0 OR EXISTS (SELECT 1 FROM download_events de_x WHERE de_x.recipient_id = recipient.id))';
 const READ_STATUS_CHANNELS = ['EMAIL', 'PEC', 'APP_IO'];
+
+/** Stato del bottone "Annulla notifica SEND" nel dettaglio (vedi cancelSendNotification). */
+export function sendCancelState(
+  campaign: { channelType: string; createdBy?: string | null },
+  latestAttempt: Pick<NotificationAttempt, 'iun' | 'sendStatus' | 'responsePayload' | 'sendTimeline'> | null,
+  requester: CampaignRequester,
+): { allowed: boolean; requestedAt: string | null; blockedReason: string | null } | null {
+  if (campaign.channelType !== 'SEND' || !latestAttempt?.iun) return null;
+  const requestedAt = (latestAttempt.responsePayload?.['cancellationRequestedAt'] as string | undefined) ?? null;
+  const owner = requester.role === 'admin' || campaign.createdBy === requester.username;
+  // Timeline salvata dall'ultima sincronizzazione: guida il bottone; al
+  // click il backend ricontrolla sulla timeline viva di PN.
+  const blockedReason = latestAttempt.sendStatus === 'CANCELLED'
+    ? null
+    : sendCancelBlockReason((latestAttempt.sendTimeline ?? []).map((e) => e.category), latestAttempt.sendStatus);
+  return { allowed: owner && latestAttempt.sendStatus !== 'CANCELLED' && !blockedReason, requestedAt, blockedReason };
+}
 
 /**
  * Testo di ricerca a forma di numero di protocollo: `12345` (qualunque anno) o
@@ -393,7 +411,45 @@ export class NotificationsSearchService {
       attachments,
       payment,
       canReadAttachments,
+      sendCancel: sendCancelState(recipient.campaign, latestAttempt, requester) ?? undefined,
     };
+  }
+
+  /**
+   * Annulla su SEND la notifica del destinatario (ultimo attempt con IUN).
+   * Solo admin o creatore della campagna, come le altre azioni che cambiano
+   * una campagna. La richiesta si registra sull'attempt (responsePayload,
+   * merge jsonb) e in audit; lo stato CANCELLED arriva dalla sincronizzazione.
+   */
+  async cancelSendNotification(recipientId: string, requester: CampaignRequester): Promise<{ iun: string; requestedAt: string; status: string }> {
+    const recipient = await this.recipientRepo.findOne({ where: { id: recipientId }, relations: { campaign: true } });
+    if (!recipient || !canViewCampaign(recipient.campaign, requester)) throw new NotFoundException(`Recipient ${recipientId} not found`);
+    if (requester.role !== 'admin' && recipient.campaign.createdBy !== requester.username) {
+      throw new ForbiddenException('Solo un amministratore o chi ha creato la campagna può annullare la notifica');
+    }
+    const attempt = await this.attemptRepo.findOne({
+      where: { recipientId, channelType: 'SEND' },
+      order: { attemptNumber: 'DESC' },
+    });
+    if (!attempt?.iun) throw new BadRequestException('Nessuna notifica SEND con IUN da annullare per questo destinatario');
+    if (attempt.sendStatus === 'CANCELLED') throw new BadRequestException('La notifica risulta già annullata su SEND');
+
+    const result = await this.sendLegalFacts.cancelNotification(attempt.iun);
+    const requestedAt = new Date().toISOString();
+    await this.attemptRepo.query(
+      `UPDATE notification_attempts
+          SET response_payload = coalesce(response_payload, '{}'::jsonb) || jsonb_build_object('cancellationRequestedAt', $2::text, 'cancellationRequestedBy', $3::text)
+        WHERE id = $1`,
+      [attempt.id, requestedAt, requester.username],
+    );
+    await this.auditLogs?.log({
+      campaignId: recipient.campaign.id,
+      campaignName: recipient.campaign.name,
+      operator: requester.username,
+      action: 'SEND_NOTIFICATION_CANCEL',
+      details: { recipientId, attemptId: attempt.id, iun: attempt.iun, pnStatus: result.status, pnDetails: result.details },
+    });
+    return { iun: attempt.iun, requestedAt, status: result.status };
   }
 
   /**

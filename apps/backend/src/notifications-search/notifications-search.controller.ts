@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Controller, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { JwtOperatorPayload } from '@comunicapa/shared-types';
 import { Roles } from '../auth/decorators/roles.decorator.js';
@@ -47,6 +47,12 @@ export class NotificationsSearchController {
   @Get(':recipientId')
   getDetail(@Param('recipientId', ParseUUIDPipe) recipientId: string, @Req() req: Request & { user: JwtOperatorPayload }) {
     return this.svc.getDetail(recipientId, req.user);
+  }
+
+  @Post(':recipientId/send-cancel')
+  @HttpCode(200)
+  cancelSendNotification(@Param('recipientId', ParseUUIDPipe) recipientId: string, @Req() req: Request & { user: JwtOperatorPayload }) {
+    return this.svc.cancelSendNotification(recipientId, req.user);
   }
 
   @Get(':recipientId/send-legal-facts')

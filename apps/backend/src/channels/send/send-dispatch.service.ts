@@ -248,6 +248,15 @@ export class SendDispatchService {
       documents,
     };
 
+    // Ultimo controllo prima del POST, l'unico passo che notifica davvero:
+    // l'attempt può essere stato annullato durante gli upload (cancel() o
+    // eliminazione di una campagna in coda, che annulla e poi cancella le
+    // righe) — senza questo la notifica partirebbe senza più traccia locale.
+    if (!(await this.attemptRepo.exists({ where: { id: attempt.id, status: AttemptStatus.QUEUED } }))) {
+      this.logger.warn(`Attempt ${attempt.id} non più QUEUED prima dell'invio a PN (annullato): notifica non inviata.`);
+      return;
+    }
+
     const response = await fetch(`${baseUrl}/delivery/v2.6/requests`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, Authorization: `Bearer ${voucher}` },

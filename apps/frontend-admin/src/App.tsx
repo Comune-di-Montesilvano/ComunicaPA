@@ -170,7 +170,7 @@ const SEND_STATUS_META: Record<string, { label: string; badge: string; icon: Rea
   EFFECTIVE_DATE: { label: 'Perfezionata per decorrenza termini', badge: 'bg-success', icon: CalendarCheck },
   PAID: { label: 'Pagata (deprecato)', badge: 'bg-secondary', icon: Banknote },
   UNREACHABLE: { label: 'Destinatario irreperibile', badge: 'bg-danger', icon: UserX },
-  CANCELLED: { label: 'Annullata', badge: 'bg-dark', icon: X },
+  CANCELLED: { label: 'Annullata', badge: 'bg-secondary text-white', icon: X },
   RETURNED_TO_SENDER: { label: 'Restituita al mittente', badge: 'bg-danger', icon: RotateCcw },
 };
 
@@ -1723,8 +1723,11 @@ export function App(): React.JSX.Element {
     /** Calcolato dal backend: creatore, admin o firmatario indicato della campagna. */
     canReadAttachments?: boolean;
     payment: { noticeCode: string | null; amountCents: number | null; dueDateIso: string | null } | null;
+    /** Solo SEND con IUN: admin o creatore possono annullare la notifica su PN. */
+    sendCancel?: { allowed: boolean; requestedAt: string | null; blockedReason: string | null } | null;
   } | null>(null);
   const [notifDetailLoading, setNotifDetailLoading] = useState(false);
+  const [sendCancelBusy, setSendCancelBusy] = useState(false);
   const [sendLegalFacts, setSendLegalFacts] = useState<SendDocumentItem[] | null>(null);
   const [sendLegalFactsLoading, setSendLegalFactsLoading] = useState(false);
   const [sendLegalFactRetry, setSendLegalFactRetry] = useState<Record<string, { retryAfterSeconds?: number; error?: string }>>({});
@@ -2016,6 +2019,29 @@ export function App(): React.JSX.Element {
       setNotifDetail(await res.json());
     } finally {
       setNotifDetailLoading(false);
+    }
+  };
+
+  // Annullamento su SEND (PN notificationCancellation): asincrono, lo stato
+  // "Annullata" arriva con la sincronizzazione successiva.
+  const cancelSendNotification = async () => {
+    if (!notifDetail) return;
+    const who = notifDetail.recipient.fullName || notifDetail.recipient.codiceFiscale;
+    if (!confirm(`Annullare su SEND la notifica a ${who}?\n\nSEND annulla l'invio e il destinatario non dovrà più tenerne conto. Si può fare solo finché la raccomandata non è partita, la PEC non è stata consegnata e il destinatario non ha aperto la notifica. L'operazione non si può revocare: per notificare di nuovo serve un nuovo invio.`)) return;
+    setSendCancelBusy(true);
+    try {
+      const res = await apiFetch(`/notifications-search/${notifDetail.recipient.id}/send-cancel`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.message || 'Annullamento non riuscito.');
+        return;
+      }
+      alert('Richiesta di annullamento presa in carico da SEND. Lo stato diventerà «Annullata» entro qualche minuto.');
+      await openNotificationDetail(notifDetail.recipient.id);
+    } catch (err) {
+      if (!(err instanceof ApiAuthError)) alert('Annullamento non riuscito.');
+    } finally {
+      setSendCancelBusy(false);
     }
   };
 
@@ -8357,11 +8383,18 @@ export function App(): React.JSX.Element {
   // backend ricontrolla sui tentativi (IUN, raccomandata) e decide.
   const campaignAllFailed = (c: { status: string; totalRecipients: number; sentCount: number; failedCount: number }): boolean =>
     ['completed', 'failed', 'cancelled'].includes(c.status) && c.totalRecipients > 0 && c.sentCount === 0 && c.failedCount >= c.totalRecipients;
+  // In coda/in corso senza invii riusciti: il backend la annulla e poi la
+  // elimina se nulla è arrivato a SEND o alla posta.
+  const campaignInProgress = (c: { status: string }): boolean => ['queued', 'running', 'checking_inad'].includes(c.status);
   const campaignDeleteLocked = (c: Parameters<typeof campaignIsLegalValue>[0] & { status: string; totalRecipients: number; sentCount: number; failedCount: number }): boolean =>
-    campaignIsLegalValue(c) && c.status !== 'draft' && !campaignAllFailed(c);
+    campaignIsLegalValue(c) && c.status !== 'draft' && !campaignAllFailed(c) && !(campaignInProgress(c) && c.sentCount === 0);
 
-  const handleDeleteCampaign = async (id: string, name: string) => {
-    if (!confirm(`Eliminare definitivamente la campagna "${name}"? Verranno cancellati destinatari, tentativi di invio e allegati. Azione irreversibile.`)) {
+  const handleDeleteCampaign = async (id: string, name: string, status?: string) => {
+    const inProgress = !!status && campaignInProgress({ status });
+    const prompt = inProgress
+      ? `La campagna "${name}" è ancora in coda: verrà prima annullata (nessun altro invio partirà) e poi eliminata definitivamente con destinatari, tentativi di invio e allegati. Azione irreversibile. Continuare?`
+      : `Eliminare definitivamente la campagna "${name}"? Verranno cancellati destinatari, tentativi di invio e allegati. Azione irreversibile.`;
+    if (!confirm(prompt)) {
       return;
     }
     const res = await apiFetch(`/campaigns/${id}`, { method: 'DELETE' });
@@ -10530,6 +10563,7 @@ export function App(): React.JSX.Element {
                                             handleDeleteCampaign(
                                               target.id,
                                               c.groupActionMember ? `${target.name} (solo canale ${getChannelMeta(target.channelType).label})` : target.name,
+                                              target.status,
                                             );
                                           }}
                                         >
@@ -14174,6 +14208,27 @@ export function App(): React.JSX.Element {
                         <details className="nd-more nd-scope" open>
                           <summary>Documenti SEND</summary>
                           <div className="nd-more-body">
+                        {notifDetail.sendCancel && (
+                          <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                            {notifDetail.sendCancel.requestedAt && notifDetail.sendCancel.allowed ? (
+                              <span className="small text-muted">
+                                Annullamento richiesto a SEND il {new Date(notifDetail.sendCancel.requestedAt).toLocaleString('it-IT')}: in attesa della conferma.
+                              </span>
+                            ) : notifDetail.sendCancel.allowed ? (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-danger"
+                                onClick={cancelSendNotification}
+                                disabled={sendCancelBusy}
+                              >
+                                {sendCancelBusy ? <Loader2 className="icon-spin me-1" size={16} /> : <Ban className="me-1" size={16} />}
+                                Annulla notifica su SEND
+                              </button>
+                            ) : notifDetail.sendCancel.blockedReason && !notifDetail.sendCancel.requestedAt ? (
+                              <span className="small text-muted">{notifDetail.sendCancel.blockedReason}</span>
+                            ) : null}
+                          </div>
+                        )}
                         {notifDetail.campaign.channelType === 'SEND' && (
                           <>
                             <h6 className="fw-bold small d-flex align-items-center justify-content-between">
@@ -20241,7 +20296,7 @@ export function App(): React.JSX.Element {
                               className="btn btn-outline-danger w-100 py-2 fw-semibold mt-2"
                               disabled={campaignDeleteLocked(campaign)}
                               title={campaignDeleteLocked(campaign) ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : undefined}
-                              onClick={() => handleDeleteCampaign(campaign.id, campaign.name)}
+                              onClick={() => handleDeleteCampaign(campaign.id, campaign.name, campaign.status)}
                             >
                               <Trash2 className="me-2" />Elimina Campagna
                             </button>

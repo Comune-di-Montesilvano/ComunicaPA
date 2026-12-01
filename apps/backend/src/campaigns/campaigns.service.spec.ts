@@ -695,7 +695,7 @@ describe('CampaignsService', () => {
       return tmpDir;
     };
     const previousRow = (over: Record<string, unknown>) => ({
-      id: 'old-r', codice_fiscale: CF, extra_data: { doc: 'vecchio.pdf' }, attachment_fingerprint: null,
+      id: 'old-r', codice_fiscale: CF, extra_data: { doc: 'vecchio.pdf' }, attachment_hashes: null,
       campaign_id: 'c-old', campaign_name: 'Invio singolo a ROSSI MARIO',
       channel_config: { attachments: [{ key: 'doc', label: 'Atto' }] }, created_at: new Date('2026-12-01T09:00:00Z'), ...over,
     });
@@ -709,9 +709,28 @@ describe('CampaignsService', () => {
         expect(result.code).toBe('DUPLICATE_ATTACHMENTS');
         expect(result.message).toContain(`${CF}: già inviato con «Invio singolo a ROSSI MARIO»`);
         expect(mockCampaignRepo.update).toHaveBeenCalledWith({ id: 'c-new' }, { status: CampaignStatus.DRAFT });
-        // Impronta salvata sia sul nuovo destinatario sia (backfill) sul vecchio.
+        // Hash salvati sia sul nuovo destinatario sia (backfill) sul vecchio.
         const updates = mockRecipientRepo.query.mock.calls.filter(([sql]: [string]) => sql.includes('UPDATE recipients'));
-        expect(updates.flatMap(([, params]: [string, unknown[][]]) => params[0])).toEqual(['r1', 'old-r']);
+        const saved = updates.flatMap(([, params]: [string, string[]]) => JSON.parse(params[0]) as Array<{ id: string; h: string[] }>);
+        expect(saved.map((x) => x.id)).toEqual(['r1', 'old-r']);
+        expect(saved[0].h).toEqual(saved[1].h);
+        expect(saved[0].h[0]).toMatch(/^[0-9a-f]{64}$/);
+      } finally {
+        mockRecipientRepo.query.mockReset().mockResolvedValue([]);
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('solo uno degli allegati di un invio precedente → bloccato', async () => {
+      const tmpDir = setup();
+      fs.writeFileSync(join(tmpDir, 'informativa.pdf'), 'altra pagina');
+      mockRecipientRepo.query.mockImplementation(async (sql: string) => (sql.includes('SELECT') ? [previousRow({
+        extra_data: { doc: 'vecchio.pdf', doc2: 'informativa.pdf' },
+        channel_config: { attachments: [{ key: 'doc', label: 'Atto' }, { key: 'doc2', label: 'Informativa' }] },
+      })] : []));
+      try {
+        const result = await service.launch('c-new', ADMIN_REQUESTER);
+        expect(result.code).toBe('DUPLICATE_ATTACHMENTS');
       } finally {
         mockRecipientRepo.query.mockReset().mockResolvedValue([]);
         fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -746,6 +765,8 @@ describe('CampaignsService', () => {
         expect(sql).toContain('c.is_test = false');
         expect(sql).toContain("c.status <> 'draft'");
         expect(sql).toContain("r.status NOT IN ('failed', 'cancelled', 'skipped')");
+        expect(sql).toContain("last.send_status IN ('CANCELLED', 'REFUSED')");
+        expect(sql).toContain("last.response_payload ? 'cancellationRequestedAt'");
         expect(params).toEqual([[CF], 'c-new', 30]);
       } finally {
         mockRecipientRepo.query.mockReset().mockResolvedValue([]);
@@ -2965,21 +2986,30 @@ describe('CampaignsService', () => {
       expect(mockCampaignRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('blocca l\'eliminazione se la campagna a valore legale è già stata avviata (status queued/completed)', async () => {
+    it('blocca l\'eliminazione se la campagna a valore legale è già arrivata al provider (status queued)', async () => {
       mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c-legal', createdBy: 'op1', isLegalValue: true, status: CampaignStatus.QUEUED });
+      mockRecipientRepo.query.mockResolvedValueOnce([{ total: '1', open: '0', delivered: '1' }]);
+      const cancelSpy = jest.spyOn(service, 'cancel');
       await expect(service.remove('c-legal', ADMIN_REQUESTER)).rejects.toThrow('Campagna a valore legale');
+      expect(cancelSpy).not.toHaveBeenCalled();
       expect(mockCampaignRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('blocca l\'eliminazione per canale SEND se già avviata', async () => {
+    it('blocca l\'eliminazione per canale SEND in coda con un invio già arrivato a PN', async () => {
       mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c-send', createdBy: 'op1', channelType: 'SEND', status: CampaignStatus.QUEUED });
+      mockRecipientRepo.query.mockResolvedValueOnce([{ total: '1', open: '0', delivered: '1' }]);
+      const cancelSpy = jest.spyOn(service, 'cancel');
       await expect(service.remove('c-send', ADMIN_REQUESTER)).rejects.toThrow('Campagna a valore legale');
+      expect(cancelSpy).not.toHaveBeenCalled();
       expect(mockCampaignRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('blocca l\'eliminazione per POSTAL Agol se già avviata', async () => {
+    it('blocca l\'eliminazione per POSTAL Agol in coda con una raccomandata già accettata', async () => {
       mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c-agol', createdBy: 'op1', channelType: 'POSTAL', channelConfig: { postalServiceType: 'AgolMarket' }, status: CampaignStatus.QUEUED });
+      mockRecipientRepo.query.mockResolvedValueOnce([{ total: '1', open: '0', delivered: '1' }]);
+      const cancelSpy = jest.spyOn(service, 'cancel');
       await expect(service.remove('c-agol', ADMIN_REQUESTER)).rejects.toThrow('Campagna a valore legale');
+      expect(cancelSpy).not.toHaveBeenCalled();
       expect(mockCampaignRepo.delete).not.toHaveBeenCalled();
     });
 
@@ -3013,9 +3043,43 @@ describe('CampaignsService', () => {
         await expect(service.remove('c-failed', ADMIN_REQUESTER)).rejects.toThrow('Campagna a valore legale');
       });
 
-      it('campagna ancora in corso → non eliminabile, nemmeno interrogato il DB', async () => {
-        mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...failedSend, status: CampaignStatus.RUNNING });
-        await expect(service.remove('c-failed', ADMIN_REQUESTER)).rejects.toThrow('Campagna a valore legale');
+      it('campagna in coda senza invii arrivati al provider → annullata ed eliminata', async () => {
+        const queued = { ...failedSend, status: CampaignStatus.QUEUED };
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce(queued);
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...queued, status: CampaignStatus.CANCELLED });
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce(null);
+        mockRecipientRepo.query
+          .mockResolvedValueOnce([{ total: '1', open: '1', delivered: '0' }])
+          .mockResolvedValueOnce([{ total: '1', open: '0', delivered: '0' }]);
+        const cancelSpy = jest.spyOn(service, 'cancel').mockResolvedValueOnce({ cancelled: 1, campaignId: 'c-failed' });
+        const rmSpy = jest.spyOn(fs.promises, 'rm').mockResolvedValue(undefined);
+        await expect(service.remove('c-failed', ADMIN_REQUESTER)).resolves.toEqual({ deleted: true });
+        rmSpy.mockRestore();
+        expect(cancelSpy).toHaveBeenCalledWith('c-failed', ADMIN_REQUESTER);
+        expect(mockCampaignRepo.delete).toHaveBeenCalledWith('c-failed');
+      });
+
+      it('campagna in coda con un invio ancora in elaborazione dopo l\'annullamento → non eliminata, riprovare', async () => {
+        const running = { ...failedSend, status: CampaignStatus.RUNNING };
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce(running);
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...running, status: CampaignStatus.CANCELLED });
+        mockRecipientRepo.query
+          .mockResolvedValueOnce([{ total: '2', open: '2', delivered: '0' }])
+          .mockResolvedValueOnce([{ total: '2', open: '1', delivered: '0' }]);
+        jest.spyOn(service, 'cancel').mockResolvedValueOnce({ cancelled: 1, campaignId: 'c-failed' });
+        await expect(service.remove('c-failed', ADMIN_REQUESTER)).rejects.toThrow('riprova a eliminarla tra qualche minuto');
+        expect(mockCampaignRepo.delete).not.toHaveBeenCalled();
+      });
+
+      it('campagna non legale in coda → annullata prima di eliminarla', async () => {
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c-mail', createdBy: 'op1', channelType: 'EMAIL', status: CampaignStatus.QUEUED });
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c-mail', channelType: 'EMAIL', status: CampaignStatus.CANCELLED });
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce(null);
+        const cancelSpy = jest.spyOn(service, 'cancel').mockResolvedValueOnce({ cancelled: 3, campaignId: 'c-mail' });
+        const rmSpy = jest.spyOn(fs.promises, 'rm').mockResolvedValue(undefined);
+        await expect(service.remove('c-mail', ADMIN_REQUESTER)).resolves.toEqual({ deleted: true });
+        rmSpy.mockRestore();
+        expect(cancelSpy).toHaveBeenCalled();
         expect(mockRecipientRepo.query).not.toHaveBeenCalled();
       });
     });
@@ -3946,7 +4010,7 @@ describe('CampaignsService.getFailures / retryRecipient', () => {
       id: 'r1', campaignId: 'c1', status: RecipientStatus.FAILED, codiceFiscale: 'RSSMRA80A01H501U', extraData: { doc: 'atto.pdf' },
     });
     const query = jest.fn(async (sql: string, _params?: unknown[]) => (sql.includes('SELECT') ? [{
-      id: 'old-r', codice_fiscale: 'RSSMRA80A01H501U', extra_data: { doc: 'atto.pdf' }, attachment_fingerprint: null,
+      id: 'old-r', codice_fiscale: 'RSSMRA80A01H501U', extra_data: { doc: 'atto.pdf' }, attachment_hashes: null,
       campaign_id: 'c-new', campaign_name: 'Rifatta', channel_config: config, created_at: new Date('2026-12-01T09:00:00Z'),
     }] : []));
     (recipientRepoMock as Record<string, unknown>).query = query;
