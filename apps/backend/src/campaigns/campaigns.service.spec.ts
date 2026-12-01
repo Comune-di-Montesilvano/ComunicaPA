@@ -646,11 +646,14 @@ describe('CampaignsService', () => {
       channelType: 'SEND',
       channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }], wizSingleMode: true },
     });
-    // 3 chiamate sequenziali a recipientRepo.find dentro launch() per SEND
+    // 4 chiamate sequenziali a recipientRepo.find dentro launch() per SEND
     // singolo: (1) verifica firma sincrona, (2) findMissingAttachments
-    // dentro checkAttachmentsBlocking, (3) recipients principali del lancio.
+    // dentro checkAttachmentsBlocking, (3) controllo doppio invio (qui senza
+    // allegato risolto: nessuna impronta, nessuna query), (4) recipients
+    // principali del lancio.
     mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', extraData: { doc: 'nonfirmato.p7m' } }]);
     mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1' }]);
+    mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', extraData: {} }]);
     mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1' }]);
     mockSignatureVerificationService.verify.mockResolvedValueOnce({ valid: false, reason: 'CA non riconosciuta' });
     mockAttemptRepo.createQueryBuilder.mockReturnValue({
@@ -669,6 +672,97 @@ describe('CampaignsService', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  describe('launch(): doppio invio SEND (CF + hash allegati, 30 giorni)', () => {
+    const CF = 'RSSMRA80A01H501U';
+    const setup = (channelType = 'SEND') => {
+      const tmpDir = fs.mkdtempSync(join(os.tmpdir(), 'comunicapa-dup-'));
+      tmpDirRef.dir = tmpDir;
+      fs.writeFileSync(join(tmpDir, 'atto.pdf'), 'stesso atto');
+      fs.writeFileSync(join(tmpDir, 'vecchio.pdf'), 'stesso atto');
+      mockCampaignQb.execute.mockResolvedValueOnce({ affected: 1 });
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce({
+        ...mockCampaign,
+        id: 'c-new',
+        channelType,
+        channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Atto' }], wizSingleMode: true },
+      });
+      mockSignatureVerificationService.verify.mockResolvedValue({ valid: true });
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', extraData: { doc: 'atto.pdf' } }]);
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1' }]);
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', codiceFiscale: CF, extraData: { doc: 'atto.pdf' } }]);
+      return tmpDir;
+    };
+    const previousRow = (over: Record<string, unknown>) => ({
+      id: 'old-r', codice_fiscale: CF, extra_data: { doc: 'vecchio.pdf' }, attachment_fingerprint: null,
+      campaign_id: 'c-old', campaign_name: 'Invio singolo a ROSSI MARIO',
+      channel_config: { attachments: [{ key: 'doc', label: 'Atto' }] }, created_at: new Date('2026-12-01T09:00:00Z'), ...over,
+    });
+
+    it('stesso CF + stesso file già notificato (impronta calcolata al volo) → bloccato, bozza', async () => {
+      const tmpDir = setup();
+      mockRecipientRepo.query.mockImplementation(async (sql: string) => (sql.includes('SELECT') ? [previousRow({})] : []));
+      try {
+        const result = await service.launch('c-new', ADMIN_REQUESTER);
+        expect(result.blocked).toBe(true);
+        expect(result.code).toBe('DUPLICATE_ATTACHMENTS');
+        expect(result.message).toContain(`${CF}: già inviato con «Invio singolo a ROSSI MARIO»`);
+        expect(mockCampaignRepo.update).toHaveBeenCalledWith({ id: 'c-new' }, { status: CampaignStatus.DRAFT });
+        // Impronta salvata sia sul nuovo destinatario sia (backfill) sul vecchio.
+        const updates = mockRecipientRepo.query.mock.calls.filter(([sql]: [string]) => sql.includes('UPDATE recipients'));
+        expect(updates.flatMap(([, params]: [string, unknown[][]]) => params[0])).toEqual(['r1', 'old-r']);
+      } finally {
+        mockRecipientRepo.query.mockReset().mockResolvedValue([]);
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('stesso CF, documento diverso → nessun blocco', async () => {
+      const tmpDir = setup();
+      fs.writeFileSync(join(tmpDir, 'vecchio.pdf'), 'altro atto');
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1' }]);
+      mockAttemptRepo.createQueryBuilder.mockReturnValue({
+        insert: jest.fn().mockReturnThis(), into: jest.fn().mockReturnThis(), values: jest.fn().mockReturnThis(),
+        returning: jest.fn().mockReturnThis(), execute: jest.fn().mockResolvedValue({ raw: [{ id: 'att-1' }] }),
+      });
+      mockRecipientRepo.query.mockImplementation(async (sql: string) => (sql.includes('SELECT') ? [previousRow({})] : []));
+      try {
+        const result = await service.launch('c-new', ADMIN_REQUESTER);
+        expect(result.blocked).toBeUndefined();
+      } finally {
+        mockRecipientRepo.query.mockReset().mockResolvedValue([]);
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('query: solo SEND, non test, non bozza, destinatari non falliti, 30 giorni', async () => {
+      const tmpDir = setup();
+      mockRecipientRepo.query.mockImplementation(async (sql: string) => (sql.includes('SELECT') ? [previousRow({})] : []));
+      try {
+        await service.launch('c-new', ADMIN_REQUESTER);
+        const [sql, params] = mockRecipientRepo.query.mock.calls.find(([q]: [string]) => q.includes('SELECT'))!;
+        expect(sql).toContain("c.channel_type = 'SEND'");
+        expect(sql).toContain('c.is_test = false');
+        expect(sql).toContain("c.status <> 'draft'");
+        expect(sql).toContain("r.status NOT IN ('failed', 'cancelled', 'skipped')");
+        expect(params).toEqual([[CF], 'c-new', 30]);
+      } finally {
+        mockRecipientRepo.query.mockReset().mockResolvedValue([]);
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('oggetto SEND oltre 134 caratteri → rifiutato al lancio, bozza', async () => {
+      mockCampaignQb.execute.mockResolvedValueOnce({ affected: 1 });
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce({
+        ...mockCampaign,
+        channelType: 'SEND',
+        channelConfig: { protocolla: true, subject: 'x'.repeat(135), attachments: [{ key: 'doc', label: 'Atto' }] },
+      });
+      await expect(service.launch('c-new', ADMIN_REQUESTER)).rejects.toThrow('Oggetto SEND troppo lungo: 135 caratteri');
+      expect(mockCampaignRepo.update).toHaveBeenCalledWith({ id: 'c-new' }, { status: CampaignStatus.DRAFT });
+    });
   });
 
   it('launch(): SEND singolo con obbligo di firma attivo → bloccato, non solo warning', async () => {
@@ -2889,6 +2983,43 @@ describe('CampaignsService', () => {
       expect(mockCampaignRepo.delete).not.toHaveBeenCalled();
     });
 
+    describe('campagna a valore legale avviata con tutti gli invii falliti', () => {
+      const failedSend = { ...mockCampaign, id: 'c-failed', createdBy: 'op1', channelType: 'SEND', status: CampaignStatus.FAILED };
+      afterEach(() => mockRecipientRepo.query.mockReset().mockResolvedValue([]));
+
+      it('nessun invio arrivato al provider → eliminabile', async () => {
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce(failedSend);
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce(null);
+        mockRecipientRepo.query.mockResolvedValueOnce([{ total: '1', open: '0', delivered: '0' }]);
+        const rmSpy = jest.spyOn(fs.promises, 'rm').mockResolvedValue(undefined);
+        await expect(service.remove('c-failed', ADMIN_REQUESTER)).resolves.toEqual({ deleted: true });
+        rmSpy.mockRestore();
+        const [sql] = mockRecipientRepo.query.mock.calls[0];
+        expect(sql).toContain('a.iun IS NOT NULL');
+        expect(sql).toContain('a.postal_acceptance_id IS NOT NULL');
+        expect(sql).toContain('a.sent_at IS NOT NULL');
+      });
+
+      it('un tentativo con IUN/raccomandata/data invio → non eliminabile', async () => {
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce(failedSend);
+        mockRecipientRepo.query.mockResolvedValueOnce([{ total: '1', open: '0', delivered: '1' }]);
+        await expect(service.remove('c-failed', ADMIN_REQUESTER)).rejects.toThrow('Campagna a valore legale');
+        expect(mockCampaignRepo.delete).not.toHaveBeenCalled();
+      });
+
+      it('un destinatario non fallito → non eliminabile', async () => {
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce(failedSend);
+        mockRecipientRepo.query.mockResolvedValueOnce([{ total: '2', open: '1', delivered: '0' }]);
+        await expect(service.remove('c-failed', ADMIN_REQUESTER)).rejects.toThrow('Campagna a valore legale');
+      });
+
+      it('campagna ancora in corso → non eliminabile, nemmeno interrogato il DB', async () => {
+        mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...failedSend, status: CampaignStatus.RUNNING });
+        await expect(service.remove('c-failed', ADMIN_REQUESTER)).rejects.toThrow('Campagna a valore legale');
+        expect(mockRecipientRepo.query).not.toHaveBeenCalled();
+      });
+    });
+
     it('consente l\'eliminazione di una campagna a valore legale se in stato bozza (DRAFT)', async () => {
       mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c-legal-draft', createdBy: 'op1', isLegalValue: true, status: CampaignStatus.DRAFT });
       mockCampaignRepo.findOneBy.mockResolvedValueOnce(null);
@@ -3801,6 +3932,36 @@ describe('CampaignsService.getFailures / retryRecipient', () => {
     const service = moduleRef.get(CampaignsService);
 
     await expect(service.retryRecipient('c1', 'r1')).resolves.toEqual({ requeued: true, attemptId: 'attempt-2' });
+  });
+
+  it('retryRecipient SEND: stesso atto già notificato allo stesso CF da altra campagna → bloccato, nessun nuovo attempt', async () => {
+    const tmpDir = fs.mkdtempSync(join(os.tmpdir(), 'comunicapa-dup-retry-'));
+    tmpDirRef.dir = tmpDir;
+    // Altri test sopra lasciano un mockImplementation per id: torna al default.
+    (getUploadsDir as jest.Mock).mockImplementation(() => tmpDirRef.dir);
+    fs.writeFileSync(join(tmpDir, 'atto.pdf'), 'stesso atto');
+    const config = { protocolla: true, attachments: [{ key: 'doc', label: 'Atto' }] };
+    campaignRepoMock.findOneBy.mockResolvedValue({ id: 'c1', channelType: 'SEND', channelConfig: config });
+    recipientRepoMock.findOne = jest.fn().mockResolvedValue({
+      id: 'r1', campaignId: 'c1', status: RecipientStatus.FAILED, codiceFiscale: 'RSSMRA80A01H501U', extraData: { doc: 'atto.pdf' },
+    });
+    const query = jest.fn(async (sql: string, _params?: unknown[]) => (sql.includes('SELECT') ? [{
+      id: 'old-r', codice_fiscale: 'RSSMRA80A01H501U', extra_data: { doc: 'atto.pdf' }, attachment_fingerprint: null,
+      campaign_id: 'c-new', campaign_name: 'Rifatta', channel_config: config, created_at: new Date('2026-12-01T09:00:00Z'),
+    }] : []));
+    (recipientRepoMock as Record<string, unknown>).query = query;
+
+    try {
+      const moduleRef = await buildModule();
+      const service = moduleRef.get(CampaignsService);
+      await expect(service.retryRecipient('c1', 'r1')).rejects.toThrow('già inviato con «Rifatta»');
+      expect(attemptRepoMock.createQueryBuilder).not.toHaveBeenCalled();
+      expect(recipientRepoMock.update).not.toHaveBeenCalled();
+      expect(query.mock.calls.find(([sql]) => sql.includes('SELECT'))![1]).toEqual([['RSSMRA80A01H501U'], 'c1', 30]);
+    } finally {
+      delete (recipientRepoMock as Record<string, unknown>).query;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it('retryRecipient su campagna COMPLETED la riporta a QUEUED (destinatario tornato realmente in coda)', async () => {

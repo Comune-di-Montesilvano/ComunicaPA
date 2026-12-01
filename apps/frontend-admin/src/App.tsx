@@ -1194,6 +1194,9 @@ const APP_IO_SUBJECT_MAX = 120;
 const SUBJECT_ATTACHMENT_PLACEHOLDER_RE = /%%(?:elenco_allegati|allegato\d+)%%/i;
 // Limite PN su subject (HTTP 400 PN_INVALID_BODY "maximum allowed: 134").
 const SEND_SUBJECT_MAX = 134;
+// Nome proposto dal wizard per un solo destinatario: con 2+ destinatari va
+// scelto a mano.
+const isAutoSingleName = (name: string): boolean => /^Invio singolo a /i.test(name.trim());
 
 
 // Più warning di arricchimento sulla stessa riga/PDF (es. "Indirizzo non
@@ -7511,6 +7514,10 @@ export function App(): React.JSX.Element {
       const withoutEditing = prev.filter(r => r.id !== wizManualEditingId);
       return [...withoutEditing, row];
     });
+    // Con più destinatari il nome automatico "Invio singolo a X" è falso
+    // (bug reale: campagne a 2 destinatari chiamate "Invio singolo a …"):
+    // si svuota e l'operatore lo sceglie a mano.
+    if (wizManualRows.filter(r => r.id !== wizManualEditingId).length >= 1 && isAutoSingleName(wizName)) setWizName('');
     clearManualRowForm();
     return true;
   };
@@ -7662,8 +7669,8 @@ export function App(): React.JSX.Element {
       alert('Aggiungi almeno un destinatario prima di procedere.');
       return;
     }
-    if (rows.length >= 2 && !wizName.trim()) {
-      alert('Inserisci il nome della campagna prima di procedere.');
+    if (rows.length >= 2 && (!wizName.trim() || isAutoSingleName(wizName))) {
+      alert(isAutoSingleName(wizName) ? 'Con più destinatari la campagna non è un invio singolo: scegli un nome per la campagna.' : 'Inserisci il nome della campagna prima di procedere.');
       return;
     }
 
@@ -8343,6 +8350,15 @@ export function App(): React.JSX.Element {
     if (c.isLegalValue) return true;
     return isChannelAlwaysLegalValue(c.channelType, c.channelConfig?.postalServiceType);
   };
+
+  // Stessa regola del backend (CampaignsService.isNeverDelivered), dai
+  // contatori: avviata, chiusa, tutti i destinatari falliti e nessun invio
+  // riuscito → nulla notificato, eliminabile anche se a valore legale. Il
+  // backend ricontrolla sui tentativi (IUN, raccomandata) e decide.
+  const campaignAllFailed = (c: { status: string; totalRecipients: number; sentCount: number; failedCount: number }): boolean =>
+    ['completed', 'failed', 'cancelled'].includes(c.status) && c.totalRecipients > 0 && c.sentCount === 0 && c.failedCount >= c.totalRecipients;
+  const campaignDeleteLocked = (c: Parameters<typeof campaignIsLegalValue>[0] & { status: string; totalRecipients: number; sentCount: number; failedCount: number }): boolean =>
+    campaignIsLegalValue(c) && c.status !== 'draft' && !campaignAllFailed(c);
 
   const handleDeleteCampaign = async (id: string, name: string) => {
     if (!confirm(`Eliminare definitivamente la campagna "${name}"? Verranno cancellati destinatari, tentativi di invio e allegati. Azione irreversibile.`)) {
@@ -10507,8 +10523,8 @@ export function App(): React.JSX.Element {
                                         <button
                                           type="button"
                                           className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1"
-                                          disabled={campaignIsLegalValue(c.groupActionMember ?? c) && c.status !== 'draft'}
-                                          title={campaignIsLegalValue(c.groupActionMember ?? c) && c.status !== 'draft' ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : 'Elimina campagna definitivamente'}
+                                          disabled={campaignDeleteLocked(c.groupActionMember ?? c)}
+                                          title={campaignDeleteLocked(c.groupActionMember ?? c) ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : 'Elimina campagna definitivamente'}
                                           onClick={() => {
                                             const target = c.groupActionMember ?? c;
                                             handleDeleteCampaign(
@@ -10706,7 +10722,8 @@ export function App(): React.JSX.Element {
                         onClick={() => handleWizManualSubmit()}
                         disabled={
                           (wizManualRows.length === 0 && (!singleCf.trim() || isManualRowFormInvalid)) ||
-                          (wizManualRows.length >= 1 && !wizName.trim())
+                          (wizManualRows.length >= 1 && !wizName.trim()) ||
+                          (wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName))
                         }
                       >
                         Conferma e Invia <ArrowRight size={16} />
@@ -10728,6 +10745,11 @@ export function App(): React.JSX.Element {
                       <div className="form-text small text-muted">
                         Da quando aggiungi più di un destinatario, il nome campagna va scelto a mano (come per l'invio massivo).
                       </div>
+                      {wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName) && (
+                        <div className="form-text small text-danger">
+                          Con più destinatari non è un invio singolo: cambia il nome della campagna.
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -11574,7 +11596,8 @@ export function App(): React.JSX.Element {
                       onClick={() => handleWizManualSubmit()}
                       disabled={
                         (wizManualRows.length === 0 && (!singleCf.trim() || isManualRowFormInvalid)) ||
-                        (wizManualRows.length >= 1 && !wizName.trim())
+                        (wizManualRows.length >= 1 && !wizName.trim()) ||
+                          (wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName))
                       }
                     >
                       Conferma e Invia <ArrowRight size={16} />
@@ -13272,15 +13295,15 @@ export function App(): React.JSX.Element {
                             setWizStep(7);
                           }
                         }}
-                        disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady || (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim())}
-                        title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim() ? 'Inserisci l\'Oggetto della comunicazione' : undefined))}
+                        disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady || (wizSingleMode && !wizSingleNeedsTemplateStep && (!wizSubject.trim() || wizSendSubjectLenInvalid))}
+                        title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim() ? 'Inserisci l\'Oggetto della comunicazione' : (wizSingleMode && !wizSingleNeedsTemplateStep && wizSendSubjectLenInvalid ? `Oggetto oltre ${SEND_SUBJECT_MAX} caratteri: SEND lo rifiuterebbe` : undefined)))}
                       >
                         <TestTube className="me-1" size={16} />Avvia Test
                       </button>
                       <button
                         className="btn btn-success"
                         onClick={handleWizLaunch}
-                        disabled={wizSending || (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim()) || (wizChannel === 'SEND' && !wizSingleMode && (!wizSignatureJobStatus || wizSignatureJobStatus.status !== 'done'))}
+                        disabled={wizSending || (wizSingleMode && !wizSingleNeedsTemplateStep && (!wizSubject.trim() || wizSendSubjectLenInvalid)) || (wizChannel === 'SEND' && !wizSingleMode && (!wizSignatureJobStatus || wizSignatureJobStatus.status !== 'done'))}
                       >
                         {wizSending ? (
                           <>
@@ -13310,7 +13333,13 @@ export function App(): React.JSX.Element {
                           placeholder="Es: Avviso Scadenza TARI 2026"
                           value={wizSubject}
                           onChange={e => setWizSubject(e.target.value)}
+                          aria-invalid={wizSendSubjectLenInvalid || undefined}
                         />
+                        {wizChannel === 'SEND' && (
+                          <div className={`form-text small ${wizSendSubjectLenInvalid ? 'text-danger' : 'text-muted'}`}>
+                            {wizSubject.length}/{SEND_SUBJECT_MAX} caratteri: SEND rifiuta oggetti più lunghi.
+                          </div>
+                        )}
                       </div>
                     )}
                     <div className="mb-2"><strong>File Destinatari:</strong> {wizCsvFile?.name} (<strong>{wizValidRows.length}</strong> record pronti per l'invio)</div>
@@ -13438,15 +13467,15 @@ export function App(): React.JSX.Element {
                             setWizStep(7);
                           }
                         }}
-                        disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady || (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim())}
-                        title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim() ? 'Inserisci l\'Oggetto della comunicazione' : undefined))}
+                        disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady || (wizSingleMode && !wizSingleNeedsTemplateStep && (!wizSubject.trim() || wizSendSubjectLenInvalid))}
+                        title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim() ? 'Inserisci l\'Oggetto della comunicazione' : (wizSingleMode && !wizSingleNeedsTemplateStep && wizSendSubjectLenInvalid ? `Oggetto oltre ${SEND_SUBJECT_MAX} caratteri: SEND lo rifiuterebbe` : undefined)))}
                       >
                         <TestTube className="me-1" size={16} />Avvia Test
                       </button>
                       <button
                         className="btn btn-success"
                         onClick={handleWizLaunch}
-                        disabled={wizSending || (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim()) || (wizChannel === 'SEND' && !wizSingleMode && (!wizSignatureJobStatus || wizSignatureJobStatus.status !== 'done'))}
+                        disabled={wizSending || (wizSingleMode && !wizSingleNeedsTemplateStep && (!wizSubject.trim() || wizSendSubjectLenInvalid)) || (wizChannel === 'SEND' && !wizSingleMode && (!wizSignatureJobStatus || wizSignatureJobStatus.status !== 'done'))}
                       >
                         {wizSending ? (
                           <>
@@ -19771,7 +19800,7 @@ export function App(): React.JSX.Element {
                           <div>
                             {campaignIsLegalValue(campaign) ? (
                               <span className="badge bg-primary d-inline-flex align-items-center gap-1">
-                                <ShieldCheck size={14} /> {campaign.status === 'draft' ? 'Campagna a valore legale (Bozza)' : 'Campagna a valore legale — non eliminabile'}
+                                <ShieldCheck size={14} /> {campaign.status === 'draft' ? 'Campagna a valore legale (Bozza)' : campaignAllFailed(campaign) ? 'Campagna a valore legale — nessun invio riuscito, eliminabile' : 'Campagna a valore legale — non eliminabile'}
                               </span>
                             ) : campaign.attachmentExpiresAt ? (
                               <span className="badge bg-secondary d-inline-flex align-items-center gap-1" title="Data in cui gli allegati verranno eliminati dalla retention automatica">
@@ -20210,8 +20239,8 @@ export function App(): React.JSX.Element {
                           {(role === 'admin' || campaign.createdBy === username) && (
                             <button
                               className="btn btn-outline-danger w-100 py-2 fw-semibold mt-2"
-                              disabled={campaignIsLegalValue(campaign) && campaign.status !== 'draft'}
-                              title={campaignIsLegalValue(campaign) && campaign.status !== 'draft' ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : undefined}
+                              disabled={campaignDeleteLocked(campaign)}
+                              title={campaignDeleteLocked(campaign) ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : undefined}
                               onClick={() => handleDeleteCampaign(campaign.id, campaign.name)}
                             >
                               <Trash2 className="me-2" />Elimina Campagna
