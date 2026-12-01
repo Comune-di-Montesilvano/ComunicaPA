@@ -6,13 +6,13 @@ WORKDIR /svc
 ARG PKG_REFRESH=none
 RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends libzbar0 && rm -rf /var/lib/apt/lists/*
-COPY services/pdf-extractor/requirements.txt .
+COPY services/pdf-extractor/requirements.txt services/pdf-extractor/requirements-pymupdf.txt ./
 # pip non serve a runtime: rimosso dopo l'install insieme alle sue librerie vendored
 # (pip/_vendor: urllib3, msgpack...) che portano CVE indipendenti da quelle dell'app.
 # requirements.txt = lock completo (transitive comprese) con hash, generato da
 # requirements.in con pip-compile: --require-hashes rifiuta qualunque pacchetto con hash
 # diverso, --no-deps impedisce di tirare dentro altro oltre al lock.
-RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt \
+RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt -r requirements-pymupdf.txt \
     && (pip uninstall -y pip setuptools wheel || true)
 COPY services/pdf-extractor/app/ ./app/
 # Utente senza privilegi: un PDF ostile che sfrutta un bug di PyMuPDF/pdfplumber

@@ -1,22 +1,22 @@
 import io
 
-import fitz
+import pymupdf
 import pytest
 import qrcode
 
 
 def _make_pdf(pages: list[str], qr_payload: str | None = None) -> bytes:
     """PDF sintetico: una pagina per stringa; QR opzionale sull'ultima pagina."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     for text in pages:
         page = doc.new_page()
         # Use insert_textbox for proper multi-line text handling
-        page.insert_textbox(fitz.Rect(50, 50, 550, 400), text, fontsize=11)
+        page.insert_textbox(pymupdf.Rect(50, 50, 550, 400), text, fontsize=11)
     if qr_payload:
         img = qrcode.make(qr_payload)
         buf = io.BytesIO()
         img.save(buf, format="PNG")
-        rect = fitz.Rect(50, 150, 250, 350)
+        rect = pymupdf.Rect(50, 150, 250, 350)
         doc[-1].insert_image(rect, stream=buf.getvalue())
     out = doc.tobytes()
     doc.close()
@@ -197,7 +197,7 @@ def pdf_unica_e_due_rate() -> bytes:
     """3 pagine pagamento: RATA UNICA (761,00) + 1° RATA (380,50) + 2° RATA (380,50).
     Ordine pagina deliberatamente 2°rata-1°rata-unica per verificare che la
     classificazione usi l'etichetta, non la posizione."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     pages_spec = [
         ("2° RATA", "PAGOPA|002|301000000000000002|00123456789|38050", "entro il 28/02/2027"),
         ("1° RATA", "PAGOPA|002|301000000000000001|00123456789|38050", "entro il 31/01/2027"),
@@ -206,14 +206,14 @@ def pdf_unica_e_due_rate() -> bytes:
     for label, qr_payload, scadenza_text in pages_spec:
         page = doc.new_page()
         page.insert_textbox(
-            fitz.Rect(50, 50, 550, 130),
+            pymupdf.Rect(50, 50, 550, 130),
             f"AVVISO DI PAGAMENTO\nCBILL\n{label}\n{scadenza_text}\n",
             fontsize=11,
         )
         img = qrcode.make(qr_payload)
         buf = io.BytesIO()
         img.save(buf, format="PNG")
-        page.insert_image(fitz.Rect(50, 150, 250, 350), stream=buf.getvalue())
+        page.insert_image(pymupdf.Rect(50, 150, 250, 350), stream=buf.getvalue())
     out = doc.tobytes()
     doc.close()
     return out
@@ -222,7 +222,7 @@ def pdf_unica_e_due_rate() -> bytes:
 @pytest.fixture
 def pdf_solo_rate_senza_unica() -> bytes:
     """Nessuna pagina RATA UNICA, solo 2 rate — verifica che 'totale' resti None."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     pages_spec = [
         ("1° RATA", "PAGOPA|002|301000000000000001|00123456789|38050", "entro il 31/01/2027"),
         ("2° RATA", "PAGOPA|002|301000000000000002|00123456789|38050", "entro il 28/02/2027"),
@@ -230,14 +230,14 @@ def pdf_solo_rate_senza_unica() -> bytes:
     for label, qr_payload, scadenza_text in pages_spec:
         page = doc.new_page()
         page.insert_textbox(
-            fitz.Rect(50, 50, 550, 130),
+            pymupdf.Rect(50, 50, 550, 130),
             f"AVVISO DI PAGAMENTO\nCBILL\n{label}\n{scadenza_text}\n",
             fontsize=11,
         )
         img = qrcode.make(qr_payload)
         buf = io.BytesIO()
         img.save(buf, format="PNG")
-        page.insert_image(fitz.Rect(50, 150, 250, 350), stream=buf.getvalue())
+        page.insert_image(pymupdf.Rect(50, 150, 250, 350), stream=buf.getvalue())
     out = doc.tobytes()
     doc.close()
     return out
@@ -246,7 +246,7 @@ def pdf_solo_rate_senza_unica() -> bytes:
 @pytest.fixture
 def pdf_rata_somma_diversa() -> bytes:
     """RATA UNICA (761,00) + 1 sola rata (100,00) dichiarata — somma non torna."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     pages_spec = [
         ("RATA UNICA", "PAGOPA|002|301000000000000000|00123456789|76100", "entro il 31/12/2026"),
         ("1° RATA", "PAGOPA|002|301000000000000001|00123456789|10000", "entro il 31/01/2027"),
@@ -254,14 +254,14 @@ def pdf_rata_somma_diversa() -> bytes:
     for label, qr_payload, scadenza_text in pages_spec:
         page = doc.new_page()
         page.insert_textbox(
-            fitz.Rect(50, 50, 550, 130),
+            pymupdf.Rect(50, 50, 550, 130),
             f"AVVISO DI PAGAMENTO\nCBILL\n{label}\n{scadenza_text}\n",
             fontsize=11,
         )
         img = qrcode.make(qr_payload)
         buf = io.BytesIO()
         img.save(buf, format="PNG")
-        page.insert_image(fitz.Rect(50, 150, 250, 350), stream=buf.getvalue())
+        page.insert_image(pymupdf.Rect(50, 150, 250, 350), stream=buf.getvalue())
     out = doc.tobytes()
     doc.close()
     return out
@@ -270,17 +270,17 @@ def pdf_rata_somma_diversa() -> bytes:
 @pytest.fixture
 def pdf_rata_senza_etichetta() -> bytes:
     """1 pagina CBILL senza 'RATA UNICA' né 'N RATA' — rata non classificabile."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     page = doc.new_page()
     page.insert_textbox(
-        fitz.Rect(50, 50, 550, 130),
+        pymupdf.Rect(50, 50, 550, 130),
         "AVVISO DI PAGAMENTO\nCBILL\nentro il 31/12/2026\n",
         fontsize=11,
     )
     img = qrcode.make("PAGOPA|002|301000000000000000|00123456789|76100")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
-    page.insert_image(fitz.Rect(50, 150, 250, 350), stream=buf.getvalue())
+    page.insert_image(pymupdf.Rect(50, 150, 250, 350), stream=buf.getvalue())
     out = doc.tobytes()
     doc.close()
     return out
@@ -289,18 +289,18 @@ def pdf_rata_senza_etichetta() -> bytes:
 def _build_multi_page_pdf(pages_spec: list[tuple[str, str, str]]) -> bytes:
     """Costruisce un PDF con una pagina CBILL per ogni (label, qr_payload,
     scadenza_text) in pages_spec, stesso pattern delle fixture sopra."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     for label, qr_payload, scadenza_text in pages_spec:
         page = doc.new_page()
         page.insert_textbox(
-            fitz.Rect(50, 50, 550, 130),
+            pymupdf.Rect(50, 50, 550, 130),
             f"AVVISO DI PAGAMENTO\nCBILL\n{label}\n{scadenza_text}\n",
             fontsize=11,
         )
         img = qrcode.make(qr_payload)
         buf = io.BytesIO()
         img.save(buf, format="PNG")
-        page.insert_image(fitz.Rect(50, 150, 250, 350), stream=buf.getvalue())
+        page.insert_image(pymupdf.Rect(50, 150, 250, 350), stream=buf.getvalue())
     out = doc.tobytes()
     doc.close()
     return out
@@ -314,23 +314,23 @@ def pdf_due_rate_stessa_pagina() -> bytes:
     get_text() (senza sort=True) produce su layout multi-colonna reali —
     l'abbinamento QR<->etichetta deve comunque risultare corretto (1° QR
     per bbox = 1° RATA in lettura visiva sort=True)."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     page = doc.new_page()
     # 2° RATA (colonna destra) inserita PRIMA nello stream di contenuto.
-    page.insert_textbox(fitz.Rect(320, 50, 570, 90), "2° RATA entro il 30/11/2026\n", fontsize=11)
-    page.insert_textbox(fitz.Rect(320, 100, 570, 130), "CBILL\n", fontsize=11)
+    page.insert_textbox(pymupdf.Rect(320, 50, 570, 90), "2° RATA entro il 30/11/2026\n", fontsize=11)
+    page.insert_textbox(pymupdf.Rect(320, 100, 570, 130), "CBILL\n", fontsize=11)
     img2 = qrcode.make("PAGOPA|002|301000000000000002|00123456789|26200")
     buf2 = io.BytesIO()
     img2.save(buf2, format="PNG")
-    page.insert_image(fitz.Rect(320, 150, 520, 350), stream=buf2.getvalue())
+    page.insert_image(pymupdf.Rect(320, 150, 520, 350), stream=buf2.getvalue())
     # 1° RATA (colonna sinistra) inserita DOPO — nel documento reale finisce
     # visivamente a sinistra ma più avanti nello stream.
-    page.insert_textbox(fitz.Rect(50, 50, 300, 90), "1° RATA entro il 31/10/2026\n", fontsize=11)
-    page.insert_textbox(fitz.Rect(50, 100, 300, 130), "CBILL\n", fontsize=11)
+    page.insert_textbox(pymupdf.Rect(50, 50, 300, 90), "1° RATA entro il 31/10/2026\n", fontsize=11)
+    page.insert_textbox(pymupdf.Rect(50, 100, 300, 130), "CBILL\n", fontsize=11)
     img1 = qrcode.make("PAGOPA|002|301000000000000001|00123456789|26200")
     buf1 = io.BytesIO()
     img1.save(buf1, format="PNG")
-    page.insert_image(fitz.Rect(50, 150, 250, 350), stream=buf1.getvalue())
+    page.insert_image(pymupdf.Rect(50, 150, 250, 350), stream=buf1.getvalue())
     out = doc.tobytes()
     doc.close()
     return out
