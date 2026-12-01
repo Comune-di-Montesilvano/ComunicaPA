@@ -68,6 +68,10 @@ L'estratto serve per consultazione interna e non sostituisce una visura camerale
 
 Prima di un invio manuale verifica il domicilio digitale da **Verifica Anagrafica**: qui il dirottamento automatico su PEC non si applica.
 
+Con un solo destinatario il nome della campagna è proposto in automatico («Invio singolo a …»). Se aggiungi un secondo destinatario il nome proposto si svuota e va scelto a mano: **Conferma e Invia** resta bloccato finché il nome inizia ancora con «Invio singolo a».
+
+Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il campo indica i caratteri usati, oltre 134 l'invio non parte.
+
 ### Lanciare un invio massivo da file CSV
 
 1. Apri **Invio Massivo** dal menu.
@@ -433,6 +437,14 @@ Un oggetto SEND che supera i 134 caratteri solo dopo la sostituzione dei segnapo
 
 **Apri un ticket se:** il contenuto rispetta le regole ma il wizard lo rifiuta.
 
+### SEND: «Invio bloccato: … già ricevuto lo stesso documento»
+
+**Causa:** su SEND lo stesso documento non può essere notificato due volte alla stessa persona o impresa entro 30 giorni. All'avvio, e quando rimetti in coda un destinatario fallito, il sistema confronta gli allegati di ogni destinatario (contenuto del file, non il nome) con le notifiche SEND partite negli ultimi 30 giorni per lo stesso codice fiscale o Partita IVA. Il messaggio elenca i destinatari coinvolti, la campagna precedente e la data. All'avvio la campagna torna in bozza e nessuna notifica parte; con **Rimetti in coda** il destinatario resta fallito e il messaggio compare come motivo. Non contano gli invii di test e i destinatari con invio fallito o annullato.
+
+**Soluzione:** apri la campagna indicata e controlla se la notifica è già arrivata. Se è così, togli il destinatario dalla nuova campagna, oppure non rimettere in coda quello fallito; se nessun invio della vecchia campagna è riuscito puoi eliminarla. Se il documento va davvero rinotificato, allega un documento diverso (ad esempio con nuovo protocollo o data).
+
+**Apri un ticket se:** il blocco cita un documento diverso da quello che stai inviando.
+
 ### Non vedo il canale Posta nel wizard
 
 **Causa:** il canale Posta è riservato agli amministratori e agli operatori abilitati, perché ogni spedizione ha un costo reale.
@@ -562,7 +574,7 @@ Rimessi in coda, i loro vecchi errori escono dai **job falliti** dei motori di i
 
 - «Non puoi modificare una campagna creata da un altro operatore»: solo chi l'ha creata (o un amministratore) può avviarla, inviare il test, annullarla o eliminarla. La firma degli allegati è aperta anche al firmatario indicato (vedi [Indicare il firmatario di una campagna SEND](#indicare-il-firmatario-di-una-campagna-send)).
 - «Solo le campagne in bozza possono essere modificate»: la campagna è già partita.
-- «Campagna a valore legale: eliminazione non consentita per campagne avviate»: una campagna con valore legale già avviata resta per sempre nello storico.
+- «Campagna a valore legale: eliminazione non consentita per campagne avviate»: una campagna con valore legale già avviata resta per sempre nello storico. Fa eccezione la campagna conclusa in cui tutti gli invii sono falliti prima di arrivare a SEND o alla posta (nessuno IUN, nessuna raccomandata accettata): non è stato notificato nulla e si può eliminare. Nel dettaglio il riquadro «Valore legale» lo indica con «nessun invio riuscito, eliminabile».
 
 **Soluzione:** per una campagna di un collega chiedi a lui. Per una campagna già partita crea una nuova campagna. Per fermare una campagna in corso o in verifica INAD usa **Annulla campagna**.
 
