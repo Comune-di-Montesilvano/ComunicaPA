@@ -1,6 +1,6 @@
 # ComunicaPA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-11-26_
+_Ultimo aggiornamento: 2026-12-01_
 
 ## Cos'è e chi lo usa
 
@@ -293,10 +293,17 @@ Il controllo non si applica a SEND, che risolve da sé il domicilio, né all'Inv
 
 Ogni notifica ha **due date**, una per ciascuna parte (scissione degli effetti):
 
-- **Notificata per l'ente**: conta per il Comune. Da quel giorno l'ente non incorre in decadenze e la prescrizione è interrotta. Per SEND è la messa a disposizione sulla piattaforma ([art. 26 D.L. 76/2020](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2020-07-16;76~art26), comma 9, lett. a, e comma 10); per una raccomandata è la consegna del plico per la spedizione ([art. 149 c.p.c.](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1940-10-28;1443~art149), ultimo comma).
+- **Notificata per l'ente**: conta per il Comune. Da quel giorno l'ente non incorre in decadenze e la prescrizione è interrotta. Per SEND è la messa a disposizione sulla piattaforma ([art. 26 D.L. 76/2020](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2020-07-16;76~art26), comma 9, lett. a, e comma 10); per una raccomandata è la consegna del plico per la spedizione ([art. 149 c.p.c.](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1940-10-28;1443~art149), ultimo comma), ma solo in via provvisoria (vedi sotto).
 - **Notificata per il destinatario**: conta per il cittadino o l'impresa. **Da questa data decorrono i suoi termini**: pagamento, ricorso, adempimento. Per SEND è la data del comma 9, lett. b (tabella sotto); per una raccomandata è la consegna, il ritiro o la compiuta giacenza.
 
 Per contare un termine del destinatario usa sempre la **data per il destinatario**, mai quella per l'ente: tra le due possono passare una o due settimane. Un atto non può diventare definitivo, né passare alla riscossione coattiva o all'esecuzione d'ufficio, prima che i termini del destinatario siano scaduti.
+
+**Con la raccomandata la data per l'ente è provvisoria.** La consegna del plico alle Poste salva l'ente solo se la notifica poi si chiude regolarmente: consegna, ritiro, rifiuto o compiuta giacenza. Se la raccomandata torna indietro (sconosciuto, trasferito, indirizzo inesatto o insufficiente) l'effetto cade e l'atto si considera mai notificato: se nel frattempo il termine è scaduto, l'ente perde il diritto (decadenza, prescrizione del tributo). La data del primo invio resta valida solo se:
+
+- la mancata consegna non dipende dall'ente, che deve poter dimostrare di aver usato l'ordinaria diligenza (per esempio indirizzo verificato in **Verifica Anagrafica** poco prima dell'invio);
+- l'ente riprende subito la notifica (nuovo indirizzo o messo comunale, vedi [Notifica non consegnata o destinatario irreperibile](#notifica-non-consegnata-o-destinatario-irreperibile)) e questa va a buon fine (Cassazione, Sezioni Unite, sentenza 14594/2016).
+
+Se l'indirizzo era sbagliato per un errore dell'ente (residenza non verificata, dato vecchio), la nuova notifica vale solo dalla sua data. Per gli atti in scadenza verifica quindi l'indirizzo prima di spedire, oppure usa **SEND**: lì la data per l'ente è definitiva dalla messa a disposizione e l'irreperibilità la gestisce la piattaforma ([art. 26 D.L. 76/2020](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2020-07-16;76~art26), commi 7 e 10), salvo rifiuto o annullamento da parte di SEND.
 
 **Quando una notifica SEND si perfeziona per il destinatario** ([art. 26 D.L. 76/2020](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2020-07-16;76~art26), comma 9, lett. b)
 
@@ -347,7 +354,7 @@ Cosa fare dipende dal canale.
 
 Se SEND **rifiuta** o **annulla** la notifica, o la **restituisce al mittente**, non c'è nessuna data legale: correggi i dati (indirizzo, codice fiscale, allegati) e invia una nuova notifica.
 
-**Raccomandata (Posta).** Una raccomandata tornata indietro non notifica niente. Il motivo è nel dettaglio della notifica:
+**Raccomandata (Posta).** Una raccomandata tornata indietro non notifica niente e fa cadere anche la data per l'ente: se il termine è vicino agisci subito ([Date di notifica e termini](#date-di-notifica-e-termini)). Il motivo è nel dettaglio della notifica:
 
 - **sconosciuto, trasferito, indirizzo inesatto o insufficiente**: verifica l'indirizzo in **Verifica Anagrafica** (ANPR); se è sbagliato correggilo con **Correggi indirizzo e rimetti in coda**. Se ANPR conferma un indirizzo dove il destinatario non si trova, serve la notifica tramite **messo comunale**;
 - **destinatario assente e raccomandata non ritirata**: non serve fare nulla, vale la **compiuta giacenza** e la notifica è perfezionata ([art. 8 L. 890/1982](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1982-11-20;890~art8));
