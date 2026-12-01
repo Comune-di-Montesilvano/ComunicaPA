@@ -1,8 +1,8 @@
 FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
 WORKDIR /svc
 RUN apt-get update && apt-get install -y --no-install-recommends libzbar0 && rm -rf /var/lib/apt/lists/*
-COPY services/pdf-extractor/requirements.txt .
-RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt
+COPY services/pdf-extractor/requirements.txt services/pdf-extractor/requirements-pymupdf.txt ./
+RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt -r requirements-pymupdf.txt
 COPY services/pdf-extractor/app/ ./app/
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

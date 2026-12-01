@@ -493,10 +493,10 @@ class PdfExtractor:
         dell'avviso di avvenuta ricezione SEND). Prima le immagini embedded,
         poi il rendering della pagina se nessuna immagine contiene un QR."""
         from PIL import Image
-        import fitz
+        import pymupdf
 
         texts: list[str] = []
-        doc = fitz.open(stream=self._pdf_bytes, filetype="pdf")
+        doc = pymupdf.open(stream=self._pdf_bytes, filetype="pdf")
         try:
             for page in list(doc)[:max_pages]:
                 found: list[str] = []
@@ -511,7 +511,7 @@ class PdfExtractor:
                 if not found:
                     # Il QR dell'AAR SEND è vettoriale: si legge solo dal rendering.
                     for zoom in (2, 3):
-                        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+                        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom))
                         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                         found = [c.data.decode("utf-8") for c in self._decode_qr(img)]
                         if found:
@@ -534,7 +534,7 @@ class PdfExtractor:
         rendering in questo caso (il rendering intero pagina non permette
         di isolare QR multipli)."""
         from PIL import Image
-        import fitz
+        import pymupdf
 
         warnings: list[str] = []
         page = doc[page_idx]
@@ -573,7 +573,7 @@ class PdfExtractor:
 
         for zoom in (3, 4):
             try:
-                pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+                pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom))
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                 for code in self._decode_qr(img):
                     result = self._parse_pagopa_qr(code.data.decode("utf-8"))
@@ -639,9 +639,9 @@ class PdfExtractor:
         unknown_rate: list[PaymentData] = []
 
         try:
-            import fitz
+            import pymupdf
 
-            doc = fitz.open(stream=self._pdf_bytes, filetype="pdf")
+            doc = pymupdf.open(stream=self._pdf_bytes, filetype="pdf")
             cbill_pages = self._find_cbill_pages(doc)
 
             if not cbill_pages:
