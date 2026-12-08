@@ -4,6 +4,7 @@ from dataclasses import asdict
 
 import sentry_sdk
 from fastapi import FastAPI, UploadFile
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from app.pdf_extractor import AddressExtractionError, EmptyPdfError, PdfExtractor
 
@@ -13,11 +14,31 @@ logger = logging.getLogger("pdf-extractor")
 # opt-in del backend Node (sentry.util.ts): nessun invio di default,
 # specialmente in dev locale.
 _sentry_dsn = os.environ.get("SENTRY_DSN_PDF_EXTRACTOR")
+# Termini di send_default_pii=False (guida di migrazione sentry-sdk 3.0).
+_PII_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
 if _sentry_dsn:
     sentry_sdk.init(
         dsn=_sentry_dsn,
         environment=os.environ.get("SENTRY_ENVIRONMENT") or "unknown",
         traces_sample_rate=0,
+        # sentry-sdk 3: LoggingIntegration non è più attiva di default. Gli
+        # errori arrivano quasi tutti da logger.exception (eccezioni catturate
+        # e loggate negli endpoint): senza questa riga nessun evento su
+        # GlitchTip. event_level=ERROR come in 2.x, niente Sentry Logs.
+        integrations=[LoggingIntegration(event_level=logging.ERROR, level=None)],
+        # sentry-sdk 3: send_default_pii sostituito da data_collection, con
+        # default più larghi (body, utente, header). I PDF contengono CF e
+        # indirizzi: stessa raccolta di send_default_pii=False in 2.x.
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "database_query_data": False,
+            "queues": False,
+            "stack_frame_variables": {"mode": "denylist"},
+            "http_headers": {"request": {"mode": "denylist", "terms": _PII_TERMS}},
+            "cookies": {"mode": "denylist", "terms": _PII_TERMS},
+            "url_query_params": {"mode": "denylist", "terms": _PII_TERMS},
+        },
     )
 
 app = FastAPI(title="ComunicaPA PDF Extractor")

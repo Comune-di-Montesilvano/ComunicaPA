@@ -110,6 +110,8 @@ sentry.util.js` in-place nel container per aggiungere log diagnostici e
 Sentry, nessun bisogno di MCP dedicato — basta un Auth Token da
 Settings → API Tokens e query REST dirette).
 
+**`sentry-sdk` 3.x nel pdf-extractor (dal 2026-12-08): `LoggingIntegration` va dichiarata a mano.** In 3.0 non è più attiva di default e gli errori del servizio arrivano quasi tutti da `logger.exception` (eccezioni catturate negli endpoint): senza `integrations=[LoggingIntegration(event_level=logging.ERROR, level=None)]` zero eventi su GlitchTip, in silenzio (provato: 0 eventi con la config 2.x, 2 con quella nuova). `send_default_pii` non esiste più: `data_collection` in `main.py` replica `send_default_pii=False` (i default 3.x raccolgono body, utente, header). Verifica senza DSN reale: `add_global_event_processor` che raccoglie gli eventi e ritorna `None`, `TestClient` con un PDF finto su `/qr-codes` e `/extract`.
+
 **`pdf-extractor` (Python/FastAPI) non aveva Sentry — coperti solo
 backend/frontend-admin/frontend-citizen.** Aggiunto `sentry_sdk` (stesso
 pattern opt-in: no-op se `SENTRY_DSN_PDF_EXTRACTOR` non valorizzata),
