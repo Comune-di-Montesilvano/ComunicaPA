@@ -381,6 +381,18 @@ body.bo-shell {
   color: #92400e;
 }
 
+.bo-topbar-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bo-topbar-title ~ * {
+  flex-shrink: 0;
+}
+
 .bo-topbar-actions {
   margin-left: auto;
   display: flex;
