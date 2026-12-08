@@ -10211,7 +10211,12 @@ export function App(): React.JSX.Element {
         >
           <Menu />
         </button>
-        <h2 className="h5 mb-0 text-dark fw-bold" style={{ display: 'inline-block' }}>
+        {/* Nome campagna libero fino a 255 caratteri: una riga sola, troncato con
+            i puntini (testo intero nel tooltip), così Guida e azioni restano visibili. */}
+        <h2
+          className="bo-topbar-title h5 mb-0 text-dark fw-bold"
+          title={view === 'campaign-detail' && campaign?.name ? `Dettaglio Campagna / ${campaign.name}` : undefined}
+        >
           {view === 'dashboard' && 'Dashboard'}
           {view === 'invio-massivo' && 'Lista Campagne'}
           {view === 'invio-massivo-wizard' && (wizSingleMode ? 'Wizard Invio Singolo' : 'Wizard Nuova Campagna')}
