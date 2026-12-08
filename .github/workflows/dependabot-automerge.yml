@@ -5,6 +5,8 @@ name: Dependabot auto-merge
 # Major: nessuna azione, la PR resta aperta come promemoria per l'upgrade manuale.
 # Eccezione: tag immagine python (es. 3.14 -> 3.15) — dependabot lo classifica minor ma e'
 # un upgrade di runtime del pdf-extractor (PyMuPDF/wheel), resta manuale come le major.
+# Il solo cambio di digest sullo stesso tag (python:3.15-slim@sha256:a -> @sha256:b, patch
+# dell'immagine base) va in auto-merge: fetch-metadata lascia update-type vuoto (null).
 #
 # Token GitHub App (comune-montesilvano-bot, secret BOT_CLIENT_ID / BOT_PRIVATE_KEY) invece
 # di GITHUB_TOKEN: le azioni fatte con GITHUB_TOKEN non triggerano altri workflow. Sul
@@ -46,7 +48,8 @@ jobs:
         if: >-
           steps.meta.outputs.update-type != 'version-update:semver-major' &&
           !(steps.meta.outputs.package-ecosystem == 'docker' &&
-            contains(steps.meta.outputs.dependency-names, 'python'))
+            contains(steps.meta.outputs.dependency-names, 'python') &&
+            startsWith(steps.meta.outputs.update-type, 'version-update:'))
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.BOT_CLIENT_ID }}
