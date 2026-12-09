@@ -5,4 +5,4 @@ pdfplumber==0.11.11
 # PyMuPDF e' in requirements-pymupdf.txt: dalla 2.x dichiara onnxruntime (modello di layout
 # che non usiamo) e onnxruntime non ha wheel per Python 3.15, quindi resta fuori da pip-compile.
 pyzbar==0.1.9
-sentry-sdk[fastapi]==3.0.0
+sentry-sdk[fastapi]==3.0.2
