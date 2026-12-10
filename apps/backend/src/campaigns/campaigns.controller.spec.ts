@@ -255,18 +255,29 @@ describe('CampaignsController', () => {
 
   describe('retryRecipientsBulk', () => {
     it('rifiuta un body senza errorMessage', async () => {
-      await expect(controller.retryRecipientsBulk('uuid-1', undefined as any, mockReq)).rejects.toThrow(BadRequestException);
+      await expect(controller.retryRecipientsBulk('uuid-1', undefined, undefined, mockReq)).rejects.toThrow(BadRequestException);
     });
 
     it('rifiuta una stringa vuota', async () => {
-      await expect(controller.retryRecipientsBulk('uuid-1', '', mockReq)).rejects.toThrow(BadRequestException);
+      await expect(controller.retryRecipientsBulk('uuid-1', '', undefined, mockReq)).rejects.toThrow(BadRequestException);
     });
 
     it('crea un job async tramite bulkRetryService (solo errorMessage, mai un array di id) e ritorna jobId/totalCount', async () => {
       mockBulkRetryService.createJob.mockResolvedValue({ jobId: 'job-1', totalCount: 3205 });
-      const result = await controller.retryRecipientsBulk('uuid-1', 'timeout', mockReq);
+      const result = await controller.retryRecipientsBulk('uuid-1', 'timeout', undefined, mockReq);
       expect(mockBulkRetryService.createJob).toHaveBeenCalledWith('uuid-1', 'timeout', 'test-operator');
       expect(result).toEqual({ jobId: 'job-1', totalCount: 3205 });
+    });
+
+    it('all: true → tutti i FAILED (motivo null), errorMessage ignorato', async () => {
+      mockBulkRetryService.createJob.mockResolvedValue({ jobId: 'job-2', totalCount: 55 });
+      const result = await controller.retryRecipientsBulk('uuid-1', undefined, true, mockReq);
+      expect(mockBulkRetryService.createJob).toHaveBeenCalledWith('uuid-1', null, 'test-operator');
+      expect(result).toEqual({ jobId: 'job-2', totalCount: 55 });
+    });
+
+    it('all diverso da true non vale come "tutti"', async () => {
+      await expect(controller.retryRecipientsBulk('uuid-1', undefined, 'true', mockReq)).rejects.toThrow(BadRequestException);
     });
   });
 

@@ -36,13 +36,18 @@ export class CampaignBulkRetryService {
     private readonly campaignsService: CampaignsService,
   ) {}
 
-  async createJob(campaignId: string, errorMessage: string, createdBy: string): Promise<{ jobId: string; totalCount: number }> {
+  /** errorMessage null = tutti i destinatari FAILED della campagna, qualunque sia il motivo. */
+  async createJob(campaignId: string, errorMessage: string | null, createdBy: string): Promise<{ jobId: string; totalCount: number }> {
     const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
 
     const recipientIds = await this.campaignsService.getFailedRecipientIdsByReason(campaignId, errorMessage);
     if (recipientIds.length === 0) {
-      throw new BadRequestException(`Nessun destinatario FAILED trovato per il motivo "${errorMessage}"`);
+      throw new BadRequestException(
+        errorMessage === null
+          ? 'Nessun destinatario FAILED da rimettere in coda'
+          : `Nessun destinatario FAILED trovato per il motivo "${errorMessage}"`,
+      );
     }
     if (recipientIds.length > MAX_BULK_RETRY_JOB_SIZE) {
       throw new BadRequestException(

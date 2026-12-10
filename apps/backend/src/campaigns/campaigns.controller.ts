@@ -880,20 +880,24 @@ export class CampaignsController {
   @Post(':id/recipients/retry-bulk')
   async retryRecipientsBulk(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('errorMessage') errorMessage: string,
+    @Body('errorMessage') errorMessage: unknown,
+    @Body('all') all: unknown,
     @Req() req: Request & { user: JwtOperatorPayload },
   ): Promise<{ jobId: string; totalCount: number }> {
-    if (!errorMessage || typeof errorMessage !== 'string') {
-      throw new BadRequestException('errorMessage deve essere una stringa non vuota');
+    // all=true: tutti i FAILED della campagna, qualunque sia il motivo.
+    const retryAll = all === true;
+    if (!retryAll && (!errorMessage || typeof errorMessage !== 'string')) {
+      throw new BadRequestException('errorMessage deve essere una stringa non vuota (oppure all: true)');
     }
-    const result = await this.bulkRetryService.createJob(id, errorMessage, req.user.username);
+    const reason = retryAll ? null : (errorMessage as string);
+    const result = await this.bulkRetryService.createJob(id, reason, req.user.username);
     const campaign = await this.campaignsService.findOne(id).catch(() => null);
     await this.auditLogsService.log({
       campaignId: id,
       campaignName: campaign ? campaign.name : null,
       operator: req.user.username,
       action: 'RETRY',
-      details: { count: result.totalCount, errorMessage, jobId: result.jobId },
+      details: { count: result.totalCount, errorMessage: reason ?? 'tutti i motivi', jobId: result.jobId },
     });
     return result;
   }

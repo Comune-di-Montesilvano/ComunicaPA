@@ -1589,6 +1589,9 @@ function isJwtExpired(tokenStr: string): boolean {
   }
 }
 
+/** Chiave di retryingGroup per "Rimetti in coda tutti i falliti" (non è un motivo d'errore). */
+const RETRY_ALL_FAILED_KEY = '__all__';
+
 export function App(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(localStorage.getItem('comunicapa_token'));
   const [username, setUsername] = useState<string | null>(localStorage.getItem('comunicapa_username'));
@@ -4697,10 +4700,15 @@ export function App(): React.JSX.Element {
     ]);
   };
 
-  const handleRetryGroup = async (group: { errorMessage: string; count: number; recipientIds: string[] }) => {
+  // group null = tutti i destinatari falliti, qualunque sia il motivo.
+  const handleRetryGroup = async (group: { errorMessage: string; count: number; recipientIds: string[] } | null) => {
     if (!selectedCampaignId) return;
-    if (!confirm(`Rimettere in coda ${group.count} destinatari con errore "${group.errorMessage}"?`)) return;
-    setRetryingGroup(group.errorMessage);
+    const totalFailed = failureGroups.reduce((sum, g) => sum + g.count, 0);
+    const question = group
+      ? `Rimettere in coda ${group.count} destinatari con errore "${group.errorMessage}"?`
+      : `Rimettere in coda tutti i ${totalFailed} destinatari con invio fallito, qualunque sia il motivo?`;
+    if (!confirm(question)) return;
+    setRetryingGroup(group ? group.errorMessage : RETRY_ALL_FAILED_KEY);
     setRetryBulkStatus(null);
     try {
       // Solo l'errorMessage viaggia nel body — l'elenco recipientId lo
@@ -4709,7 +4717,7 @@ export function App(): React.JSX.Element {
       const res = await apiFetch(`/campaigns/${selectedCampaignId}/recipients/retry-bulk`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ errorMessage: group.errorMessage }),
+        body: JSON.stringify(group ? { errorMessage: group.errorMessage } : { all: true }),
       });
       if (!res.ok) throw new Error('Errore durante l\'avvio della rimessa in coda.');
       const { jobId, totalCount } = await res.json();
@@ -20092,6 +20100,20 @@ export function App(): React.JSX.Element {
                               Destinatari con invio fallito ({failureGroups.reduce((sum, g) => sum + g.count, 0)}) — raggruppati per motivo
                               {guidaLink('alcuni-destinatari-risultano-fallito')}
                             </h4>
+                            {failureGroups.length > 1 && (
+                              <div className="mb-2">
+                                <button
+                                  className="btn btn-sm btn-primary"
+                                  disabled={retryingGroup !== null}
+                                  onClick={() => handleRetryGroup(null)}
+                                >
+                                  <RotateCw className="me-1" />
+                                  {retryingGroup === RETRY_ALL_FAILED_KEY
+                                    ? 'Rimetto in coda...'
+                                    : `Rimetti in coda tutti i falliti (${failureGroups.reduce((sum, g) => sum + g.count, 0)})`}
+                                </button>
+                              </div>
+                            )}
                             <div className="table-responsive" style={{ maxHeight: 300, overflowY: 'auto' }}>
                               <table className="table table-sm" style={{ tableLayout: 'fixed', minWidth: 480 }}>
                                 <colgroup>
@@ -20108,7 +20130,7 @@ export function App(): React.JSX.Element {
                                       <td className="text-end">
                                         <button
                                           className="btn btn-sm btn-outline-primary"
-                                          disabled={retryingGroup === g.errorMessage}
+                                          disabled={retryingGroup !== null}
                                           onClick={() => handleRetryGroup(g)}
                                         >
                                           <RotateCw className="me-1" />

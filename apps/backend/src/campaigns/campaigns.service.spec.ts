@@ -4590,6 +4590,20 @@ describe('CampaignsService.getFailuresByReason', () => {
       { errorMessage: 'CF non valido', count: 1, recipientIds: ['r3'] },
       { errorMessage: 'Errore sconosciuto', count: 1, recipientIds: ['r4'] },
     ]);
+
+    // Stesso errore SEND con traceId/timestamp diversi → un solo gruppo;
+    // getFailedRecipientIdsByReason usa la stessa chiave, null = tutti.
+    const sendErr = (t: string) => `SEND API error: HTTP 400 — {"traceId":"${t}","timestamp":"2026-12-10T13:4${t}:00Z","errors":[{"code":"PN_GENERIC_INVALIDPARAMETER","detail":"PagoPA applyCostFlg must not be valorized for any payment"}]}`;
+    jest.spyOn(service, 'getFailures').mockResolvedValue([
+      { recipientId: 's1', codiceFiscale: 'AAA1', fullName: 'A', errorMessage: sendErr('1'), attemptNumber: 1, lastAttemptAt: '2026-07-01T00:00:00.000Z' },
+      { recipientId: 's2', codiceFiscale: 'BBB2', fullName: 'B', errorMessage: sendErr('2'), attemptNumber: 1, lastAttemptAt: '2026-07-01T00:00:00.000Z' },
+      { recipientId: 's3', codiceFiscale: 'CCC3', fullName: 'C', errorMessage: 'timeout', attemptNumber: 1, lastAttemptAt: '2026-07-01T00:00:00.000Z' },
+    ]);
+    const sendGroups = await service.getFailuresByReason('c1');
+    const reason = 'SEND API error: HTTP 400 — PN_GENERIC_INVALIDPARAMETER: PagoPA applyCostFlg must not be valorized for any payment';
+    expect(sendGroups[0]).toEqual({ errorMessage: reason, count: 2, recipientIds: ['s1', 's2'] });
+    expect(await service.getFailedRecipientIdsByReason('c1', reason)).toEqual(['s1', 's2']);
+    expect(await service.getFailedRecipientIdsByReason('c1', null)).toEqual(['s1', 's2', 's3']);
   });
 });
 
