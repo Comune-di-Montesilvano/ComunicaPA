@@ -1,6 +1,7 @@
 import {
   buildMaggioliMancateTxt,
   buildMaggioliNotificheTxt,
+  maggioliFromPec,
   maggioliFromPostal,
   maggioliFromSend,
   sendDeliveryKind,
@@ -226,5 +227,37 @@ describe('canale SEND nei campi note', () => {
     expect(l3.slice(80, 95)).toBe(' '.repeat(15));
     const pec = maggioliFromPostal([postal({ legalOutcomeReason: 'Via PEC', postalAcceptanceId: null, protocol: '99/2026' })]);
     expect(pec.notifiche[0]).toMatchObject({ raccomandata: '99/2026', canale: 'PEC' });
+  });
+});
+
+describe('maggioliFromPec', () => {
+  const pec = (over: Partial<{ externalId: string | null; status: string | null; sentAt: string | null; protocol: string | null }>) => ({
+    externalId: OCR18, status: 'success', sentAt: '2026-05-04T08:30:00.000Z', protocol: '1234/2026', ...over,
+  });
+
+  it('PEC inviata → notifica alla data d\'invio, protocollo nei campi raccomandata, canale PEC', () => {
+    const exp = maggioliFromPec([pec({})]);
+    expect(exp.notifiche).toEqual([{ ocr: '1234567890123456', dataNotifica: '2026-05-04T08:30:00.000Z', raccomandata: '1234/2026', canale: 'PEC' }]);
+    expect(exp.mancate).toEqual([]);
+    const [line] = buildMaggioliNotificheTxt(exp.notifiche).split('\n');
+    expect(line).toHaveLength(64);
+    expect(line.slice(1, 11)).toBe('04/05/2026');
+    expect(line.slice(11, 23)).toBe('1234/2026   ');
+    expect(line.slice(41, 49)).toBe('PEC     ');
+  });
+
+  it('fallita, in coda o mai tentata → nessun record (non esportabile), mai mancata', () => {
+    const exp = maggioliFromPec([pec({ status: 'failed' }), pec({ status: 'queued', sentAt: null }), pec({ status: null, sentAt: null })]);
+    expect(exp.notifiche).toEqual([]);
+    expect(exp.mancate).toEqual([]);
+    expect(exp.nonEsportabili).toBe(3);
+  });
+
+  it('inviata senza OCR → senzaOcr; OCR mancante contato anche se non esportabile', () => {
+    const exp = maggioliFromPec([pec({ externalId: null }), pec({ externalId: '123', status: 'failed' })]);
+    expect(exp.notifiche).toEqual([]);
+    expect(exp.senzaOcr).toBe(1);
+    expect(exp.ocrMancanti).toBe(2);
+    expect(exp.nonEsportabili).toBe(1);
   });
 });

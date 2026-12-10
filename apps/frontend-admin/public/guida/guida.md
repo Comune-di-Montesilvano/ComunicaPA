@@ -1,6 +1,6 @@
 # ComunicaPA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-09_
+_Ultimo aggiornamento: 2026-12-10_
 
 ## Cos'è e chi lo usa
 
@@ -118,17 +118,18 @@ L'elenco mostra 20 campagne per pagina. La casella di ricerca cerca per nome o I
 3. Per ogni destinatario si vede il **canale effettivo**: per il dirottamento su domicilio digitale può essere diverso da quello della campagna.
 4. Il widget **Costo Campagna** mostra il costo di SEND e Posta. Dal dettaglio scarichi i report in CSV. I report **Storico** di SEND e Posta riportano anche indirizzo, città e stato estero del destinatario, presi dalle colonne indirizzo mappate nella campagna (stato estero vuoto per l'Italia).
 
-Per le campagne SEND e Posta con l'**External ID** valorizzato con il codice OCR dell'atto Maggioli, i bottoni **Maggioli: Notifiche (n)** e **Mancate (n)** scaricano i due file TXT da importare in Sicr@Web (tracciati "Service Maggioli"):
+Per le campagne SEND, PEC e Posta con l'**External ID** valorizzato con il codice OCR dell'atto Maggioli, i bottoni **Maggioli: Notifiche (n)** e **Mancate (n)** scaricano i due file TXT da importare in Sicr@Web (tracciati "Service Maggioli"):
 
 - **Notifiche**: atti notificati, con la data legale di notifica. Sono incluse compiuta giacenza, rifiuto e invii dirottati su PEC; per SEND vale la data di perfezionamento per il destinatario.
 - **Mancate**: raccomandate restituite, con il motivo (sconosciuto, trasferito, irreperibile, deceduto, indirizzo insufficiente/inesatto/inesistente), e notifiche SEND con destinatario irreperibile.
+- **Campagne PEC**: solo il file **Notifiche**, con la data di invio della PEC, il protocollo nel campo raccomandata e `PEC` nel campo note. ComunicaPA non legge le ricevute di consegna: le PEC non inviate restano fuori dai file (correggile e rimettile in coda), non diventano mancate notifiche.
 
 La chiave è il riferimento verbale: i primi 16 caratteri dell'OCR, senza i 2 caratteri di controllo. Gli invii ancora senza esito definitivo e quelli senza OCR non compaiono nei file: il numero è indicato passando il mouse sui bottoni. Nei campi raccomandata va il numero della raccomandata (Postalizzazione o recapitista SEND); se una raccomandata non c'è (dirottati su PEC, SEND digitale) ci va il protocollo nel formato numero/anno (con l'anno a due cifre se il numero è troppo lungo per il campo). In quel caso nel campo note "numero inkjet" c'è il canale (nelle notifiche abbreviato a 8 caratteri: `SEND IO`, `SENDRACC`, `SENDRADD`) (`PEC` per i dirottati su PEC) e, nelle mancate notifiche, di nuovo il protocollo nel campo lotto. Per SEND il canale c'è sempre, anche con la raccomandata: `SEND PEC`, `SEND RACC`, `SEND APPIO`, `SEND WEB` o `SEND RADD`. `SEND APPIO` significa che SEND ha mandato il messaggio di cortesia su App IO: SEND non dice da dove il destinatario ha aperto la notifica.
 
 Se la campagna è stata caricata senza OCR, puoi aggiungerlo dopo:
 
 - **Abbina OCR da CSV** (dettaglio campagna, compare solo se almeno un destinatario è senza OCR): carichi un CSV con codice fiscale / partita IVA e OCR (ad esempio estratto da Sicr@Web) e scegli le due colonne. **Anteprima** mostra quanti destinatari verranno aggiornati, poi **Scrivi OCR** salva. L'OCR viene scritto solo dove manca: i valori già presenti non cambiano. Un codice fiscale presente più volte nella campagna, o con OCR diversi nel CSV, viene saltato. Le partite IVA a cui Excel ha tolto gli zeri iniziali vengono riconosciute comunque.
-- **Dettaglio notifica**: sotto il nome del destinatario c'è l'**External ID**. Se manca, nelle notifiche SEND e Posta premi **+ Aggiungi External ID**, inseriscilo e salvalo. Una volta salvato non è più modificabile.
+- **Dettaglio notifica**: sotto il nome del destinatario c'è l'**External ID**. Se manca, nelle notifiche SEND, PEC e Posta premi **+ Aggiungi External ID**, inseriscilo e salvalo. Una volta salvato non è più modificabile.
 5. Nelle campagne SEND non compaiono i dati sui documenti scaricati: il destinatario apre la notifica su SEND (app IO, sito di SEND o punto di ritiro), non da ComunicaPA. Per sapere se l'ha letta guarda lo stato SEND **Letta dal destinatario**.
 6. Con **Torna a Campagne** l'elenco riporta in vista la campagna appena consultata e la evidenzia per qualche secondo.
 
