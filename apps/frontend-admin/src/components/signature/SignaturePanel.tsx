@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, Loader2, PenLine, Upload, UserCheck } from 'lucide-react';
 import { uploadFileInChunks } from '../../chunked-upload';
 import { RemoteSignModal } from './RemoteSignModal';
+import { RemoteSignProgress } from './RemoteSignProgress';
 import { InvalidFilesList } from './InvalidFilesList';
 import { invalidRecipientsText } from './invalidSignature';
 import type { ApiFetch, SignatureJobStatus } from './types';
@@ -35,6 +36,9 @@ export function SignaturePanel({
 }: Props) {
   const [arubaEnabled, setArubaEnabled] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  // Firma con Aruba in corso (avviata qui o da un altro operatore): azioni di firma nascoste.
+  const [remoteSigning, setRemoteSigning] = useState(false);
+  const [remoteSignStartedAt, setRemoteSignStartedAt] = useState<number | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'success' | 'danger'; text: string; rejected?: Array<{ file: string; reason: string }> } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -195,7 +199,14 @@ export function SignaturePanel({
       </div>
       {signerError && <div className="alert alert-danger mt-2 mb-0 small">{signerError}</div>}
 
-      {hasInvalid && (
+      <RemoteSignProgress
+        apiFetch={apiFetch}
+        campaignId={campaignId}
+        startedAt={remoteSignStartedAt}
+        onActiveChange={setRemoteSigning}
+      />
+
+      {hasInvalid && !remoteSigning && (
         <div className="d-flex flex-wrap gap-2 mt-2">
           {/* Bottone disabilitato = niente eventi mouse: il title va sullo span esterno. */}
           {arubaEnabled && (
@@ -243,6 +254,7 @@ export function SignaturePanel({
           apiFetch={apiFetch}
           mode={{ kind: 'campaign', campaignId }}
           onClose={() => setModalOpen(false)}
+          onStarted={() => setRemoteSignStartedAt(Date.now())}
         />
       )}
     </div>
