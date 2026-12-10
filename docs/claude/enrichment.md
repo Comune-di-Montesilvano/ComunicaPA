@@ -259,3 +259,14 @@ Mappatura dedotta dal campione e confermata (indici 1-based dopo split su
 52 email/PEC. Anche l'export esiti nel formato Maggioli ("Importazione
 Notifiche"/"Mancate Notifiche", TXT a larghezza fissa verso Sicr@Web) resta
 da fare.
+
+**Provincia dei comuni lunghi (solleciti `pag_indice.csv`).** La colonna
+`localita` è a lunghezza fissa: con i comuni lunghi esce troncata e senza
+sigla ("64034 CASTIGLIONE MESSER RAIM"), e il PDF stampa la stessa riga. Il
+comune si prende dalla colonna `comune`, la provincia dal codice catastale
+`cod. cat. comune` via `belfiore-provincia.ts` (tabella ISTAT dei comuni
+attivi in `belfiore-provincia.data.ts`, coppie compatte `CCCCPP`). Codice
+sconosciuto (comune soppresso dopo la tabella) → provincia vuota, avviso
+"Provincia mancante" per la correzione a mano. Rigenerare la tabella dal
+CSV ISTAT aggiornato (`Elenco-comuni-italiani.csv`, colonne "Codice
+Catastale del comune" + "Sigla automobilistica") quando nasce/cambia un comune.
