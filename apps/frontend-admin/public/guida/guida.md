@@ -242,9 +242,9 @@ Per SEND tutti gli allegati sono notificati come documenti dell'atto: non c'è u
 Se la verifica firma segnala allegati non firmati validamente:
 
 - **Invio massivo, Passo 6:** nel riquadro arancione scegli
-  - **Firma con Aruba**: inserisci utente e password della firma remota, genera l'OTP e premi **Firma**. Un solo OTP firma tutti i file; al termine la verifica riparte da sola.
+  - **Firma con Aruba**: inserisci utente e password della firma remota, genera l'OTP e premi **Firma**. Un solo OTP firma tutti i file. Appena la firma parte la finestra si chiude: l'avanzamento compare come barra nel riquadro, anche a chi apre la campagna dopo di te (il creatore, gli amministratori, il firmatario). Non serve restare sulla pagina: la firma prosegue anche se la chiudi. Al termine la verifica riparte da sola.
   - **Scarica ZIP da firmare**: firma i PDF con il tuo programma (firma PAdES, il file resta un PDF), poi **Carica firmati** con lo ZIP o il singolo PDF. I nomi possono restare uguali o avere il suffisso `-signed` / `_firmato`.
-- **Invio Manuale:** se l'allegato non è firmato compare la scelta **Firma con Aruba**, **Invia comunque** o **Annulla**. Dopo la firma l'invio prosegue da solo.
+- **Invio Manuale:** se l'allegato non è firmato compare la scelta **Firma con Aruba**, **Invia comunque** o **Annulla**. Durante la firma vedi la barra di avanzamento; al termine l'invio prosegue da solo se la finestra è ancora aperta. Se la chiudi la firma finisce comunque, ma l'invio va rilanciato.
 
 La firma con Aruba compare solo se attivata in **Impostazioni → Firma remota (Aruba)**.
 
@@ -571,7 +571,7 @@ Rimessi in coda, i loro vecchi errori escono dai **job falliti** dei motori di i
 
 **Causa:** la sessione di firma Aruba ha una durata limitata; con molti file può scadere prima della fine.
 
-**Soluzione:** premi di nuovo **Firma con Aruba** e inserisci un nuovo OTP: vengono firmati solo i file rimasti.
+**Soluzione:** quando la barra di avanzamento mostra l'interruzione, premi di nuovo **Firma con Aruba** e inserisci un nuovo OTP: vengono firmati solo i file rimasti.
 
 **Apri un ticket se:** la sessione scade sempre entro i primi file.
 

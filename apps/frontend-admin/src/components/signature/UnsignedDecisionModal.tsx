@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, PenLine } from 'lucide-react';
 import { RemoteSignModal } from './RemoteSignModal';
+import { RemoteSignProgress } from './RemoteSignProgress';
 import { InvalidFilesList } from './InvalidFilesList';
 import { invalidRecipientsText } from './invalidSignature';
 import type { ApiFetch, RemoteSignStatus, SignatureJobStatus } from './types';
@@ -25,6 +26,9 @@ interface Props {
  */
 export function UnsignedDecisionModal({ apiFetch, campaignId, status, arubaEnabled, signatureRequired = false, onDecision }: Props) {
   const [signing, setSigning] = useState(false);
+  // Firma avviata: la finestra credenziali si chiude, qui si segue l'avanzamento.
+  const [remoteSigning, setRemoteSigning] = useState(false);
+  const [remoteSignStartedAt, setRemoteSignStartedAt] = useState<number | undefined>(undefined);
   const [waitingVerification, setWaitingVerification] = useState(false);
   const [verification, setVerification] = useState<SignatureJobStatus>(status);
   const [note, setNote] = useState<string | null>(null);
@@ -64,10 +68,7 @@ export function UnsignedDecisionModal({ apiFetch, campaignId, status, arubaEnabl
   }, [waitingVerification, campaignId, signatureRequired]);
 
   const onSignFinished = (s: RemoteSignStatus) => {
-    if (s.status === 'done') {
-      setSigning(false);
-      setWaitingVerification(true);
-    }
+    if (s.status === 'done') setWaitingVerification(true);
   };
 
   if (signing) {
@@ -76,7 +77,7 @@ export function UnsignedDecisionModal({ apiFetch, campaignId, status, arubaEnabl
         apiFetch={apiFetch}
         mode={{ kind: 'campaign', campaignId }}
         onClose={() => setSigning(false)}
-        onFinished={onSignFinished}
+        onStarted={() => setRemoteSignStartedAt(Date.now())}
       />
     );
   }
@@ -94,16 +95,24 @@ export function UnsignedDecisionModal({ apiFetch, campaignId, status, arubaEnabl
             <p className="small text-muted mb-2">Per SEND tutti gli allegati sono notificati come documenti dell'atto, quindi vanno firmati tutti: senza firma digitale valida la notifica rischia di essere contestata (autenticità dell'atto, decorrenza dei termini).</p>
             {signatureRequired && <div className="alert alert-danger small mb-2">La firma digitale è obbligatoria (Impostazioni → SEND): l'invio parte solo con allegati firmati validamente.</div>}
             {note && <div className="alert alert-warning small">{note}</div>}
+            <RemoteSignProgress
+              apiFetch={apiFetch}
+              campaignId={campaignId}
+              startedAt={remoteSignStartedAt}
+              onActiveChange={setRemoteSigning}
+              onFinished={onSignFinished}
+            />
+            {remoteSigning && <div className="small text-muted mt-1">Al termine della firma l'invio parte da solo.</div>}
             {waitingVerification && <div className="d-flex align-items-center gap-2"><Loader2 className="icon-spin" size={16} /> Verifica della firma in corso…</div>}
           </div>
           <div className="modal-footer">
             {/* Annulla sempre attivo: anche durante l'attesa della verifica (ferma il polling). */}
             <button type="button" className="btn btn-outline-secondary" onClick={() => { setWaitingVerification(false); onDecision('cancel'); }}>Annulla</button>
             {!signatureRequired && (
-              <button type="button" className="btn btn-outline-danger" disabled={waitingVerification} onClick={() => onDecision('continue')}>Invia comunque</button>
+              <button type="button" className="btn btn-outline-danger" disabled={waitingVerification || remoteSigning} onClick={() => onDecision('continue')}>Invia comunque</button>
             )}
             {arubaEnabled && (
-              <button type="button" className="btn btn-primary" disabled={waitingVerification} onClick={() => { setNote(null); setSigning(true); }}>
+              <button type="button" className="btn btn-primary" disabled={waitingVerification || remoteSigning} onClick={() => { setNote(null); setSigning(true); }}>
                 <PenLine size={14} className="me-1" />Firma con Aruba
               </button>
             )}
