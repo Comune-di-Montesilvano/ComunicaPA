@@ -235,8 +235,10 @@ describe('SendDispatchService', () => {
 
     const sendCall = mockFetch.mock.calls.find(([url]) => url === 'https://send.test/delivery/v2.6/requests');
     const payload = JSON.parse(sendCall![1].body as string);
+    // FLAT_RATE: PN rifiuta applyCost=true ("applyCostFlg must not be valorized for any payment").
+    expect(payload.notificationFeePolicy).toBe('FLAT_RATE');
     expect(payload.recipients[0].payments).toEqual([
-      { pagoPa: { noticeCode: '999888777', creditorTaxId: '00223344556', applyCost: true } },
+      { pagoPa: { noticeCode: '999888777', creditorTaxId: '00223344556', applyCost: false } },
     ]);
   });
 
