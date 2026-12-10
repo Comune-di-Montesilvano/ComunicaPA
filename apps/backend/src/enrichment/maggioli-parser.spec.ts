@@ -263,9 +263,19 @@ describe('parsePagIndice', () => {
     expect(rec.csvAddress?.provincia).toBe('PE');
   });
 
-  it('localita troncata (comune lungo): comune dalla colonna "comune", provincia vuota da correggere a mano', () => {
-    const [rec] = parsePagIndice(csvOf(',', [rowSollecito({ localita: '66050 CASTIGLIONE MESSER MARINO C', comune: 'CASTIGLIONE MESSER MARINO' })]));
+  it('localita troncata (comune lungo): comune dalla colonna "comune", provincia dal codice catastale', () => {
+    const [rec] = parsePagIndice(csvOf(',', [rowSollecito({ localita: '64034 CASTIGLIONE MESSER RAIM', comune: 'CASTIGLIONE MESSER RAIMONDO', 'cod. cat. comune': 'C316' })]));
+    expect(rec.csvAddress).toMatchObject({ cap: '64034', comune: 'CASTIGLIONE MESSER RAIMONDO', provincia: 'TE' });
+  });
+
+  it('localita troncata e codice catastale sconosciuto: provincia vuota da correggere a mano', () => {
+    const [rec] = parsePagIndice(csvOf(',', [rowSollecito({ localita: '66050 CASTIGLIONE MESSER MARINO C', comune: 'CASTIGLIONE MESSER MARINO', 'cod. cat. comune': 'Z999' })]));
     expect(rec.csvAddress).toMatchObject({ cap: '66050', comune: 'CASTIGLIONE MESSER MARINO', provincia: '' });
+  });
+
+  it('la provincia della localita completa prevale sul codice catastale', () => {
+    const [rec] = parsePagIndice(csvOf(';', [rowSollecito({ 'cod. cat. comune': 'C316' })]));
+    expect(rec.csvAddress?.provincia).toBe('PE');
   });
 
   it('cella quotata con apostrofo nel valore resta intatta', () => {

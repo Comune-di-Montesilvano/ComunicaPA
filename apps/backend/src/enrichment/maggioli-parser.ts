@@ -1,4 +1,5 @@
 import type AdmZip from 'adm-zip';
+import { provinciaDaCodiceCatastale } from './belfiore-provincia.js';
 
 /** Porting TS di reader.py + parse_localita di sendcsv (formato ZIP Maggioli). */
 
@@ -196,10 +197,12 @@ export function parsePagIndice(text: string): MaggioliRecord[] {
     const comuneColonna = (row['comune'] ?? '').trim();
     // "localita" ha lunghezza fissa: con i comuni lunghi esce troncata e
     // senza provincia ("CAP CASTIGLIONE MESSER MARINO C"), mentre la colonna
-    // "comune" ha il nome intero. La provincia resta vuota: la segnala
-    // validateRowContentWarnings ("Provincia mancante") per la correzione a mano.
+    // "comune" ha il nome intero. La provincia si ricava dal codice catastale
+    // (colonna "cod. cat. comune" dei solleciti, tabella ISTAT); senza codice
+    // resta vuota e la segnala validateRowContentWarnings ("Provincia mancante").
     const localitaCompleta = RE_LOCALITA.test(localita);
     const comune = localitaCompleta ? loc.comune : comuneColonna || loc.comune;
+    const provincia = loc.provincia || provinciaDaCodiceCatastale(row['cod. cat. comune'] ?? '');
 
     records.push({
       pec: '',
@@ -217,7 +220,7 @@ export function parsePagIndice(text: string): MaggioliRecord[] {
         indirizzo: ind2 ? `${ind1} ${ind2}`.trim() : ind1,
         cap: loc.cap,
         comune,
-        provincia: loc.provincia,
+        provincia,
         statoEstero: (row['stato estero'] ?? '').trim(),
       },
       csvNumeroAvviso: (row['Ocr int'] ?? '').trim(),
