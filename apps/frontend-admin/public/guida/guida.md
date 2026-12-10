@@ -519,12 +519,12 @@ Un oggetto SEND che supera i 134 caratteri solo dopo la sostituzione dei segnapo
 
 ### Alcuni destinatari risultano «Fallito»
 
-**Causa:** l'invio a quei destinatari non è riuscito. Il dettaglio della campagna li raggruppa per motivo, nella tabella «Destinatari con invio fallito».
+**Causa:** l'invio a quei destinatari non è riuscito. Il dettaglio della campagna li raggruppa per motivo, nella tabella «Destinatari con invio fallito». Gli errori restituiti da SEND sono raggruppati per codice e descrizione dell'errore, senza i dati che cambiano a ogni invio (identificativo della richiesta, ora).
 
 **Soluzione:**
 
 1. Leggi il motivo dell'errore.
-2. Se il problema era temporaneo (server non raggiungibile, limite di invio), premi **Rimetti in coda tutti** su quel gruppo.
+2. Se il problema era temporaneo (server non raggiungibile, limite di invio) o è stato corretto, premi **Rimetti in coda tutti** su quel gruppo. Per rimettere in coda tutti i destinatari falliti, qualunque sia il motivo, premi **Rimetti in coda tutti i falliti** sopra la tabella.
 3. Se il problema è un indirizzo postale, correggilo con **Correggi indirizzo e rimetti in coda**.
 4. Se è un indirizzo email o PEC errato: sul destinatario non si può correggere. Verifica il recapito giusto con **Verifica Anagrafica** e invialo con un **Invio Manuale**.
 5. Se il motivo inizia con «Rifiutata da SEND»: SEND ha scartato la notifica in fase di controllo, prima di crearla, quindi non ha uno IUN e non costa nulla. Il motivo riporta il codice di errore di SEND e il campo interessato (ad esempio indirizzo estero senza Stato, allegato PDF non valido). Correggi il dato e rimetti in coda; se il destinatario era l'unico della campagna, la campagna risulta «Fallita».

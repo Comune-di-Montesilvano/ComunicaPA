@@ -64,6 +64,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { OperatorDirectoryService } from '../operator-directory/operator-directory.service.js';
 import { errorMessage } from '../common/error-message.js';
 import type { PaymentConfig, PhysicalAddressConfig } from '../channels/payment-config.util.js';
+import { failureReasonKey } from './failure-reason.util.js';
 
 const INAD_BULK_THRESHOLD = 100;
 // Sentinella filtro "Stato Consegna" per attempt SUCCESS senza send_status/postal_status
@@ -2714,7 +2715,10 @@ export class CampaignsService {
     const groups = new Map<string, FailureGroupDto>();
 
     for (const f of failures) {
-      const key = f.errorMessage ?? 'Errore sconosciuto';
+      // Motivo normalizzato (failureReasonKey): lo stesso errore SEND cambia
+      // traceId/timestamp a ogni chiamata, raggruppato tale e quale dava un
+      // gruppo da 1 per ogni destinatario.
+      const key = failureReasonKey(f.errorMessage);
       if (!groups.has(key)) groups.set(key, { errorMessage: key, count: 0, recipientIds: [] });
       const group = groups.get(key)!;
       group.count++;
@@ -2729,14 +2733,14 @@ export class CampaignsService {
    * lato server — mai chiesto al browser di rimandare indietro l'array (bug
    * reale: POST retry-bulk con migliaia di UUID nel body superava il limite
    * default 100kb del body-parser Express, "PayloadTooLargeError" su un
-   * batch TARI da 20100 destinatari). Stessa chiave sentinella
-   * ("Errore sconosciuto") già usata in getFailuresByReason, per restare
-   * coerente con l'etichetta di gruppo mostrata in UI.
+   * batch TARI da 20100 destinatari). Stessa chiave (failureReasonKey) di
+   * getFailuresByReason, per restare coerente con il gruppo mostrato in UI.
+   * errorMessage null = tutti i destinatari FAILED, qualunque sia il motivo.
    */
-  async getFailedRecipientIdsByReason(campaignId: string, errorMessage: string): Promise<string[]> {
+  async getFailedRecipientIdsByReason(campaignId: string, errorMessage: string | null): Promise<string[]> {
     const failures = await this.getFailures(campaignId);
     return failures
-      .filter((f) => (f.errorMessage ?? 'Errore sconosciuto') === errorMessage)
+      .filter((f) => errorMessage === null || failureReasonKey(f.errorMessage) === errorMessage)
       .map((f) => f.recipientId);
   }
 
