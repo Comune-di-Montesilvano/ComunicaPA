@@ -18949,8 +18949,8 @@ export function App(): React.JSX.Element {
 
                             const statusOptions = getSortedFilterOptions(
                               recipientsFilterOptions?.statuses,
-                              // SEND: "sent" = richiesta accettata da PN, con o senza IUN (vedi send-recipient-status.ts).
-                              (s) => (campaign.channelType === 'SEND' && s === 'sent' ? 'Inviato a SEND' : STATUS_META[s]?.label ?? s),
+                              // SEND: stati derivati (Protocollata / Richiesta inviata / Depositata), contati dal backend.
+                              (s) => SEND_RECIPIENT_STATUS_META[s]?.label ?? STATUS_META[s]?.label ?? s,
                             );
 
                             const deliveryStatusOptions = getSortedFilterOptions(
@@ -19185,7 +19185,11 @@ export function App(): React.JSX.Element {
                                         )}
                                       </div>
                                     </th>
-                                    <th>{campaign.channelType === 'POSTAL' || campaign.channelType === 'SEND' ? 'Domicilio digitale' : 'Contatti'}</th>
+                                    {/* SEND: niente colonna recapiti. Email/PEC del CSV non vanno nella richiesta a SEND,
+                                        che sceglie da sé il domicilio digitale (INAD, registri, piattaforma): si vede nel Percorso del dettaglio. */}
+                                    {campaign.channelType !== 'SEND' && (
+                                      <th>{campaign.channelType === 'POSTAL' ? 'Domicilio digitale' : 'Contatti'}</th>
+                                    )}
                                     <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSortRecipients('status')}>
                                       <div className="d-inline-flex align-items-center gap-1">
                                         <span>Stato Notifica</span>
@@ -19401,12 +19405,14 @@ export function App(): React.JSX.Element {
                                         <div className="fw-bold text-dark">{r.fullName || <span className="text-muted">N/D</span>}</div>
                                         <div className="small text-muted fw-mono">{r.codiceFiscale}</div>
                                       </td>
-                                      <td>
-                                        <div className="small d-flex flex-column gap-1">
-                                          {r.email && <div><Mail className="me-1" /> {r.email}</div>}
-                                          {r.pec && <div className="text-primary"><MailOpen className="me-1" /> {r.pec}</div>}
-                                        </div>
-                                      </td>
+                                      {campaign.channelType !== 'SEND' && (
+                                        <td>
+                                          <div className="small d-flex flex-column gap-1">
+                                            {r.email && <div><Mail className="me-1" /> {r.email}</div>}
+                                            {r.pec && <div className="text-primary"><MailOpen className="me-1" /> {r.pec}</div>}
+                                          </div>
+                                        </td>
+                                      )}
                                       <td>
                                         <StatusBadge status={campaign.channelType === 'SEND' ? sendRecipientDisplayStatus(r) : ['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) && r.status === 'sent' && (r.downloadCount ?? 0) > 0 ? 'read' : r.status} />
                                         {r.signatureCheck?.valid === false && (
