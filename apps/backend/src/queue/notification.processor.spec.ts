@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { DelayedError } from 'bullmq';
+import { DelayedError, UnrecoverableError } from 'bullmq';
 import type { Job } from 'bullmq';
 import { NotificationProcessor } from './notification.processor.js';
 import { AppSettingsService } from '../settings/app-settings.service.js';
@@ -374,6 +374,48 @@ describe('NotificationProcessor', () => {
         postalStatus: 'AppIoSostituito',
       }));
       expect(mockAttemptRepo.update).not.toHaveBeenCalledWith('att-1', expect.objectContaining({ postalTrackingId: expect.anything() }));
+    });
+
+    it('invio di prova POSTAL con App IO parallela: CF con App IO → solo App IO, la raccomandata non parte', async () => {
+      mockCampaignRepo.findOne.mockResolvedValueOnce({
+        ...mockCampaignPostal,
+        isTest: true,
+        channelConfig: { appIo: { mode: 'parallel', ioServiceId: 'svc-1' } },
+      });
+      (global as any).fetch = jest.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ sender_allowed: true }) }) // checkAppIoProfile
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'io-1' }) }); // send message
+
+      await processor.process(mockJob(postalData));
+
+      expect(mockPostalStrategy.send).not.toHaveBeenCalled();
+      expect(mockAttemptRepo.update).toHaveBeenCalledWith('att-1', expect.objectContaining({ status: AttemptStatus.SUCCESS }));
+    });
+
+    it('invio di prova POSTAL: CF senza App IO → tentativo fallito senza retry, la raccomandata non parte', async () => {
+      mockCampaignRepo.findOne.mockResolvedValueOnce({
+        ...mockCampaignPostal,
+        isTest: true,
+        channelConfig: { appIo: { mode: 'parallel', ioServiceId: 'svc-1' } },
+      });
+      (global as any).fetch = jest.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ sender_allowed: false }) }); // checkAppIoProfile
+
+      await expect(processor.process(mockJob(postalData))).rejects.toThrow(UnrecoverableError);
+
+      expect(mockPostalStrategy.send).not.toHaveBeenCalled();
+      expect(mockAttemptRepo.update).toHaveBeenCalledWith('att-1', expect.objectContaining({
+        status: AttemptStatus.FAILED,
+        errorMessage: expect.stringContaining('la raccomandata non viene spedita'),
+      }));
+    });
+
+    it('invio di prova POSTAL senza App IO configurata: la raccomandata non parte comunque', async () => {
+      mockCampaignRepo.findOne.mockResolvedValueOnce({ ...mockCampaignPostal, isTest: true });
+
+      await expect(processor.process(mockJob(postalData))).rejects.toThrow(UnrecoverableError);
+
+      expect(mockPostalStrategy.send).not.toHaveBeenCalled();
     });
 
     it('NON scrive postalTrackingId per canali diversi da POSTAL', async () => {

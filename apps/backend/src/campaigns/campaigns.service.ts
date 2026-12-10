@@ -175,8 +175,14 @@ const DOWNLOAD_COUNT_SQL = 'GREATEST(r.download_count, (SELECT COUNT(*) FROM dow
  */
 const NOT_FAILED_SQL = "(r.status <> :failedStatus AND la.send_status IS DISTINCT FROM 'REFUSED')";
 
-/** Canali su cui è ammesso l'invio di prova: modello di testo, nessun costo per notifica. */
+/** Canali su cui è sempre ammesso l'invio di prova: modello di testo, nessun costo per notifica. */
 export const TEST_SEND_CHANNELS: readonly string[] = ['EMAIL', 'PEC', 'APP_IO'];
+
+/** Co-consegna App IO configurata (parallela o esclusiva) con un servizio scelto. */
+function hasSecondaryAppIo(channelConfig: Record<string, unknown> | undefined): boolean {
+  const cfg = resolveSecondaryAppIoConfig(channelConfig) as { mode?: string; ioServiceId?: string } | undefined;
+  return !!cfg && cfg.mode !== 'none' && !!cfg.ioServiceId;
+}
 
 @Injectable()
 export class CampaignsService {
@@ -1126,12 +1132,17 @@ export class CampaignsService {
     if (!parent) throw new NotFoundException(`Campaign ${parentCampaignId} not found`);
     this.assertOwnership(parent, requester);
 
-    // Invio di prova solo sui canali con un modello di testo da controllare
-    // (oggetto/corpo) e senza costo per notifica. SEND e Postalizzazione hanno
-    // costi per invio e il contenuto è l'allegato: la prova non serve.
-    if (!TEST_SEND_CHANNELS.includes(parent.channelType)) {
+    // Invio di prova solo dove c'è un testo da controllare e nessun costo per
+    // notifica: Email, PEC, App IO. La Postalizzazione è ammessa solo con App IO
+    // o con il controllo INAD attivi, e la prova arriva solo da lì: la
+    // raccomandata non parte mai (vedi NotificationProcessor, campagne isTest).
+    const isPostalTest = parent.channelType === 'POSTAL';
+    const parentSingleMode = parent.channelConfig?.['wizSingleMode'] === true;
+    const postalAppIo = isPostalTest && hasSecondaryAppIo(parent.channelConfig);
+    const postalInad = isPostalTest && !parentSingleMode && (await this.settings.get<boolean>('inad.checkEnabled')) === true;
+    if (!TEST_SEND_CHANNELS.includes(parent.channelType) && !postalAppIo && !postalInad) {
       throw new BadRequestException(
-        `Invio di prova non disponibile per il canale ${parent.channelType}: è previsto solo per Email, PEC e App IO.`,
+        `Invio di prova non disponibile per il canale ${parent.channelType}: è previsto per Email, PEC, App IO e per la Postalizzazione con App IO o controllo INAD attivi.`,
       );
     }
 
@@ -1211,6 +1222,19 @@ export class CampaignsService {
     const channelOverrides = inadCheckEnabled
       ? (await this.runInadExtractLoop(child, [{ id: savedRecipient.id }], false)).channelOverrides
       : undefined;
+
+    // Postalizzazione senza App IO: la prova ha senso solo se INAD dirotta il
+    // CF di prova su PEC. Altrimenti non c'è niente da inviare (la raccomandata
+    // non parte mai): si blocca subito invece di creare un tentativo fallito.
+    if (isPostalTest && !postalAppIo && channelOverrides?.get(savedRecipient.id) !== 'PEC') {
+      await this.recipientRepo.delete({ id: savedRecipient.id });
+      return {
+        attemptId: '',
+        testCampaignId: child.id,
+        blocked: true,
+        message: 'Il Codice Fiscale di prova non ha un domicilio digitale su INAD: la prova sulla Postalizzazione non spedisce la raccomandata, arriva solo via PEC (INAD) o App IO. Usa un Codice Fiscale con domicilio digitale.',
+      };
+    }
 
     const { launched } = await this.createAttemptsAndEnqueue(child, [{ id: savedRecipient.id }], channelOverrides);
     if (launched === 0) {

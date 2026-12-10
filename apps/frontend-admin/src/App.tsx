@@ -2536,10 +2536,6 @@ export function App(): React.JSX.Element {
   // step "Template" viene saltato del tutto nella step-bar, l'Oggetto si
   // inserisce direttamente nello step finale "Anteprima e Invio".
   const wizSingleNeedsTemplateStep = wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO';
-  // Invio di prova solo dove c'è un modello di testo da controllare e nessun
-  // costo per notifica (stesso elenco di TEST_SEND_CHANNELS nel backend):
-  // niente prova per SEND e Postalizzazione.
-  const wizTestSendAllowed = wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO';
   // Admin sempre autorizzato; un 'user' solo se presente nell'elenco
   // caricato al login (canUsePostal) — gate solo UX, il controllo reale
   // resta server-side in launch()/launchTestSend().
@@ -2955,6 +2951,13 @@ export function App(): React.JSX.Element {
   const [settPdndTestResult, setSettPdndTestResult] = useState<{ env: 'test' | 'prod'; ok: boolean; message: string } | null>(null);
 
   const [settInadCheckEnabled, setSettInadCheckEnabled] = useState(false);
+  // Invio di prova solo dove c'è un testo da controllare e nessun costo per
+  // notifica (stesse regole di launchTestSend nel backend): Email, PEC, App IO;
+  // Postalizzazione solo con App IO o controllo INAD attivi, e la prova arriva
+  // solo da lì (la raccomandata non parte mai). Mai SEND.
+  const wizPostalTestAppIo = wizChannel === 'POSTAL' && wizAppIoMode !== 'none' && !!wizAppIoServiceId;
+  const wizPostalTestInad = wizChannel === 'POSTAL' && settInadCheckEnabled && !wizSingleMode;
+  const wizTestSendAllowed = wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO' || wizPostalTestAppIo || wizPostalTestInad;
   const [settPostalPosteTrackingEnabled, setSettPostalPosteTrackingEnabled] = useState(true);
   const [settPostalPosteIntervalSeconds, setSettPostalPosteIntervalSeconds] = useState('15');
   const [settPostalPosteCooldownMinutes, setSettPostalPosteCooldownMinutes] = useState('30');
@@ -9215,7 +9218,7 @@ export function App(): React.JSX.Element {
     setWizTestSubmitting(true);
     try {
       if (!wizCampaignId) throw new Error('Campagna non ancora salvata.');
-      if (!wizTestSendAllowed) throw new Error('Invio di prova disponibile solo per Email, PEC e App IO.');
+      if (!wizTestSendAllowed) throw new Error('Invio di prova disponibile solo per Email, PEC, App IO e per la Postalizzazione con App IO o controllo INAD attivi.');
       if (!wizTestForm.codiceFiscale.trim()) throw new Error('Codice Fiscale obbligatorio.');
       if (!(await ensureWizSingleAttachmentsUploaded(wizCampaignId))) return;
 
@@ -13531,6 +13534,15 @@ export function App(): React.JSX.Element {
                     verificare l'esito reale dell'invio prima di lanciare la campagna. L'invio di prova usa il primo record
                     del CSV caricato come base, sovrascrivendo solo i campi qui sotto.
                   </p>
+                  {wizChannel === 'POSTAL' && (
+                    <div className="alert alert-info small d-flex gap-2 mb-3">
+                      <Info size={16} className="flex-shrink-0 mt-1" />
+                      <div>
+                        La prova sulla Postalizzazione <strong>non spedisce la raccomandata</strong>: arriva solo
+                        {wizPostalTestAppIo && wizPostalTestInad ? ' su App IO o via PEC, se il Codice Fiscale ha un domicilio digitale su INAD.' : wizPostalTestAppIo ? ' su App IO: usa un Codice Fiscale con App IO attivo.' : ' via PEC: usa un Codice Fiscale con un domicilio digitale su INAD.'}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="row g-3 mb-3">
                     <div className="col-md-6">

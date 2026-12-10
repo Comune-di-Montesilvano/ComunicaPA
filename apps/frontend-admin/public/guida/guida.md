@@ -80,7 +80,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 4. **Mappatura & Validazione**: indica quale colonna contiene codice fiscale, nome, email o PEC, allegato. Per SEND e Posta anche le colonne dell'indirizzo (via, città, CAP, provincia, paese): via e città sono obbligatorie, la provincia per gli indirizzi italiani. Le righe con errori sono elencate con il motivo e restano fuori dall'invio.
 5. **Template & Anteprima**: scrivi oggetto e testo, con i segnaposto se servono (vedi sotto).
 6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP.
-7. **Anteprima e Invio**: controlla l'anteprima destinatario per destinatario. Per Email, PEC e App IO puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo, per controllare che il testo si legga bene. Per SEND e Postalizzazione l'invio di prova non c'è: ogni invio ha un costo e il contenuto è l'allegato, che controlli nell'anteprima.
+7. **Anteprima e Invio**: controlla l'anteprima destinatario per destinatario. Per Email, PEC e App IO puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo, per controllare che il testo si legga bene. Per la Postalizzazione la prova c'è solo se sono attivi App IO o il controllo INAD, e **non spedisce mai la raccomandata**: arriva solo su App IO o via PEC, se il Codice Fiscale di prova ha un domicilio digitale su INAD. Per SEND l'invio di prova non c'è: ogni invio ha un costo e il contenuto è l'allegato, che controlli nell'anteprima.
 
 Dopo il lancio lo stato si segue dal dettaglio della campagna (vedi «Seguire lo stato di una campagna»).
 

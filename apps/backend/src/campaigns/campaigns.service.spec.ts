@@ -3557,7 +3557,9 @@ describe('CampaignsService', () => {
       expect(mockCampaignRepo.save).not.toHaveBeenCalled();
     });
 
-    it.each(['SEND', 'POSTAL'])('launchTestSend(): rifiuta il canale %s (a pagamento, senza modello di testo)', async (channelType) => {
+    it.each(['SEND', 'POSTAL'])('launchTestSend(): rifiuta il canale %s (a pagamento; POSTAL senza App IO né INAD)', async (channelType) => {
+      // Controllo INAD spento: un mock lasciato attivo da un test precedente lo accenderebbe.
+      mockSettings.get.mockImplementation(async () => null);
       mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'parent-1', channelType, createdBy: 'user1', channelConfig: { protocolla: true } });
 
       await expect(service.launchTestSend(
@@ -3568,6 +3570,43 @@ describe('CampaignsService', () => {
       expect(mockCampaignRepo.save).not.toHaveBeenCalled();
       expect(mockCampaignRepo.create).not.toHaveBeenCalled();
       expect(mockQueue.addBulk).not.toHaveBeenCalled();
+    });
+
+    it('POSTAL con INAD attivo ma CF di prova senza domicilio digitale → bloccato, nessun invio', async () => {
+      mockSettings.get.mockImplementation(async (key?: string) => (key === 'inad.checkEnabled' ? true : null));
+      const parent = {
+        id: 'parent-1',
+        name: 'Campagna Raccomandata AR',
+        channelType: 'POSTAL',
+        channelConfig: { attachments: [{ key: 'file', label: 'Avviso' }] },
+        createdBy: 'operator1',
+      };
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce(parent).mockResolvedValueOnce(null);
+      const child = { ...parent, id: 'child-1', isTest: true, parentCampaignId: 'parent-1' };
+      mockCampaignRepo.create.mockReturnValue(child);
+      mockCampaignRepo.save.mockResolvedValue(child);
+      const testRecipient = { id: 'recipient-test', campaignId: 'child-1', codiceFiscale: 'RSSMRA80A01H501U', extraData: { file: 'xyz.pdf' } };
+      mockRecipientRepo.create.mockReturnValue(testRecipient);
+      mockRecipientRepo.save.mockResolvedValue(testRecipient);
+      mockRecipientRepo.find.mockResolvedValue([
+        { id: 'recipient-test', codiceFiscale: 'RSSMRA80A01H501U', extraData: { file: 'xyz.pdf' }, pec: null },
+      ]);
+      const childDir = fs.mkdtempSync(join(os.tmpdir(), 'comunicapa-testsend-noinad-'));
+      fs.writeFileSync(join(childDir, 'xyz.pdf'), '%PDF');
+      (getUploadsDir as jest.Mock).mockImplementation((id: string) => (id === 'child-1' ? childDir : '/tmp/comunicapa-nonexistent-parent-dir'));
+      mockInadService.extractDigitalAddress.mockResolvedValue({ found: false });
+
+      try {
+        const result = await service.launchTestSend('parent-1', { codiceFiscale: 'RSSMRA80A01H501U', extraData: { file: 'xyz.pdf' } }, ADMIN_REQUESTER);
+
+        expect(result.blocked).toBe(true);
+        expect(result.message).toContain('domicilio digitale');
+        expect(mockRecipientRepo.delete).toHaveBeenCalledWith({ id: 'recipient-test' });
+        expect(mockQueue.addBulk).not.toHaveBeenCalled();
+      } finally {
+        mockSettings.get.mockImplementation(async () => null);
+        fs.rmSync(childDir, { recursive: true, force: true });
+      }
     });
 
     it('crea una campagna figlia isTest=true al primo invio di prova', async () => {
@@ -3738,12 +3777,12 @@ describe('CampaignsService', () => {
       });
     });
 
-    it('applica lo stesso check INAD del lancio reale: destinatario di prova dirottato EMAIL→PEC', async () => {
+    it.each(['EMAIL', 'POSTAL'])('applica lo stesso check INAD del lancio reale: destinatario di prova dirottato %s→PEC', async (channelType) => {
       mockSettings.get.mockImplementation(async (key?: string) => (key === 'inad.checkEnabled' ? true : null));
       const parent = {
         id: 'parent-1',
-        name: 'Campagna Email',
-        channelType: 'EMAIL',
+        name: 'Campagna di prova',
+        channelType,
         channelConfig: { body: 'Avviso %%elenco_allegati%%', attachments: [{ key: 'file', label: 'Avviso' }] },
         createdBy: 'operator1',
       };
