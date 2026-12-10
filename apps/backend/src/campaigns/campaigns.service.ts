@@ -28,7 +28,7 @@ import { DownloadEvent } from '../entities/download-event.entity.js';
 import { NOTIFICATION_JOB_SEND, type EngineName } from '../queue/notification-job.types.js';
 import { NotificationQueuesService } from '../queue/notification-queues.service.js';
 import { resolveSecondaryAppIoConfig } from '../channels/secondary-channels.util.js';
-import { reportPhysicalAddress, resolvePaymentData } from '../channels/payment-config.util.js';
+import { reportPhysicalAddress, resolvePaymentData, resolvePhysicalAddress } from '../channels/payment-config.util.js';
 import { maggioliFromPostal, maggioliFromSend, protocolOf, sendDeliveryKind, sendRegisteredLetterOf, type MaggioliExport } from './maggioli-export.util.js';
 import { matchOcrImport, type OcrImportResult } from './maggioli-ocr-import.util.js';
 import type { CreateCampaignDto } from './dto/create-campaign.dto.js';
@@ -646,6 +646,28 @@ export class CampaignsService {
     if (error) throw new BadRequestException(error);
   }
 
+  /**
+   * SEND: ogni destinatario deve avere un indirizzo fisico completo
+   * (resolvePhysicalAddress, le stesse regole del dispatch). PN lo richiede
+   * quando non trova un domicilio digitale: senza, la notifica fallisce dopo
+   * protocollazione e firma. Bug reale: tracciato Maggioli PEC senza colonne
+   * indirizzo, arricchimento che non lo estraeva dal PDF, campagna avviata
+   * senza indirizzi. Ritorna il messaggio di blocco o null.
+   */
+  private checkSendPhysicalAddresses(campaign: Campaign, recipients: Recipient[]): string | null {
+    if (campaign.channelType !== 'SEND') return null;
+    const step = campaign.channelConfig?.['wizSingleMode'] ? '1' : '3';
+    const cfg = campaign.channelConfig?.['physicalAddressConfig'] as PhysicalAddressConfig | undefined;
+    if (!cfg?.enabled) {
+      return `Impossibile avviare: SEND richiede l'indirizzo fisico di ogni destinatario. Mappa le colonne indirizzo al Passo ${step} prima di rilanciare.`;
+    }
+    const missing = recipients.filter((r) => !resolvePhysicalAddress(r, cfg));
+    if (missing.length === 0) return null;
+    const examples = missing.slice(0, 5).map((r) => r.fullName || r.codiceFiscale).join(', ');
+    const more = missing.length > 5 ? ` e altri ${missing.length - 5}` : '';
+    return `Impossibile avviare: ${missing.length} destinatari su ${recipients.length} senza indirizzo fisico completo (via, comune e provincia; per l'estero via, comune e stato): ${examples}${more}. Correggi il tracciato e ricarica i destinatari al Passo ${step}.`;
+  }
+
   private async checkAttachmentsBlocking(campaign: Campaign): Promise<{ blocked: true; message: string } | null> {
     // SEND (atto legale) e POSTAL (lettera cartacea) senza nessun allegato
     // configurato invierebbero un PDF segnaposto generico come unico
@@ -725,7 +747,7 @@ export class CampaignsService {
     launched: number;
     campaignId: string;
     blocked?: boolean;
-    code?: 'UNSIGNED_ATTACHMENTS' | 'DUPLICATE_ATTACHMENTS';
+    code?: 'UNSIGNED_ATTACHMENTS' | 'DUPLICATE_ATTACHMENTS' | 'MISSING_PHYSICAL_ADDRESS';
     invalidCount?: number;
     totalRows?: number;
     message?: string;
@@ -888,11 +910,19 @@ export class CampaignsService {
 
     const recipients = await this.recipientRepo.find({
       where: { campaignId, status: RecipientStatus.PENDING },
-      select: { id: true },
+      select: campaign.channelType === 'SEND'
+        ? { id: true, codiceFiscale: true, fullName: true, extraData: true }
+        : { id: true },
     });
 
     if (recipients.length === 0) {
       throw new BadRequestException('No pending recipients — upload a CSV first');
+    }
+
+    const addressBlock = this.checkSendPhysicalAddresses(campaign, recipients);
+    if (addressBlock) {
+      await this.campaignRepo.update({ id: campaignId }, { status: CampaignStatus.DRAFT });
+      return { launched: 0, campaignId, blocked: true, code: 'MISSING_PHYSICAL_ADDRESS', message: addressBlock };
     }
 
     let channelOverrides: Map<string, NotificationChannel> | undefined;

@@ -334,9 +334,77 @@ class PdfExtractor:
                 stato_estero="",
             )
 
+        window = self._extract_address_window()
+        if window:
+            return window
+
         raise AddressNotFoundError(
             f"Pattern 'Residente in:' non trovato. Testo pagina 0:\n{text[:500]}"
         )
+
+    # Riga finale del blocco destinatario in finestra busta: "CAP COMUNE PROV".
+    _RE_WINDOW_CAP_LINE = re.compile(r"^(\d{4,5})\s+(.+?)\s+([A-Z]{2})$")
+
+    def _extract_address_window(self) -> Optional[AddressData]:
+        """Blocco destinatario nella colonna destra della pagina 0 (finestra
+        busta), senza etichette: "NOMINATIVO (1+ righe)\\nVIA ...\\nCAP COMUNE
+        PROV". Template "Sollecito con notifica" Maggioli (verificato dal vivo,
+        tracciato PEC IMU senza colonne indirizzo nel CSV): a sinistra sulla
+        stessa altezza ci sono "Data sollecito:"/"Pos. Contabile:", quindi il
+        testo pagina mescola le due colonne — si leggono le sole parole a
+        destra di metà pagina, sopra "OGGETTO". Ultimo fallback: i template
+        con etichetta restano prioritari. La via è la riga subito sopra
+        quella col CAP; sopra deve esserci almeno una riga di nominativo."""
+        with self._open() as pdf:
+            if not pdf.pages:
+                return None
+            page = pdf.pages[0]
+            words = page.extract_words()
+            mid = page.width * 0.45
+        oggetto_top = min(
+            (w["top"] for w in words if w["text"].upper().startswith("OGGETTO")),
+            default=None,
+        )
+        right = [
+            w for w in words
+            if w["x0"] >= mid and (oggetto_top is None or w["top"] < oggetto_top)
+        ]
+        lines: list[list[dict]] = []
+        for w in sorted(right, key=lambda w: (w["top"], w["x0"])):
+            if lines and abs(lines[-1][0]["top"] - w["top"]) <= 3:
+                lines[-1].append(w)
+            else:
+                lines.append([w])
+        texts = [
+            " ".join(w["text"] for w in sorted(line, key=lambda w: w["x0"]))
+            for line in lines
+        ]
+        for i in range(len(texts) - 1, 1, -1):
+            m = self._RE_WINDOW_CAP_LINE.match(texts[i])
+            if m:
+                return AddressData(
+                    indirizzo=re.sub(r"\s+", " ", texts[i - 1]).strip(),
+                    cap=self._pad_cap(m.group(1)),
+                    comune=m.group(2).strip(),
+                    provincia=m.group(3),
+                    stato_estero="",
+                )
+            # Estero: "VIA\n[CAP] COMUNE\nSTATO" (verificato dal vivo,
+            # Venezuela). Stato riconosciuto solo se è un paese noto per
+            # intero, CAP numerico iniziale separato come in
+            # _parse_foreign_address.
+            stato = _COUNTRY_INDEX.get(_normalize_country(texts[i]))
+            if stato and stato != "Italia" and i >= 3:
+                cm = re.match(r"^(\d{3,6})\s+(.+)$", texts[i - 1])
+                cap, comune = (cm.group(1), cm.group(2)) if cm else ("", texts[i - 1])
+                return AddressData(
+                    indirizzo=re.sub(r"\s+", " ", texts[i - 2]).strip(),
+                    cap=cap,
+                    comune=comune.strip(),
+                    provincia="",
+                    stato_estero=stato,
+                )
+        return None
 
     def extract_fiscal_code(self) -> Optional[str]:
         """Estrae CF/PIVA dal testo pagina 0 — fallback per righe dove il CSV
