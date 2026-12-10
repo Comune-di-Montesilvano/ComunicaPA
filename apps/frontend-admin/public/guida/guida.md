@@ -114,7 +114,7 @@ Lo ZIP con i PDF e **Crea bozza campagna** sono riservati a chi ha caricato il t
 L'elenco mostra 20 campagne per pagina. La casella di ricerca cerca per nome o ID; per stato, autore, tipo e date usa i filtri accanto.
 
 1. Apri **Lista Campagne** e scegli la campagna.
-2. Il dettaglio mostra lo stato di ogni destinatario (In coda, Inviato, Letto, Fallito…) e si aggiorna da solo mentre l'invio è in corso.
+2. Il dettaglio mostra lo stato di ogni destinatario (In coda, Inviato, Letto, Fallito…) e si aggiorna da solo mentre l'invio è in corso. Per SEND lo stato segue le fasi della notifica: **Protocollata** (protocollo assegnato, invio a SEND in arrivo), **Richiesta inviata a SEND** (SEND la sta validando, lo IUN non c'è ancora), **Depositata su SEND** (IUN assegnato: da qui conta la colonna **Stato SEND**, con consegna e lettura).
 3. Per ogni destinatario si vede il **canale effettivo**: per il dirottamento su domicilio digitale può essere diverso da quello della campagna.
 4. Il widget **Costo Campagna** mostra il costo di SEND e Posta. Dal dettaglio scarichi i report in CSV. I report **Storico** di SEND e Posta riportano anche indirizzo, città e stato estero del destinatario, presi dalle colonne indirizzo mappate nella campagna (stato estero vuoto per l'Italia).
 
