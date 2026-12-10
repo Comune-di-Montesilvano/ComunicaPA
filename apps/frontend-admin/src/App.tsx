@@ -504,6 +504,24 @@ function PostalDeliveryWithPosteBadge({ postalStatus, postalDeliveryStatus, post
   return <PostalDeliveryStatusBadge status={postalDeliveryStatus} code={postalDeliveryCode} />;
 }
 
+// Colori fissi degli stati SEND nella barra esiti della campagna: con
+// stableColorForKey (hash dello stato) "Consegnata" e "Accettata da SEND"
+// uscivano dello stesso colore. Progressione: grigio → azzurro → giallo →
+// blu → verde; esiti negativi in rosso/arancio.
+const SEND_STATUS_COLORS: Record<string, string> = {
+  IN_VALIDATION: '#6c757d',
+  ACCEPTED: '#0dcaf0',
+  DELIVERING: '#ffc107',
+  DELIVERED: '#0d6efd',
+  VIEWED: '#198754',
+  EFFECTIVE_DATE: '#20c997',
+  PAID: '#6610f2',
+  UNREACHABLE: '#fd7e14',
+  REFUSED: '#dc3545',
+  RETURNED_TO_SENDER: '#d63384',
+  CANCELLED: '#adb5bd',
+};
+
 const POSTAL_STATUS_PIE_COLORS: Record<string, string> = {
   FAILED: '#dc3545',
   Accettato: '#6c757d',
@@ -18551,7 +18569,7 @@ export function App(): React.JSX.Element {
                         ? seg('pending', 'In attesa', b.count, 'muted', 'delivery', PENDING_DELIVERY_STATUS_SENTINEL, '#adb5bd')
                         : b.status === 'FAILED'
                           ? seg('FAILED', 'Invio fallito', b.count, 'ko', 'status', 'failed')
-                          : seg(b.status, SEND_STATUS_META[b.status]?.label ?? b.status, b.count, 'progress', 'delivery', b.status, stableColorForKey(b.status)));
+                          : seg(b.status, SEND_STATUS_META[b.status]?.label ?? b.status, b.count, 'progress', 'delivery', b.status, SEND_STATUS_COLORS[b.status] ?? stableColorForKey(b.status)));
                     } else if (['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) && (recipientsFilterOptions?.statuses ?? []).length > 0) {
                       // Canali digitali: gli inviati si dividono in letti (documento scaricato) e non ancora letti.
                       const DIGITAL_RANK: Record<string, number> = { read: 0, sent: 1, queued: 2, processing: 3, pending: 4, pending_review: 5, skipped: 8, failed: 9 };
