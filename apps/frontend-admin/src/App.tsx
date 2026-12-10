@@ -7852,15 +7852,33 @@ export function App(): React.JSX.Element {
           isRowValid = false;
         }
 
+        // Indirizzo fisico obbligatorio anche per SEND: PN spedisce la
+        // raccomandata quando il destinatario non ha un domicilio digitale,
+        // e il lancio blocca la campagna se manca (bug reale: il controllo
+        // formale lo ignorava, l'errore usciva solo all'avvio).
+        const addressChannelLabel = wizChannel === 'POSTAL' ? 'Postalizzazione' : 'SEND';
+        if (wizPostalAddressColumn && !row[wizPostalAddressColumn]?.trim()) {
+          errors.push({ row: rowNum, field: 'Indirizzo', val: '', err: `Indirizzo mancante (obbligatorio per ${addressChannelLabel})` });
+          isRowValid = false;
+        }
+        if (wizPostalMunicipalityColumn && !row[wizPostalMunicipalityColumn]?.trim()) {
+          errors.push({ row: rowNum, field: 'Città', val: '', err: `Città mancante (obbligatoria per ${addressChannelLabel})` });
+          isRowValid = false;
+        }
+        if (!isForeignRow && (!wizPostalProvinceColumn || !row[wizPostalProvinceColumn]?.trim())) {
+          errors.push({ row: rowNum, field: 'Provincia', val: wizPostalProvinceColumn ? (row[wizPostalProvinceColumn] || '') : '', err: `Provincia mancante (obbligatoria per indirizzi italiani in ${addressChannelLabel})` });
+          isRowValid = false;
+        }
+        if (
+          !isForeignRow &&
+          wizPostalZipColumn && row[wizPostalZipColumn]?.trim() && !isValidCap(row[wizPostalZipColumn])
+        ) {
+          errors.push({ row: rowNum, field: 'CAP', val: row[wizPostalZipColumn], err: 'CAP non valido (richieste 5 cifre)' });
+          isRowValid = false;
+        }
+
         if (wizChannel === 'POSTAL') {
-          if (wizPostalAddressColumn && !row[wizPostalAddressColumn]?.trim()) {
-            errors.push({ row: rowNum, field: 'Indirizzo', val: '', err: 'Indirizzo mancante (obbligatorio per Postalizzazione)' });
-            isRowValid = false;
-          }
-          if (wizPostalMunicipalityColumn && !row[wizPostalMunicipalityColumn]?.trim()) {
-            errors.push({ row: rowNum, field: 'Città', val: '', err: 'Città mancante (obbligatoria per Postalizzazione)' });
-            isRowValid = false;
-          } else if (wizPostalMunicipalityColumn && row[wizPostalMunicipalityColumn]?.trim().length > 30) {
+          if (wizPostalMunicipalityColumn && row[wizPostalMunicipalityColumn]?.trim().length > 30) {
             // Uno dei 5 comuni italiani noti oltre 30 caratteri (vedi
             // abbreviateLongMunicipality, @comunicapa/shared-types) →
             // sovrascrive la riga con la forma abbreviata, nessun errore.
@@ -7872,18 +7890,6 @@ export function App(): React.JSX.Element {
               isRowValid = false;
             }
           }
-          if (!isForeignRow && (!wizPostalProvinceColumn || !row[wizPostalProvinceColumn]?.trim())) {
-            errors.push({ row: rowNum, field: 'Provincia', val: wizPostalProvinceColumn ? (row[wizPostalProvinceColumn] || '') : '', err: 'Provincia mancante (obbligatoria per indirizzi italiani in Postalizzazione)' });
-            isRowValid = false;
-          }
-          if (
-            !isForeignRow &&
-            wizPostalZipColumn && row[wizPostalZipColumn]?.trim() && !isValidCap(row[wizPostalZipColumn])
-          ) {
-            errors.push({ row: rowNum, field: 'CAP', val: row[wizPostalZipColumn], err: 'CAP non valido (richieste 5 cifre)' });
-            isRowValid = false;
-          }
-
           if (isForeignRow) {
             const activeProvider = postalProviders.find(p => p.active);
             const contrattiPerTipoRow = activeProvider?.contratti.filter(c => wizPostalServiceType.startsWith(c.tipologia)) ?? [];
@@ -8446,12 +8452,10 @@ export function App(): React.JSX.Element {
     if (effectiveWizChannel === 'SEND') {
       cfg.taxonomyCode = wizTaxonomyCode;
       cfg.physicalCommunicationType = wizPhysicalCommunicationType;
-      // Facoltativo per SEND (fallback PN se non risolve un domicilio
-      // digitale legale) — a differenza di POSTAL non è mai obbligatorio,
-      // quindi va scritto sia in modalità singola che massiva (bulk) quando
-      // l'operatore ha effettivamente mappato una colonna Indirizzo, non solo
-      // per wizSingleMode (bug: prima le campagne SEND massive non avevano
-      // MAI physicalAddressConfig, indipendentemente dalla mappatura).
+      // Obbligatorio per SEND (raccomandata quando PN non trova un domicilio
+      // digitale; il lancio blocca senza): scritto sia in modalità singola
+      // che massiva (bug: prima le campagne SEND massive non avevano MAI
+      // physicalAddressConfig, indipendentemente dalla mappatura).
       if (wizPostalAddressColumn) {
         cfg.physicalAddressConfig = {
           enabled: true,
@@ -12168,7 +12172,7 @@ export function App(): React.JSX.Element {
                       }}
                       disabled={
                         wizValidRows.length === 0
-                        || (wizChannel === 'POSTAL' && (!wizPostalAddressColumn || !wizPostalMunicipalityColumn))
+                        || ((wizChannel === 'POSTAL' || wizChannel === 'SEND') && (!wizPostalAddressColumn || !wizPostalMunicipalityColumn))
                         || ((wizChannel === 'SEND' || wizChannel === 'POSTAL') && wizAttachments.filter(a => a.key).length === 0)
                       }
                     >
@@ -12493,28 +12497,28 @@ export function App(): React.JSX.Element {
                           <MapPin className="me-2 text-primary" />
                           {wizChannel === 'POSTAL'
                             ? 'Indirizzo Destinatario (Postalizzazione)'
-                            : 'Indirizzo Destinatario (opzionale — fallback SEND)'}
+                            : 'Indirizzo Destinatario (SEND)'}
                         </h6>
                         {wizChannel === 'SEND' && (
                           <div className="form-text small text-muted mb-2">
-                            Facoltativo per SEND: usato da PN solo come fallback se non riesce a risolvere un domicilio digitale legale per il destinatario (es. CF non trovato su ANPR/INAD). Se non mappato, nessun indirizzo fisico viene inviato.
+                            Obbligatorio per SEND: PN lo usa per spedire la raccomandata quando il destinatario non ha un domicilio digitale. I record senza via, città o provincia (per l'Italia) vengono esclusi dal controllo formale.
                           </div>
                         )}
                         <div className="row g-2">
                           <div className="col-md-6">
-                            <label className="form-label small fw-bold">Colonna Indirizzo{wizChannel === 'POSTAL' ? ' *' : ' (Opzionale)'}</label>
+                            <label className="form-label small fw-bold">Colonna Indirizzo *</label>
                             <select
                               className="form-select form-select-sm"
                               value={wizPostalAddressColumn}
                               onChange={e => setWizPostalAddressColumn(e.target.value)}
-                              required={wizChannel === 'POSTAL'}
+                              required
                             >
                               <option value="">-- Seleziona Colonna Indirizzo --</option>
                               {wizCsvHeaders.map(h => <option key={h} value={h}>{wizColumnOptionLabel(h)}</option>)}
                             </select>
                           </div>
                           <div className="col-md-6">
-                            <label className="form-label small fw-bold">Colonna Città{wizChannel === 'POSTAL' ? ' *' : ' (Opzionale)'}</label>
+                            <label className="form-label small fw-bold">Colonna Città *</label>
                             <select
                               className="form-select form-select-sm"
                               value={wizPostalMunicipalityColumn}
@@ -12537,7 +12541,7 @@ export function App(): React.JSX.Element {
                             </select>
                           </div>
                           <div className="col-md-6">
-                            <label className="form-label small">Colonna Provincia (Opzionale)</label>
+                            <label className="form-label small">Colonna Provincia * (indirizzi italiani)</label>
                             <select
                               className="form-select form-select-sm"
                               value={wizPostalProvinceColumn}
@@ -12581,7 +12585,7 @@ export function App(): React.JSX.Element {
                   {/* Validation Panel */}
                   <div className="p-3 border rounded bg-light mb-4">
                     <h5 className="small fw-bold mb-2"><CheckCheck className="text-success me-1" size={16} />Validazione Formale dei Campi</h5>
-                    <p className="small text-muted mb-3">Verrà verificata la sintassi di E-mail, PEC e Codice Fiscale per escludere record malformati.</p>
+                    <p className="small text-muted mb-3">Verrà verificata la sintassi di E-mail, PEC e Codice Fiscale{(wizChannel === 'SEND' || wizChannel === 'POSTAL') ? ", e la presenza dell'indirizzo," : ''} per escludere record malformati.</p>
                     <button className="btn btn-sm btn-outline-success" onClick={handleWizValidation}>
                       <Shield className="me-1" size={16} /> Esegui Controllo e Valida
                     </button>
@@ -12684,7 +12688,7 @@ export function App(): React.JSX.Element {
                       }}
                       disabled={
                         wizValidRows.length === 0
-                        || (wizChannel === 'POSTAL' && (!wizPostalAddressColumn || !wizPostalMunicipalityColumn))
+                        || ((wizChannel === 'POSTAL' || wizChannel === 'SEND') && (!wizPostalAddressColumn || !wizPostalMunicipalityColumn))
                         || ((wizChannel === 'SEND' || wizChannel === 'POSTAL') && wizAttachments.filter(a => a.key).length === 0)
                       }
                     >

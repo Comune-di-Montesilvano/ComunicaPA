@@ -77,7 +77,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 1. Apri **Invio Massivo** dal menu.
 2. **Dettagli & Canale**: dai un nome alla campagna e scegli il canale. Un invio massivo usa un solo canale. Per Email e PEC il mittente predefinito del canale è già selezionato: cambialo solo se serve un altro server.
 3. **Caricamento File**: carica il CSV dei destinatari.
-4. **Mappatura & Validazione**: indica quale colonna contiene codice fiscale, nome, email o PEC, allegato. Le righe con errori sono elencate con il motivo.
+4. **Mappatura & Validazione**: indica quale colonna contiene codice fiscale, nome, email o PEC, allegato. Per SEND e Posta anche le colonne dell'indirizzo (via, città, CAP, provincia, paese): via e città sono obbligatorie, la provincia per gli indirizzi italiani. Le righe con errori sono elencate con il motivo e restano fuori dall'invio.
 5. **Template & Anteprima**: scrivi oggetto e testo, con i segnaposto se servono (vedi sotto).
 6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP.
 7. **Anteprima e Invio**: controlla l'anteprima destinatario per destinatario. Puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo.
