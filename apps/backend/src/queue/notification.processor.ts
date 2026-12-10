@@ -2,7 +2,7 @@ import { Inject, Logger, Injectable } from '@nestjs/common';
 import { WorkerHost } from '@nestjs/bullmq';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type QueryDeepPartialEntity } from 'typeorm';
-import { DelayedError } from 'bullmq';
+import { DelayedError, UnrecoverableError } from 'bullmq';
 import { createHash } from 'crypto';
 import type { Job } from 'bullmq';
 import type { NotificationJobData, NotificationChannel } from '@comunicapa/shared-types';
@@ -163,8 +163,14 @@ export class NotificationProcessor extends WorkerHost {
     // sempre, non può essere saltato da un'esclusiva App IO — declassata a
     // "parallela" solo per QUESTO destinatario, non per l'intera campagna:
     // se il cittadino ha anche App IO lo riceve in aggiunta, mai al posto di.
-    const appIoMode: 'none' | 'parallel' | 'exclusive' =
-      configuredAppIoMode === 'exclusive' && recipient.inadCheck?.diverted ? 'parallel' : configuredAppIoMode;
+    // Invio di prova su un canale a pagamento (Postalizzazione con App IO o
+    // INAD): la raccomandata non parte mai. La prova arriva solo su App IO
+    // (come in esclusiva) oppure via PEC se INAD ha dirottato il destinatario
+    // (in quel caso channel è già PEC e qui non si entra).
+    const testWithoutPaidPrimary = campaign.isTest === true && (channel === 'POSTAL' || channel === 'SEND');
+    const appIoMode: 'none' | 'parallel' | 'exclusive' = testWithoutPaidPrimary
+      ? (configuredAppIoMode === 'none' ? 'none' : 'exclusive')
+      : configuredAppIoMode === 'exclusive' && recipient.inadCheck?.diverted ? 'parallel' : configuredAppIoMode;
 
     // Campagna con canale PRIMARIO App IO, destinatario dirottato su PEC da
     // INAD (attempt.channelType già impostato a PEC a monte). App IO è
@@ -248,8 +254,16 @@ export class NotificationProcessor extends WorkerHost {
       jobLog(`App IO esclusiva saltata per CF ${recipient.codiceFiscale}: contenuto invariato dall'ultimo invio riuscito (retry attempt ${recipient.attemptNumber}).`);
     }
 
-    // 1. Invio canale primario (saltato solo in esclusiva riuscita)
-    if (!skipPrimary) {
+    if (!skipPrimary && testWithoutPaidPrimary) {
+      // UnrecoverableError: nessun retry BullMQ, non c'è niente da ritentare.
+      primaryError = new UnrecoverableError(
+        'Invio di prova: la raccomandata non viene spedita e il Codice Fiscale non ha App IO attivo.',
+      );
+      jobLog(primaryError.message);
+    }
+
+    // 1. Invio canale primario (saltato in esclusiva riuscita e negli invii di prova a pagamento)
+    if (!skipPrimary && !testWithoutPaidPrimary) {
       try {
         primaryResult = await strategy.send(recipient, campaign, jobLog, attemptId, job.attemptsMade);
       } catch (err) {

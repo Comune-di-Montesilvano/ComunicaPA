@@ -3557,45 +3557,55 @@ describe('CampaignsService', () => {
       expect(mockCampaignRepo.save).not.toHaveBeenCalled();
     });
 
-    it('launchTestSend(): blocca un user non autorizzato su campagna POSTAL', async () => {
-      mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'parent-1', channelType: 'POSTAL', createdBy: 'user1' });
-      mockPostalAuthorizedUsersService.isAuthorized.mockResolvedValueOnce(false);
+    it.each(['SEND', 'POSTAL'])('launchTestSend(): rifiuta il canale %s (a pagamento; POSTAL senza App IO né INAD)', async (channelType) => {
+      // Controllo INAD spento: un mock lasciato attivo da un test precedente lo accenderebbe.
+      mockSettings.get.mockImplementation(async () => null);
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'parent-1', channelType, createdBy: 'user1', channelConfig: { protocolla: true } });
 
-      const result = await service.launchTestSend(
+      await expect(service.launchTestSend(
         'parent-1',
         { codiceFiscale: 'RSSMRA80A01H501U', extraData: {} },
         { username: 'user1', role: 'user' },
-      );
-
-      expect(result.blocked).toBe(true);
-      expect(result.message).toContain('Non sei autorizzato');
+      )).rejects.toThrow('Invio di prova non disponibile');
       expect(mockCampaignRepo.save).not.toHaveBeenCalled();
+      expect(mockCampaignRepo.create).not.toHaveBeenCalled();
+      expect(mockQueue.addBulk).not.toHaveBeenCalled();
     });
 
-    it('launchTestSend(): SEND con obbligo di firma attivo e allegato non valido → bloccato, nessuna campagna di test', async () => {
-      const tmpDir = fs.mkdtempSync(join(os.tmpdir(), 'comunicapa-sig-'));
-      tmpDirRef.dir = tmpDir;
-      fs.writeFileSync(join(tmpDir, 'nonfirmato.pdf'), 'dummy');
-      mockSettings.get.mockImplementation(async (key?: string) => (key === 'send.requireSignedAttachments' ? true : null));
-      mockCampaignRepo.findOneBy.mockResolvedValueOnce({
-        ...mockCampaign, id: 'parent-1', channelType: 'SEND', createdBy: 'user1',
-        channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }] },
-      });
-      mockSignatureVerificationService.verify.mockResolvedValueOnce({ valid: false, reason: 'firma assente' });
+    it('POSTAL con INAD attivo ma CF di prova senza domicilio digitale → bloccato, nessun invio', async () => {
+      mockSettings.get.mockImplementation(async (key?: string) => (key === 'inad.checkEnabled' ? true : null));
+      const parent = {
+        id: 'parent-1',
+        name: 'Campagna Raccomandata AR',
+        channelType: 'POSTAL',
+        channelConfig: { attachments: [{ key: 'file', label: 'Avviso' }] },
+        createdBy: 'operator1',
+      };
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce(parent).mockResolvedValueOnce(null);
+      const child = { ...parent, id: 'child-1', isTest: true, parentCampaignId: 'parent-1' };
+      mockCampaignRepo.create.mockReturnValue(child);
+      mockCampaignRepo.save.mockResolvedValue(child);
+      const testRecipient = { id: 'recipient-test', campaignId: 'child-1', codiceFiscale: 'RSSMRA80A01H501U', extraData: { file: 'xyz.pdf' } };
+      mockRecipientRepo.create.mockReturnValue(testRecipient);
+      mockRecipientRepo.save.mockResolvedValue(testRecipient);
+      mockRecipientRepo.find.mockResolvedValue([
+        { id: 'recipient-test', codiceFiscale: 'RSSMRA80A01H501U', extraData: { file: 'xyz.pdf' }, pec: null },
+      ]);
+      const childDir = fs.mkdtempSync(join(os.tmpdir(), 'comunicapa-testsend-noinad-'));
+      fs.writeFileSync(join(childDir, 'xyz.pdf'), '%PDF');
+      (getUploadsDir as jest.Mock).mockImplementation((id: string) => (id === 'child-1' ? childDir : '/tmp/comunicapa-nonexistent-parent-dir'));
+      mockInadService.extractDigitalAddress.mockResolvedValue({ found: false });
 
       try {
-        const result = await service.launchTestSend(
-          'parent-1',
-          { codiceFiscale: 'RSSMRA80A01H501U', extraData: { doc: 'nonfirmato.pdf' } },
-          { username: 'user1', role: 'user' },
-        );
+        const result = await service.launchTestSend('parent-1', { codiceFiscale: 'RSSMRA80A01H501U', extraData: { file: 'xyz.pdf' } }, ADMIN_REQUESTER);
 
         expect(result.blocked).toBe(true);
-        expect(result.message).toContain('Firma digitale obbligatoria');
-        expect(mockCampaignRepo.save).not.toHaveBeenCalled();
+        expect(result.message).toContain('domicilio digitale');
+        expect(mockRecipientRepo.delete).toHaveBeenCalledWith({ id: 'recipient-test' });
+        expect(mockQueue.addBulk).not.toHaveBeenCalled();
       } finally {
         mockSettings.get.mockImplementation(async () => null);
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        fs.rmSync(childDir, { recursive: true, force: true });
       }
     });
 
@@ -3672,15 +3682,6 @@ describe('CampaignsService', () => {
       expect(mockCampaignRepo.update).toHaveBeenCalledWith({ id: 'child-1' }, { channelConfig: parent.channelConfig });
     });
 
-    it('SEND senza protocolla lancia BadRequestException, nessuna campagna figlia creata', async () => {
-      const parent = { id: 'parent-1', name: 'Campagna SEND', channelType: 'SEND', channelConfig: {}, createdBy: 'operator1' };
-      mockCampaignRepo.findOneBy.mockResolvedValueOnce(parent);
-
-      await expect(service.launchTestSend('parent-1', { codiceFiscale: 'RSSMRA80A01H501U', extraData: {} }, ADMIN_REQUESTER))
-        .rejects.toThrow('Protocollazione obbligatoria per SEND');
-      expect(mockCampaignRepo.create).not.toHaveBeenCalled();
-    });
-
     describe('con cartelle upload reali su disco', () => {
       let parentDir: string;
       let childDir: string;
@@ -3727,19 +3728,19 @@ describe('CampaignsService', () => {
         expect(fs.readFileSync(join(childDir, 'avviso.pdf'), 'utf8')).toBe('%PDF');
       });
 
-      it("SEND: blocca il test-send se manca l'allegato mappato per il destinatario di prova appena creato — verifica il riordino (recipient creato prima del check allegati)", async () => {
+      it("blocca il test-send se manca l'allegato mappato per il destinatario di prova appena creato — verifica il riordino (recipient creato prima del check allegati)", async () => {
         const parent = {
           id: 'parent-1',
-          name: 'Campagna SEND',
-          channelType: 'SEND',
-          channelConfig: { protocolla: true, attachments: [{ key: 'file', label: 'Avviso' }] },
+          name: 'Campagna Email',
+          channelType: 'EMAIL',
+          channelConfig: { attachments: [{ key: 'file', label: 'Avviso' }] },
           createdBy: 'operator1',
         };
         const existingChild = {
           id: 'child-1',
           isTest: true,
           parentCampaignId: 'parent-1',
-          channelType: 'SEND',
+          channelType: 'EMAIL',
           channelConfig: {},
         };
         mockCampaignRepo.findOneBy.mockResolvedValueOnce(parent).mockResolvedValueOnce(existingChild);
@@ -3776,13 +3777,13 @@ describe('CampaignsService', () => {
       });
     });
 
-    it('applica lo stesso check INAD del lancio reale: destinatario di prova dirottato POSTAL→PEC', async () => {
+    it.each(['EMAIL', 'POSTAL'])('applica lo stesso check INAD del lancio reale: destinatario di prova dirottato %s→PEC', async (channelType) => {
       mockSettings.get.mockImplementation(async (key?: string) => (key === 'inad.checkEnabled' ? true : null));
       const parent = {
         id: 'parent-1',
-        name: 'Campagna Raccomandata AR',
-        channelType: 'POSTAL',
-        channelConfig: { attachments: [{ key: 'file', label: 'Avviso' }] },
+        name: 'Campagna di prova',
+        channelType,
+        channelConfig: { body: 'Avviso %%elenco_allegati%%', attachments: [{ key: 'file', label: 'Avviso' }] },
         createdBy: 'operator1',
       };
       mockCampaignRepo.findOneBy
@@ -3833,9 +3834,7 @@ describe('CampaignsService', () => {
         expect.objectContaining({ recipientId: 'recipient-test', channelType: 'PEC' }),
       ]);
       // Il job va accodato sulla coda PEC reale (dirottamento INAD), mai sulla
-      // coda POSTAL della campagna — bug reale corretto: un dirottato restava
-      // incastrato dietro un motore POSTAL (es. GlobalCom fermo) invece di
-      // avanzare sulla coda PEC indipendente.
+      // coda del canale della campagna.
       expect(mockQueue.addBulk).toHaveBeenCalledWith(
         'PEC',
         expect.arrayContaining([
