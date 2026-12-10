@@ -1,6 +1,6 @@
 # ComunicaPA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-01_
+_Ultimo aggiornamento: 2026-12-09_
 
 ## Cos'è e chi lo usa
 
@@ -103,7 +103,7 @@ Se nella mappatura colleghi una colonna del CSV all'**Oggetto**, l'oggetto scrit
 **Arricchimento Tracciati** trasforma un tracciato Maggioli (CSV + PDF, es. avvisi TARI) in un CSV pronto per l'invio massivo.
 
 1. Apri **Arricchimento Tracciati** e carica lo ZIP. Se il file è troppo grande puoi caricarlo in più parti: i pezzi vengono uniti in un unico lavoro.
-2. Il sistema legge da ogni PDF l'indirizzo postale e i dati pagoPA (numero avviso, importo, scadenza, anche con più rate), dal codice a barre o dal QR.
+2. Il sistema legge da ogni PDF l'indirizzo postale e i dati pagoPA (numero avviso, importo, scadenza, anche con più rate), dal codice a barre o dal QR. Se il CSV del tracciato non ha l'indirizzo (ad esempio i tracciati per PEC), lo prende dal PDF: dalle etichette («Residente in:», «Residenza:», «Sede:») o, nei solleciti, dal blocco del destinatario in alto a destra (nominativo, via, CAP comune provincia, oppure città e stato per l'estero).
 3. Le righe che non si possono leggere in automatico (indirizzo mancante, QR illeggibile) compaiono come avviso: correggile a mano, una per una, senza ricaricare tutto.
 4. A lavoro completato premi **Crea bozza campagna**: si apre il wizard di invio massivo con il CSV già caricato.
 
@@ -450,6 +450,14 @@ Un oggetto SEND che supera i 134 caratteri solo dopo la sostituzione dei segnapo
 **Soluzione:** apri la campagna indicata e controlla se la notifica è già arrivata. Se è così, togli il destinatario dalla nuova campagna, oppure non rimettere in coda quello fallito; se nessun invio della vecchia campagna è riuscito puoi eliminarla. Se il documento va davvero rinotificato, allega un documento diverso (ad esempio con nuovo protocollo o data).
 
 **Apri un ticket se:** il blocco cita un documento diverso da quello che stai inviando.
+
+### SEND: «Impossibile avviare: … senza indirizzo fisico completo»
+
+**Causa:** SEND spedisce la raccomandata all'indirizzo fisico quando il destinatario non ha un domicilio digitale, quindi ogni destinatario deve avere via, comune e provincia (per l'estero via, comune e stato). All'avvio il sistema controlla tutti i destinatari: se ne manca anche uno, la campagna torna in bozza e nessuna notifica parte. Il messaggio dice quanti sono e ne elenca alcuni. Se le colonne indirizzo non sono mappate, il messaggio chiede di mapparle.
+
+**Soluzione:** al Passo 3 controlla che le colonne indirizzo siano mappate. Se mancano i dati nel file, completali nel CSV e ricaricalo. Se il CSV viene da **Arricchimento Tracciati**, correggi gli indirizzi segnalati negli avvisi del lavoro, premi **Rigenera CSV** e crea una nuova bozza.
+
+**Apri un ticket se:** il blocco riguarda destinatari che nel CSV hanno via, comune e provincia.
 
 ### Non vedo il canale Posta nel wizard
 

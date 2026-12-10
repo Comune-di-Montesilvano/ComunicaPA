@@ -141,6 +141,25 @@ warning "Indirizzo non estratto" può avere comunque numero_avviso/importo
 già corretti — verificare quale delle due estrazioni è fallita prima di
 assumere che l'intera riga vada corretta a mano.
 
+**Indirizzo senza etichetta ("finestra busta") — ultimo fallback,
+`_extract_address_window`.** Template "Sollecito con notifica" (tracciato
+PEC IMU, CSV senza colonne indirizzo): blocco destinatario nella colonna
+destra di pagina 0 (nominativo 1+ righe, via, `CAP COMUNE PROV` o
+`[CAP] CITTÀ` + `STATO` per l'estero), alla stessa altezza delle etichette
+di sinistra ("Data sollecito:") → `extract_text()` mescola le colonne, si
+usano le parole con `x0 >= 45%` larghezza pagina sopra "OGGETTO". Via =
+riga subito sopra la riga CAP (nominativo può andare a capo, anche con
+"C.A. CURATORE ..."). Verificato 55/55 PDF reali. Stato estero solo se
+l'ultima riga è un paese noto per intero (`_COUNTRY_INDEX`).
+
+**Lancio SEND bloccato senza indirizzo fisico** (`checkSendPhysicalAddresses`
+in `campaigns.service.ts`, code `MISSING_PHYSICAL_ADDRESS`): stesse regole
+di `resolvePhysicalAddress` del dispatch, su tutti i destinatari PENDING.
+Bug reale: campagna SEND avviata da arricchimento senza indirizzi. I test
+SEND di `launch()` devono quindi dare `physicalAddressConfig` +
+`extraData` indirizzo ai destinatari (`SEND_ADDRESS_CFG`/`SEND_ADDRESS_EXTRA`
+nello spec).
+
 **`numero_avviso`/`numero_avviso_alternativo`: il PDF (QR) vince sempre sul
 CSV del tracciato** (`enrichment.processor.ts`, `row.numero_avviso =
 result.payment.totale.numero_avviso || rec.csvNumeroAvviso`) — il CSV Maggioli

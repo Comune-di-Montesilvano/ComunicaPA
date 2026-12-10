@@ -260,3 +260,65 @@ def test_extract_fiscal_code_persona_giuridica(pdf_cf_persona_giuridica):
 def test_extract_fiscal_code_assente(pdf_no_address):
     cf = PdfExtractor(pdf_no_address).extract_fiscal_code()
     assert cf is None
+
+
+def _make_sollecito_pdf(right_lines: list[str]) -> bytes:
+    """Template "Sollecito con notifica" (verificato dal vivo, dati fittizi):
+    colonna sinistra con etichette, blocco destinatario senza etichetta nella
+    colonna destra (finestra busta) alla stessa altezza, poi OGGETTO."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    left = [
+        "Sollecito con notifica N.1234 / 2026",
+        "Data sollecito: 09/12/2026",
+        "Pos. Contabile: 9000000000000001",
+        "Codice Fiscale: RSSMRA80A01H501U",
+    ]
+    for i, text in enumerate(left):
+        page.insert_text((56, 180 + i * 13), text, fontsize=9)
+    for i, text in enumerate(right_lines):
+        page.insert_text((327, 176 + i * 10), text, fontsize=9)
+    page.insert_text((56, 270), "OGGETTO: SOLLECITO DI PAGAMENTO IMU", fontsize=9)
+    page.insert_text((56, 290), "Spese di spedizione 2,00", fontsize=9)
+    out = doc.tobytes()
+    doc.close()
+    return out
+
+
+def test_extract_address_window_nominativo_su_due_righe():
+    pdf = _make_sollecito_pdf([
+        "ACME SAS DI ROSSI MARIO",
+        "& F.LLI",
+        "VIA ROMA 17",
+        "22015 GRAVEDONA ED UNITI CO",
+    ])
+    addr = PdfExtractor(pdf).extract_address()
+    assert addr.indirizzo == "VIA ROMA 17"
+    assert addr.cap == "22015"
+    assert addr.comune == "GRAVEDONA ED UNITI"
+    assert addr.provincia == "CO"
+    assert addr.stato_estero == ""
+
+
+def test_extract_address_window_estero():
+    pdf = _make_sollecito_pdf([
+        "ROSSI MARIO",
+        "CALLE EJEMPLO AP 11",
+        "1204 CARACAS",
+        "VENEZUELA",
+    ])
+    addr = PdfExtractor(pdf).extract_address()
+    assert addr.indirizzo == "CALLE EJEMPLO AP 11"
+    assert addr.cap == "1204"
+    assert addr.comune == "CARACAS"
+    assert addr.provincia == ""
+    assert addr.stato_estero == "Venezuela"
+
+
+def test_extract_address_window_senza_nominativo_non_estrae():
+    # Una riga "CAP COMUNE PROV" isolata a destra non basta: serve via + nominativo.
+    pdf = _make_sollecito_pdf(["VIA ROMA 17", "65015 MONTESILVANO PE"])
+    with pytest.raises(AddressExtractionError):
+        PdfExtractor(pdf).extract_address()

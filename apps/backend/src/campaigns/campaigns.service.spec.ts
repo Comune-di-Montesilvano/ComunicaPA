@@ -53,6 +53,9 @@ const mockCampaign: Partial<Campaign> = {
 };
 
 const ADMIN_REQUESTER = { username: 'admin', role: 'admin' as const };
+// SEND richiede l'indirizzo fisico di ogni destinatario al lancio.
+const SEND_ADDRESS_CFG = { enabled: true, addressColumn: 'indirizzo', municipalityColumn: 'comune', zipColumn: 'cap', provinceColumn: 'provincia' };
+const SEND_ADDRESS_EXTRA = { indirizzo: 'VIA ROMA 1', comune: 'MONTESILVANO', cap: '65015', provincia: 'PE' };
 // Top-level (non dentro describe('CampaignsService')): gli altri 11 describe
 // in questo file sono blocchi SIBLING separati, ognuno col proprio
 // Test.createTestingModule — serve visibile ovunque, non solo nel primo.
@@ -442,8 +445,8 @@ describe('CampaignsService', () => {
 
   it('launch NON accoda job sui motori canale per campagne SEND, ma accoda PROTOCOLLAZIONE (demoni pollano lo stato QUEUED)', async () => {
     mockCampaignQb.execute.mockResolvedValueOnce({ affected: 1 });
-    mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, channelType: 'SEND', channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }] } });
-    mockRecipientRepo.find.mockResolvedValue([{ id: 'r1' }]);
+    mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, channelType: 'SEND', channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }], physicalAddressConfig: SEND_ADDRESS_CFG } });
+    mockRecipientRepo.find.mockResolvedValue([{ id: 'r1', extraData: SEND_ADDRESS_EXTRA }]);
     mockAttemptRepo.createQueryBuilder.mockReturnValue({
       insert: jest.fn().mockReturnThis(),
       into: jest.fn().mockReturnThis(),
@@ -464,8 +467,8 @@ describe('CampaignsService', () => {
 
   it('launch accoda un job PROTOCOLLAZIONE per attempt con jobId=attemptId per campagne SEND', async () => {
     mockCampaignQb.execute.mockResolvedValueOnce({ affected: 1 });
-    mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, channelType: 'SEND', channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }] } });
-    mockRecipientRepo.find.mockResolvedValue([{ id: 'r1' }, { id: 'r2' }]);
+    mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, channelType: 'SEND', channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }], physicalAddressConfig: SEND_ADDRESS_CFG } });
+    mockRecipientRepo.find.mockResolvedValue([{ id: 'r1', extraData: SEND_ADDRESS_EXTRA }, { id: 'r2', extraData: SEND_ADDRESS_EXTRA }]);
     mockAttemptRepo.createQueryBuilder.mockReturnValue({
       insert: jest.fn().mockReturnThis(),
       into: jest.fn().mockReturnThis(),
@@ -483,6 +486,54 @@ describe('CampaignsService', () => {
         expect.objectContaining({ opts: { jobId: 'att-2' } }),
       ],
     );
+  });
+
+  describe('launch(): SEND bloccato senza indirizzo fisico', () => {
+    // Recipients principali del lancio = ultima find (findMissingAttachments
+    // prima, senza file mappati qui → nessun blocco allegati).
+    const setupSend = (channelConfig: Record<string, unknown>, recipients: unknown[]) => {
+      mockCampaignQb.execute.mockResolvedValueOnce({ affected: 1 });
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce({
+        ...mockCampaign,
+        channelType: 'SEND',
+        channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }], ...channelConfig },
+      });
+      mockSignatureVerificationBulkService.getLatestStatus.mockResolvedValueOnce({
+        status: 'done', totalRows: 1, validCount: 1, invalidCount: 0, errorMessage: null,
+      });
+      mockRecipientRepo.find.mockResolvedValue(recipients);
+    };
+
+    it('mappatura indirizzo assente → bloccato, torna in bozza', async () => {
+      setupSend({}, [{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', extraData: {} }]);
+      const result = await service.launch('c-send-noaddr', ADMIN_REQUESTER);
+      expect(result.blocked).toBe(true);
+      expect(result.code).toBe('MISSING_PHYSICAL_ADDRESS');
+      expect(result.message).toContain('Passo 3');
+      expect(mockCampaignRepo.update).toHaveBeenCalledWith({ id: 'c-send-noaddr' }, { status: CampaignStatus.DRAFT });
+      expect(mockAttemptRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('anche un solo destinatario con indirizzo vuoto → bloccato, nominativo nel messaggio', async () => {
+      setupSend({ physicalAddressConfig: SEND_ADDRESS_CFG }, [
+        { id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', fullName: 'ROSSI MARIO', extraData: SEND_ADDRESS_EXTRA },
+        { id: 'r2', codiceFiscale: 'VRDLGU80A01H501X', fullName: 'VERDI LUIGI', extraData: { ...SEND_ADDRESS_EXTRA, indirizzo: '' } },
+      ]);
+      const result = await service.launch('c-send-partial', ADMIN_REQUESTER);
+      expect(result.code).toBe('MISSING_PHYSICAL_ADDRESS');
+      expect(result.message).toContain('1 destinatari su 2');
+      expect(result.message).toContain('VERDI LUIGI');
+      expect(result.message).not.toContain('ROSSI MARIO');
+      expect(mockAttemptRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('provincia mancante su indirizzo italiano → bloccato', async () => {
+      setupSend({ physicalAddressConfig: SEND_ADDRESS_CFG }, [
+        { id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', extraData: { ...SEND_ADDRESS_EXTRA, provincia: '' } },
+      ]);
+      const result = await service.launch('c-send-noprov', ADMIN_REQUESTER);
+      expect(result.code).toBe('MISSING_PHYSICAL_ADDRESS');
+    });
   });
 
   it('launch rifiuta campagne SEND senza channelConfig.protocolla=true (fail fast, niente insert attempt)', async () => {
@@ -644,7 +695,7 @@ describe('CampaignsService', () => {
     mockCampaignRepo.findOneBy.mockResolvedValueOnce({
       ...mockCampaign,
       channelType: 'SEND',
-      channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }], wizSingleMode: true },
+      channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Documento' }], wizSingleMode: true, physicalAddressConfig: SEND_ADDRESS_CFG },
     });
     // 4 chiamate sequenziali a recipientRepo.find dentro launch() per SEND
     // singolo: (1) verifica firma sincrona, (2) findMissingAttachments
@@ -654,7 +705,7 @@ describe('CampaignsService', () => {
     mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', extraData: { doc: 'nonfirmato.p7m' } }]);
     mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1' }]);
     mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', extraData: {} }]);
-    mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1' }]);
+    mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', extraData: SEND_ADDRESS_EXTRA }]);
     mockSignatureVerificationService.verify.mockResolvedValueOnce({ valid: false, reason: 'CA non riconosciuta' });
     mockAttemptRepo.createQueryBuilder.mockReturnValue({
       insert: jest.fn().mockReturnThis(),
@@ -686,7 +737,7 @@ describe('CampaignsService', () => {
         ...mockCampaign,
         id: 'c-new',
         channelType,
-        channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Atto' }], wizSingleMode: true },
+        channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Atto' }], wizSingleMode: true, physicalAddressConfig: SEND_ADDRESS_CFG },
       });
       mockSignatureVerificationService.verify.mockResolvedValue({ valid: true });
       mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', extraData: { doc: 'atto.pdf' } }]);
@@ -736,7 +787,7 @@ describe('CampaignsService', () => {
     it('stesso CF, documento diverso → nessun blocco', async () => {
       const tmpDir = setup();
       fs.writeFileSync(join(tmpDir, 'vecchio.pdf'), 'altro atto');
-      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1' }]);
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', extraData: SEND_ADDRESS_EXTRA }]);
       mockAttemptRepo.createQueryBuilder.mockReturnValue({
         insert: jest.fn().mockReturnThis(), into: jest.fn().mockReturnThis(), values: jest.fn().mockReturnThis(),
         returning: jest.fn().mockReturnThis(), execute: jest.fn().mockResolvedValue({ raw: [{ id: 'att-1' }] }),
