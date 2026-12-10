@@ -2536,6 +2536,10 @@ export function App(): React.JSX.Element {
   // step "Template" viene saltato del tutto nella step-bar, l'Oggetto si
   // inserisce direttamente nello step finale "Anteprima e Invio".
   const wizSingleNeedsTemplateStep = wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO';
+  // Invio di prova solo dove c'è un modello di testo da controllare e nessun
+  // costo per notifica (stesso elenco di TEST_SEND_CHANNELS nel backend):
+  // niente prova per SEND e Postalizzazione.
+  const wizTestSendAllowed = wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO';
   // Admin sempre autorizzato; un 'user' solo se presente nell'elenco
   // caricato al login (canUsePostal) — gate solo UX, il controllo reale
   // resta server-side in launch()/launchTestSend().
@@ -2668,11 +2672,7 @@ export function App(): React.JSX.Element {
     codiceFiscale: string;
     email: string;
     pec: string;
-    postalAddress: string;
-    postalMunicipality: string;
-    postalZip: string;
-    postalProvince: string;
-  }>({ codiceFiscale: '', email: '', pec: '', postalAddress: '', postalMunicipality: '', postalZip: '', postalProvince: '' });
+  }>({ codiceFiscale: '', email: '', pec: '' });
   const [wizTestHistory, setWizTestHistory] = useState<Array<{ attemptId: string; codiceFiscale: string; sentAt: string }>>([]);
   const [wizTestSubmitting, setWizTestSubmitting] = useState(false);
   const [wizTestError, setWizTestError] = useState<string | null>(null);
@@ -2786,8 +2786,8 @@ export function App(): React.JSX.Element {
   }, [wizStep, wizPreviewIndex, wizSubject, wizBody, wizChannel, wizAttachments, wizValidRows, wizMapping, token, wizPreviewChannelTab, wizAppIoDifferentiate, wizAppIoSubjectOverride, wizAppIoBodyOverride, wizProtocolla, getWizRowFullName, wizAppIoMode, wizCampaignId, wizPostalAddressColumn, wizPostalCountryColumn, wizPostalMunicipalityColumn, wizPostalProvinceColumn, wizPostalZipColumn]);
 
   // Step 7: precompila il form di test dal primo record CSV valido, usando
-  // la stessa mappatura colonne del canale corrente (CF/email/pec/indirizzo
-  // POSTAL). Solo all'ingresso nello step, non a ogni digitazione del form.
+  // la stessa mappatura colonne del canale corrente (CF/email/pec).
+  // Solo all'ingresso nello step, non a ogni digitazione del form.
   useEffect(() => {
     if (wizStep !== 7 || wizValidRows.length === 0) return;
     const first = wizValidRows[0];
@@ -2796,10 +2796,6 @@ export function App(): React.JSX.Element {
       codiceFiscale: first[wizMapping.codice_fiscale] ?? '',
       email: first[wizMapping.email] ?? '',
       pec: first[wizMapping.pec] ?? '',
-      postalAddress: wizPostalAddressColumn ? (first[wizPostalAddressColumn] ?? '') : '',
-      postalMunicipality: wizPostalMunicipalityColumn ? (first[wizPostalMunicipalityColumn] ?? '') : '',
-      postalZip: wizPostalZipColumn ? (first[wizPostalZipColumn] ?? '') : '',
-      postalProvince: wizPostalProvinceColumn ? (first[wizPostalProvinceColumn] ?? '') : '',
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wizStep]);
@@ -7965,7 +7961,7 @@ export function App(): React.JSX.Element {
   const wizAccess = wizCampaignAccess && wizCampaignAccess.campaignId === wizCampaignId ? wizCampaignAccess : null;
 
   useEffect(() => {
-    if (!(wizChannel === 'SEND' && !wizSingleMode && wizCampaignId && (wizStep === 6 || wizStep === 7))) return;
+    if (!(wizChannel === 'SEND' && !wizSingleMode && wizCampaignId && wizStep === 6)) return;
     let cancelled = false;
     // Il job parte di norma all'upload allegati dello step 5, ma una bozza
     // con allegati già sul server senza upload dal wizard (campagna da
@@ -8098,7 +8094,7 @@ export function App(): React.JSX.Element {
 
     // Storico invii di prova legato alla sessione wizard corrente: azzerato
     // per non far trapelare invii di prova di una campagna sulla successiva.
-    setWizTestForm({ codiceFiscale: '', email: '', pec: '', postalAddress: '', postalMunicipality: '', postalZip: '', postalProvince: '' });
+    setWizTestForm({ codiceFiscale: '', email: '', pec: '' });
     setWizTestHistory([]);
     setWizTestError(null);
     setWizTestCampaignId(null);
@@ -9212,13 +9208,14 @@ export function App(): React.JSX.Element {
   // creata (bozza patchata almeno fino allo step Upload Allegati, quindi
   // wizCampaignId è già valorizzato — vedi disabled del pulsante "Avvia Test").
   // extraData riusa l'intera prima riga CSV, sovrascrivendo solo le chiavi
-  // colonna reali (wizMapping/wizPostal*Column) con i valori del form, così i
+  // colonna reali (wizMapping) con i valori del form, così i
   // placeholder %%...%% del template restano coerenti con l'anteprima.
   const handleWizTestSend = async (): Promise<void> => {
     setWizTestError(null);
     setWizTestSubmitting(true);
     try {
       if (!wizCampaignId) throw new Error('Campagna non ancora salvata.');
+      if (!wizTestSendAllowed) throw new Error('Invio di prova disponibile solo per Email, PEC e App IO.');
       if (!wizTestForm.codiceFiscale.trim()) throw new Error('Codice Fiscale obbligatorio.');
       if (!(await ensureWizSingleAttachmentsUploaded(wizCampaignId))) return;
 
@@ -9232,15 +9229,6 @@ export function App(): React.JSX.Element {
       if (wizMapping.codice_fiscale) extraData[wizMapping.codice_fiscale] = wizTestForm.codiceFiscale;
       if (wizChannel === 'EMAIL' && wizMapping.email) extraData[wizMapping.email] = wizTestForm.email;
       if (wizChannel === 'PEC' && wizMapping.pec) extraData[wizMapping.pec] = wizTestForm.pec;
-      if (wizChannel === 'POSTAL') {
-        if (!wizTestForm.postalAddress.trim() || !wizTestForm.postalMunicipality.trim() || !wizTestForm.postalZip.trim() || !wizTestForm.postalProvince.trim()) {
-          throw new Error('Indirizzo, comune, CAP e provincia sono tutti obbligatori per il test POSTAL.');
-        }
-        if (wizPostalAddressColumn) extraData[wizPostalAddressColumn] = wizTestForm.postalAddress;
-        if (wizPostalMunicipalityColumn) extraData[wizPostalMunicipalityColumn] = wizTestForm.postalMunicipality;
-        if (wizPostalZipColumn) extraData[wizPostalZipColumn] = wizTestForm.postalZip;
-        if (wizPostalProvinceColumn) extraData[wizPostalProvinceColumn] = wizTestForm.postalProvince;
-      }
 
       const res = await fetch(`${ADMIN_API_BASE}/campaigns/${wizCampaignId}/test-send`, {
         method: 'POST',
@@ -9266,9 +9254,6 @@ export function App(): React.JSX.Element {
       ]);
       if (data.testCampaignId) {
         setWizTestCampaignId(data.testCampaignId);
-      }
-      if (data.signatureWarning) {
-        alert(`Attenzione: ${data.signatureWarning}`);
       }
     } catch (err) {
       setWizTestError(err instanceof Error ? err.message : 'Errore durante l\'invio di prova.');
@@ -13324,25 +13309,27 @@ export function App(): React.JSX.Element {
                       <ArrowLeft className="me-1" size={16} /> Indietro
                     </button>
                     <div className="d-flex gap-2">
-                      <button
-                        type="button"
-                        className="btn btn-outline-primary"
-                        onClick={async () => {
-                          // Unica transizione forward del wizard che non sincronizzava prima di
-                          // navigare: se l'operatore modifica l'oggetto/testo a step4, torna
-                          // indietro da step6 e preme "Avvia Test" senza mai ripassare da un
-                          // bottone "Avanti", il test veniva lanciato con il channelConfig
-                          // ancora persistito (stale) mentre l'anteprima mostrava già il nuovo
-                          // valore in locale — invio disallineato dalla preview.
-                          if (await syncWizDraftAndRecipients(7)) {
-                            setWizStep(7);
-                          }
-                        }}
-                        disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady || (wizSingleMode && !wizSingleNeedsTemplateStep && (!wizSubject.trim() || wizSendSubjectLenInvalid))}
-                        title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim() ? 'Inserisci l\'Oggetto della comunicazione' : (wizSingleMode && !wizSingleNeedsTemplateStep && wizSendSubjectLenInvalid ? `Oggetto oltre ${SEND_SUBJECT_MAX} caratteri: SEND lo rifiuterebbe` : undefined)))}
-                      >
-                        <TestTube className="me-1" size={16} />Avvia Test
-                      </button>
+                      {wizTestSendAllowed && (
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary"
+                          onClick={async () => {
+                            // Unica transizione forward del wizard che non sincronizzava prima di
+                            // navigare: se l'operatore modifica l'oggetto/testo a step4, torna
+                            // indietro da step6 e preme "Avvia Test" senza mai ripassare da un
+                            // bottone "Avanti", il test veniva lanciato con il channelConfig
+                            // ancora persistito (stale) mentre l'anteprima mostrava già il nuovo
+                            // valore in locale — invio disallineato dalla preview.
+                            if (await syncWizDraftAndRecipients(7)) {
+                              setWizStep(7);
+                            }
+                          }}
+                          disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady}
+                          title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : undefined)}
+                        >
+                          <TestTube className="me-1" size={16} />Avvia Test
+                        </button>
+                      )}
                       <button
                         className="btn btn-success"
                         onClick={handleWizLaunch}
@@ -13496,25 +13483,27 @@ export function App(): React.JSX.Element {
                       <ArrowLeft className="me-1" size={16} /> Indietro
                     </button>
                     <div className="d-flex gap-2">
-                      <button
-                        type="button"
-                        className="btn btn-outline-primary"
-                        onClick={async () => {
-                          // Unica transizione forward del wizard che non sincronizzava prima di
-                          // navigare: se l'operatore modifica l'oggetto/testo a step4, torna
-                          // indietro da step6 e preme "Avvia Test" senza mai ripassare da un
-                          // bottone "Avanti", il test veniva lanciato con il channelConfig
-                          // ancora persistito (stale) mentre l'anteprima mostrava già il nuovo
-                          // valore in locale — invio disallineato dalla preview.
-                          if (await syncWizDraftAndRecipients(7)) {
-                            setWizStep(7);
-                          }
-                        }}
-                        disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady || (wizSingleMode && !wizSingleNeedsTemplateStep && (!wizSubject.trim() || wizSendSubjectLenInvalid))}
-                        title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : (wizSingleMode && !wizSingleNeedsTemplateStep && !wizSubject.trim() ? 'Inserisci l\'Oggetto della comunicazione' : (wizSingleMode && !wizSingleNeedsTemplateStep && wizSendSubjectLenInvalid ? `Oggetto oltre ${SEND_SUBJECT_MAX} caratteri: SEND lo rifiuterebbe` : undefined)))}
-                      >
-                        <TestTube className="me-1" size={16} />Avvia Test
-                      </button>
+                      {wizTestSendAllowed && (
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary"
+                          onClick={async () => {
+                            // Unica transizione forward del wizard che non sincronizzava prima di
+                            // navigare: se l'operatore modifica l'oggetto/testo a step4, torna
+                            // indietro da step6 e preme "Avvia Test" senza mai ripassare da un
+                            // bottone "Avanti", il test veniva lanciato con il channelConfig
+                            // ancora persistito (stale) mentre l'anteprima mostrava già il nuovo
+                            // valore in locale — invio disallineato dalla preview.
+                            if (await syncWizDraftAndRecipients(7)) {
+                              setWizStep(7);
+                            }
+                          }}
+                          disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady}
+                          title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : undefined)}
+                        >
+                          <TestTube className="me-1" size={16} />Avvia Test
+                        </button>
+                      )}
                       <button
                         className="btn btn-success"
                         onClick={handleWizLaunch}
@@ -13534,11 +13523,11 @@ export function App(): React.JSX.Element {
                 </div>
               )}
 
-              {wizStep === 7 && (
+              {wizStep === 7 && wizTestSendAllowed && (
                 <div style={{ maxWidth: '600px', margin: '0 auto' }}>
                   <h4 className="h6 fw-bold text-dark mb-3"><TestTube className="text-primary me-2" size={16} />Invio di prova</h4>
                   <p className="small text-muted mb-4">
-                    Modifica Codice Fiscale{(wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') ? ' e destinazione' : ''} per
+                    Modifica Codice Fiscale{(wizChannel === 'EMAIL' || wizChannel === 'PEC') ? ' e destinazione' : ''} per
                     verificare l'esito reale dell'invio prima di lanciare la campagna. L'invio di prova usa il primo record
                     del CSV caricato come base, sovrascrivendo solo i campi qui sotto.
                   </p>
@@ -13578,46 +13567,6 @@ export function App(): React.JSX.Element {
                       </div>
                     )}
 
-                    {wizChannel === 'POSTAL' && (
-                      <>
-                        <div className="col-md-6">
-                          <label className="form-label small fw-bold">Indirizzo *</label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm"
-                            value={wizTestForm.postalAddress}
-                            onChange={(e) => setWizTestForm((prev) => ({ ...prev, postalAddress: e.target.value }))}
-                          />
-                        </div>
-                        <div className="col-md-6">
-                          <label className="form-label small fw-bold">Comune *</label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm"
-                            value={wizTestForm.postalMunicipality}
-                            onChange={(e) => setWizTestForm((prev) => ({ ...prev, postalMunicipality: e.target.value }))}
-                          />
-                        </div>
-                        <div className="col-md-6">
-                          <label className="form-label small fw-bold">CAP *</label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm"
-                            value={wizTestForm.postalZip}
-                            onChange={(e) => setWizTestForm((prev) => ({ ...prev, postalZip: e.target.value }))}
-                          />
-                        </div>
-                        <div className="col-md-6">
-                          <label className="form-label small fw-bold">Provincia *</label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm"
-                            value={wizTestForm.postalProvince}
-                            onChange={(e) => setWizTestForm((prev) => ({ ...prev, postalProvince: e.target.value }))}
-                          />
-                        </div>
-                      </>
-                    )}
                   </div>
 
                   {wizTestError && (
@@ -16861,7 +16810,7 @@ export function App(): React.JSX.Element {
                               </label>
                               <div className="form-text small text-muted">
                                 Se attivo, un allegato senza firma digitale valida blocca sempre l'avvio: invio massivo (senza "procedi comunque"),
-                                Invio Manuale, invio di prova e API esterne. Se spento, l'invio massivo chiede conferma e gli altri mostrano solo un avviso.
+                                Invio Manuale e API esterne. Se spento, l'invio massivo chiede conferma e gli altri mostrano solo un avviso.
                               </div>
                             </div>
 

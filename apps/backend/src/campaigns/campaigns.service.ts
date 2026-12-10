@@ -175,6 +175,9 @@ const DOWNLOAD_COUNT_SQL = 'GREATEST(r.download_count, (SELECT COUNT(*) FROM dow
  */
 const NOT_FAILED_SQL = "(r.status <> :failedStatus AND la.send_status IS DISTINCT FROM 'REFUSED')";
 
+/** Canali su cui è ammesso l'invio di prova: modello di testo, nessun costo per notifica. */
+export const TEST_SEND_CHANNELS: readonly string[] = ['EMAIL', 'PEC', 'APP_IO'];
+
 @Injectable()
 export class CampaignsService {
   private readonly logger = new Logger(CampaignsService.name);
@@ -1118,51 +1121,18 @@ export class CampaignsService {
     parentCampaignId: string,
     dto: TestSendDto,
     requester: CampaignRequester,
-  ): Promise<{ attemptId: string; testCampaignId: string; blocked?: boolean; message?: string; signatureWarning?: string }> {
+  ): Promise<{ attemptId: string; testCampaignId: string; blocked?: boolean; message?: string }> {
     const parent = await this.campaignRepo.findOneBy({ id: parentCampaignId });
     if (!parent) throw new NotFoundException(`Campaign ${parentCampaignId} not found`);
     this.assertOwnership(parent, requester);
 
-    if (parent.channelType === 'POSTAL' && requester.role !== 'admin') {
-      const authorized = await this.postalAuthorizedUsers.isAuthorized(requester.username);
-      if (!authorized) {
-        return {
-          attemptId: '',
-          testCampaignId: '',
-          blocked: true,
-          message: 'Non sei autorizzato ad avviare invii Postalizzazione. Contatta un amministratore.',
-        };
-      }
-    }
-
-    this.assertSendProtocolConfigured(parent);
-
-    // launchTestSend crea/riusa sempre un solo destinatario di test — verifica
-    // sempre sincrona e non bloccante (solo warning), stesso principio del
-    // ramo wizSingleMode di launch().
-    let signatureWarning: string | undefined;
-    if (parent.channelType === 'SEND') {
-      const attachmentsConfig = resolveAttachmentsConfig(parent.channelConfig);
-      if (attachmentsConfig.length > 0 && dto.extraData) {
-        const filename = resolveCustomAttachmentFilename({ campaign: parent, extraData: dto.extraData } as unknown as Recipient, 0);
-        if (filename) {
-          const filePath = join(getUploadsDir(parentCampaignId), filename);
-          if (fs.existsSync(filePath)) {
-            const result = await this.signatureVerification.verify(fs.readFileSync(filePath), filename);
-            if (!result.valid) {
-              if (await this.isSendSignatureRequired()) {
-                return {
-                  attemptId: '',
-                  testCampaignId: '',
-                  blocked: true,
-                  message: `${SEND_SIGNATURE_REQUIRED_MESSAGE} Allegato non firmato correttamente: ${result.reason}`,
-                };
-              }
-              signatureWarning = `Allegato non firmato correttamente: ${result.reason}`;
-            }
-          }
-        }
-      }
+    // Invio di prova solo sui canali con un modello di testo da controllare
+    // (oggetto/corpo) e senza costo per notifica. SEND e Postalizzazione hanno
+    // costi per invio e il contenuto è l'allegato: la prova non serve.
+    if (!TEST_SEND_CHANNELS.includes(parent.channelType)) {
+      throw new BadRequestException(
+        `Invio di prova non disponibile per il canale ${parent.channelType}: è previsto solo per Email, PEC e App IO.`,
+      );
     }
 
     let child = await this.campaignRepo.findOneBy({ parentCampaignId, isTest: true });
@@ -1234,7 +1204,6 @@ export class CampaignsService {
     const isWizSingleMode = child.channelConfig?.['wizSingleMode'] === true;
     const inadCheckEnabled =
       !isWizSingleMode &&
-      child.channelType !== 'SEND' &&
       (await this.settings.get<boolean>('inad.checkEnabled'));
     // blockPecReview=false: un invio di prova è un singolo destinatario
     // sintetico, non deve restare bloccato in PENDING_REVIEW in attesa di
@@ -1253,7 +1222,7 @@ export class CampaignsService {
       order: { createdAt: 'DESC' },
     });
 
-    return { attemptId: attempt!.id, testCampaignId: child.id, signatureWarning };
+    return { attemptId: attempt!.id, testCampaignId: child.id };
   }
 
   /**

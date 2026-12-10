@@ -90,7 +90,7 @@ export const SETTING_DEFS = {
   // docs/superpowers/specs/2026-07-21-costo-notifiche-design.md.
   'send.digitalBaseFeeCents': { type: 'number', default: 100 },
   // Firma digitale valida obbligatoria sugli allegati SEND in ogni caso:
-  // massivo senza "procedi comunque", Invio Manuale, invio di prova e API
+  // massivo senza "procedi comunque", Invio Manuale e API
   // esterne bloccati invece che solo avvisati.
   'send.requireSignedAttachments': { type: 'boolean', default: false },
 

@@ -80,7 +80,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 4. **Mappatura & Validazione**: indica quale colonna contiene codice fiscale, nome, email o PEC, allegato. Per SEND e Posta anche le colonne dell'indirizzo (via, città, CAP, provincia, paese): via e città sono obbligatorie, la provincia per gli indirizzi italiani. Le righe con errori sono elencate con il motivo e restano fuori dall'invio.
 5. **Template & Anteprima**: scrivi oggetto e testo, con i segnaposto se servono (vedi sotto).
 6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP.
-7. **Anteprima e Invio**: controlla l'anteprima destinatario per destinatario. Puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo.
+7. **Anteprima e Invio**: controlla l'anteprima destinatario per destinatario. Per Email, PEC e App IO puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo, per controllare che il testo si legga bene. Per SEND e Postalizzazione l'invio di prova non c'è: ogni invio ha un costo e il contenuto è l'allegato, che controlli nell'anteprima.
 
 Dopo il lancio lo stato si segue dal dettaglio della campagna (vedi «Seguire lo stato di una campagna»).
 
@@ -248,7 +248,7 @@ Se la verifica firma segnala allegati non firmati validamente:
 
 La firma con Aruba compare solo se attivata in **Impostazioni → Firma remota (Aruba)**.
 
-Se l'amministratore ha attivato **Firma digitale obbligatoria sugli allegati** in **Impostazioni → SEND**, un allegato senza firma valida blocca sempre l'avvio: nell'invio massivo non c'è più la conferma per procedere comunque, nell'Invio Manuale manca **Invia comunque**, e anche l'invio di prova e gli invii dalle API esterne vengono rifiutati. Firma gli allegati e riprova.
+Se l'amministratore ha attivato **Firma digitale obbligatoria sugli allegati** in **Impostazioni → SEND**, un allegato senza firma valida blocca sempre l'avvio: nell'invio massivo non c'è più la conferma per procedere comunque, nell'Invio Manuale manca **Invia comunque**, e anche gli invii dalle API esterne vengono rifiutati. Firma gli allegati e riprova.
 
 Gli allegati li firma chi ha creato la campagna, un amministratore o il **firmatario indicato** (ad esempio il dirigente che firma la campagna preparata dall'ufficio). Avviare la campagna, inviare il test, annullarla o eliminarla resta invece a chi l'ha creata o a un amministratore.
 
@@ -412,7 +412,7 @@ Da **Impostazioni** gli amministratori configurano server Email e PEC, App IO, S
 
 In Impostazioni → SEND il campo **API Key ricerca IUN** abilita il menu **Ricerca IUN SEND**: va creata nel portale self-care di SEND come chiave separata e **senza gruppi**, così vede le notifiche di tutti gli uffici. Non usare né modificare la chiave di invio: se le si aggiungono gruppi, SEND inizia a chiedere il gruppo in ogni invio. Lasciando il campo vuoto la funzione scompare dal menu.
 
-Sempre in Impostazioni → SEND, l'interruttore **Firma digitale obbligatoria sugli allegati** impedisce di inviare su SEND allegati senza firma digitale valida, in ogni caso: invio massivo (senza possibilità di forzare), Invio Manuale, invio di prova e API esterne. Spento, l'invio massivo chiede conferma e gli altri mostrano solo un avviso.
+Sempre in Impostazioni → SEND, l'interruttore **Firma digitale obbligatoria sugli allegati** impedisce di inviare su SEND allegati senza firma digitale valida, in ogni caso: invio massivo (senza possibilità di forzare), Invio Manuale e API esterne. Spento, l'invio massivo chiede conferma e gli altri mostrano solo un avviso.
 
 ## Problemi frequenti
 
