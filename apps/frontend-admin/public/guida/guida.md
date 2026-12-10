@@ -513,7 +513,7 @@ Un oggetto SEND che supera i 134 caratteri solo dopo la sostituzione dei segnapo
 
 **Causa:** in una campagna PEC verso imprese la PEC del file è diversa da quella del Registro Imprese. Il sistema non sceglie da solo e blocca l'invio per quei destinatari. Due PEC che differiscono solo per maiuscole e minuscole (es. `NOME@PEC.IT` e `nome@pec.it`) sono considerate uguali e non vengono bloccate.
 
-**Soluzione:** nel dettaglio della campagna, riquadro «PEC difformi da verificare», confronta per ciascun destinatario la PEC su file con quella trovata e premi **Mantieni PEC su file** oppure **Usa PEC trovata**. Dopo la scelta l'invio a quel destinatario parte.
+**Soluzione:** nel dettaglio della campagna, riquadro «PEC difformi da verificare», confronta per ciascun destinatario la PEC su file con quella trovata e premi **Mantieni PEC su file** oppure **Usa PEC trovata**. Dopo la scelta l'invio a quel destinatario parte. Finché resta una PEC da verificare la campagna rimane «In corso» e compare nel riquadro **Da attenzionare** della Dashboard. Se annulli la campagna, anche questi destinatari vengono annullati.
 
 **Apri un ticket se:** dopo la scelta il destinatario resta bloccato.
 

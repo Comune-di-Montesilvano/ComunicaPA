@@ -84,6 +84,11 @@ export class CampaignsController {
     return campaigns.map((c) => ({ ...c, createdByDisplayName: displayNames[c.createdBy] }));
   }
 
+  @Get('pec-review-alerts')
+  getPecReviewAlerts(@Req() req: Request & { user: JwtOperatorPayload }) {
+    return this.campaignsService.getPecReviewAlerts(req.user);
+  }
+
   @Get('recent-activity')
   getRecentActivity(@Req() req: Request & { user: JwtOperatorPayload }) {
     return this.campaignsService.getRecentActivity(req.user);

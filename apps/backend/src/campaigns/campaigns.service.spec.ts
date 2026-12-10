@@ -3350,6 +3350,22 @@ describe('CampaignsService', () => {
       expect(result).toEqual({ cancelled: 1, campaignId: 'c1' });
     });
 
+    it('annulla anche i destinatari PENDING_REVIEW (PEC da verificare), senza cercare job', async () => {
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c1', status: CampaignStatus.QUEUED, channelType: 'PEC' });
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', status: RecipientStatus.PENDING_REVIEW }]);
+      mockAttemptRepo.find = jest.fn();
+      mockAttemptRepo.update = jest.fn().mockResolvedValue(undefined);
+      mockRecipientRepo.update = jest.fn().mockResolvedValue(undefined);
+
+      const result = await service.cancel('c1', ADMIN_REQUESTER);
+
+      const where = mockRecipientRepo.find.mock.calls.at(-1)[0].where;
+      expect(where.status.value).toContain(RecipientStatus.PENDING_REVIEW);
+      expect(mockAttemptRepo.find).not.toHaveBeenCalled();
+      expect(mockRecipientRepo.update).toHaveBeenCalledWith({ id: In(['r1']) }, { status: RecipientStatus.CANCELLED });
+      expect(result).toEqual({ cancelled: 1, campaignId: 'c1' });
+    });
+
     it('non aggiorna nulla se non ci sono destinatari in coda (nessun job da rimuovere)', async () => {
       mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c1', status: CampaignStatus.QUEUED, channelType: 'EMAIL' });
       mockRecipientRepo.find.mockResolvedValueOnce([]);

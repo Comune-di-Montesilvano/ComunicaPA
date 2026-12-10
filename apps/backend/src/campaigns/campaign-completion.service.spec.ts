@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { CampaignCompletionService } from './campaign-completion.service.js';
 import { Campaign, CampaignStatus } from '../entities/campaign.entity.js';
-import { Recipient } from '../entities/recipient.entity.js';
+import { Recipient, RecipientStatus } from '../entities/recipient.entity.js';
 import { NotificationAttempt } from '../entities/notification-attempt.entity.js';
 
 describe('CampaignCompletionService', () => {
@@ -53,6 +53,18 @@ describe('CampaignCompletionService', () => {
     expect(mockQb.set).toHaveBeenCalledWith(
       expect.objectContaining({ status: CampaignStatus.COMPLETED, completedAt: expect.any(Date) }),
     );
+  });
+
+  it('PENDING_REVIEW tiene aperta la campagna — bug reale: 5 PEC da verificare su campagna "Completata"', async () => {
+    mockRecipientRepo.count.mockResolvedValueOnce(5); // 5 destinatari PENDING_REVIEW residui
+
+    await service.checkAndComplete('camp-1');
+
+    const where = mockRecipientRepo.count.mock.calls[0][0].where;
+    expect(where.status.value).toEqual(
+      expect.arrayContaining([RecipientStatus.PENDING, RecipientStatus.QUEUED, RecipientStatus.PENDING_REVIEW]),
+    );
+    expect(mockQb.set).not.toHaveBeenCalled();
   });
 
   it('marca la campagna FAILED quando nessun destinatario è arrivato a SENT (tutti FAILED) — bug reale: invio singolo in errore mostrato "Completata"', async () => {

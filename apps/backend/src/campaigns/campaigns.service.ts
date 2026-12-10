@@ -1763,16 +1763,21 @@ export class CampaignsService {
       throw new BadRequestException('Solo campagne in corso o in verifica INAD possono essere annullate');
     }
 
+    // PENDING_REVIEW: PEC in attesa di decisione, nessun attempt/job creato —
+    // annullata come i PENDING, altrimenti resterebbe "da verificare" in una
+    // campagna annullata.
     const cancelableRecipients = await this.recipientRepo.find({
-      where: { campaignId, status: In([RecipientStatus.QUEUED, RecipientStatus.PENDING]) },
+      where: { campaignId, status: In([RecipientStatus.QUEUED, RecipientStatus.PENDING, RecipientStatus.PENDING_REVIEW]) },
       select: { id: true, extraData: true, status: true },
     });
     const cancelableById = new Map(cancelableRecipients.map((r) => [r.id, r]));
 
     let cancelled = 0;
     if (cancelableRecipients.length > 0) {
-      const queuedRecipients = cancelableRecipients.filter((r) => r.status !== RecipientStatus.PENDING);
-      const pendingRecipients = cancelableRecipients.filter((r) => r.status === RecipientStatus.PENDING);
+      const withoutJob = (r: { status: RecipientStatus }) =>
+        r.status === RecipientStatus.PENDING || r.status === RecipientStatus.PENDING_REVIEW;
+      const queuedRecipients = cancelableRecipients.filter((r) => !withoutJob(r));
+      const pendingRecipients = cancelableRecipients.filter(withoutJob);
 
       let removedRecipientIds: string[] = [];
 
@@ -2314,6 +2319,38 @@ export class CampaignsService {
       sentCount: Number(r.sentCount),
       failedCount: Number(r.failedCount),
       lastActivityAt: r.lastActivityAt,
+    }));
+  }
+
+  /**
+   * Campagne con destinatari PENDING_REVIEW (PEC difforme da Registro Imprese
+   * in attesa di decisione), per l'avviso in dashboard. Qualunque stato
+   * campagna: comprende anche quelle chiuse "Completata" prima del fix che
+   * le tiene aperte (OPEN_RECIPIENT_STATUSES).
+   */
+  async getPecReviewAlerts(requester: CampaignRequester): Promise<Array<{ id: string; name: string; status: string; pendingReviewCount: number }>> {
+    const qb = this.campaignRepo
+      .createQueryBuilder('c')
+      .innerJoin(Recipient, 'r', 'r.campaign_id = c.id AND r.status = :reviewStatus', { reviewStatus: RecipientStatus.PENDING_REVIEW })
+      .select('c.id', 'id')
+      .addSelect('c.name', 'name')
+      .addSelect('c.status', 'status')
+      .addSelect('COUNT(r.id)', 'pendingReviewCount')
+      .where("c.isTest = false AND c.status != 'draft'");
+    const visible = visibleCampaignSql('c', requester);
+    if (visible) qb.andWhere(visible.sql, visible.params);
+    const rows = await qb
+      .groupBy('c.id')
+      .addGroupBy('c.name')
+      .addGroupBy('c.status')
+      .orderBy('"pendingReviewCount"', 'DESC')
+      .limit(20)
+      .getRawMany();
+    return rows.map((r: Record<string, string>) => ({
+      id: r.id,
+      name: r.name,
+      status: r.status,
+      pendingReviewCount: Number(r.pendingReviewCount),
     }));
   }
 

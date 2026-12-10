@@ -115,6 +115,8 @@ export function DashboardView(props: Props) {
   const { apiFetch, formatEuroCents } = props;
   const [stats, setStats] = useState<DashStats | null>(null);
   const [costs, setCosts] = useState<DashCosts | null>(null);
+  // Campagne con PEC difformi da Registro Imprese in attesa di decisione.
+  const [pecReviews, setPecReviews] = useState<Array<{ id: string; name: string; pendingReviewCount: number }>>([]);
   const [loading, setLoading] = useState(false);
   // "Adesso" come stato, aggiornato a ogni poll: saluto, "x min fa" e finestre
   // temporali restano freschi senza leggere l'orologio durante il render.
@@ -130,12 +132,14 @@ export function DashboardView(props: Props) {
   const load = useCallback(async (silent: boolean) => {
     if (!silent) setLoading(true);
     try {
-      const [g, c] = await Promise.all([
+      const [g, c, pr] = await Promise.all([
         apiFetch(`/campaigns/stats/global?${query}`),
         apiFetch(`/campaigns/stats/costs?${query}`),
+        apiFetch('/campaigns/pec-review-alerts'),
       ]);
       if (g.ok) setStats(await g.json());
       if (c.ok) setCosts(await c.json());
+      if (pr.ok) setPecReviews(await pr.json());
       setNow(new Date());
     } catch {
       // Sessione scaduta/rete: apiFetch gestisce già il logout.
@@ -177,8 +181,11 @@ export function DashboardView(props: Props) {
       .sort((a, b) => b.rate - a.rate);
     const paused = props.engines.filter((e) => e.paused);
     const failingEngines = props.engines.filter((e) => recentFailed(e) > 0);
-    return { failing, paused, failingEngines, total: failing.length + paused.length + failingEngines.length };
-  }, [props.campaigns, props.engines, now]);
+    return {
+      failing, paused, failingEngines, pecReviews,
+      total: failing.length + paused.length + failingEngines.length + pecReviews.length,
+    };
+  }, [props.campaigns, props.engines, now, pecReviews]);
 
   const engines = useMemo(() => {
     const list = [...props.engines];
@@ -246,6 +253,16 @@ export function DashboardView(props: Props) {
             <h3 className="stx-card-title"><AlertTriangle size={16} style={{ color: '#c98500' }} />Da attenzionare</h3>
             <span className="stx-status is-warn">{plural(alerts.total, 'avviso', 'avvisi')}</span>
           </div>
+          {alerts.pecReviews.map((c) => (
+            <div key={`r-${c.id}`} className="stx-alert-row" onClick={() => props.onOpenCampaign(c.id)} role="button">
+              <span className="stx-alert-main">
+                <span className="stx-alert-kind">Campagna</span>
+                <strong>{c.name}</strong>
+                <span className="stx-status is-warn">{plural(c.pendingReviewCount, 'PEC da verificare', 'PEC da verificare')}</span>
+              </span>
+              <span className="stx-alert-cta">Decidi<ChevronRight size={14} /></span>
+            </div>
+          ))}
           {alerts.failing.map(({ c, rate }) => (
             <div key={c.id} className="stx-alert-row" onClick={() => props.onOpenCampaign(c.id)} role="button">
               <span className="stx-alert-main">
