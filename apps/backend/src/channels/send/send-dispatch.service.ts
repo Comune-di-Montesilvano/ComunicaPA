@@ -188,7 +188,10 @@ export class SendDispatchService {
             pagoPa: {
               noticeCode: resolvedPayment.noticeCode,
               creditorTaxId: resolvedPayment.creditorTaxId || senderTaxId || '',
-              applyCost: true
+              // Con notificationFeePolicy FLAT_RATE (sotto) PN rifiuta applyCost=true:
+              // "PagoPA applyCostFlg must not be valorized for any payment".
+              // Il costo di notifica si aggiunge all'avviso solo in DELIVERY_MODE.
+              applyCost: false
             }
           }]
         : undefined;
