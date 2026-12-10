@@ -207,6 +207,41 @@ export function maggioliFromSend(rows: SendReportRowDto[]): MaggioliExport {
   return out;
 }
 
+/** Riga minima per l'export di una campagna PEC: ultimo tentativo PEC del destinatario. */
+export interface MaggioliPecRow {
+  externalId: string | null;
+  /** Stato dell'ultimo tentativo PEC (AttemptStatus), null se mai tentato. */
+  status: string | null;
+  sentAt: string | null;
+  protocol: string | null;
+}
+
+/**
+ * Campagna PEC: notificata alla data d'invio riuscito, come i dirottati su
+ * PEC della Postalizzazione (postalLegalOutcome "Via PEC"): ComunicaPA non
+ * legge le ricevute di consegna. Nessuna mancata: un invio fallito è un
+ * errore d'invio (si corregge e si rimette in coda), non un esito di
+ * notifica da importare in Sicr@Web.
+ */
+export function maggioliFromPec(rows: MaggioliPecRow[]): MaggioliExport {
+  const out: MaggioliExport = { notifiche: [], mancate: [], senzaOcr: 0, ocrMancanti: 0, nonEsportabili: 0 };
+  for (const r of rows) {
+    const ocr = maggioliOcr(r.externalId);
+    if (!ocr) out.ocrMancanti++;
+    if (r.status !== 'success' || !r.sentAt) {
+      out.nonEsportabili++;
+      continue;
+    }
+    if (!ocr) {
+      out.senzaOcr++;
+      continue;
+    }
+    const f = maggioliFields(null, 'PEC', r.protocol, false);
+    out.notifiche.push({ ocr, dataNotifica: r.sentAt, raccomandata: f.raccomandata, canale: f.canale });
+  }
+  return out;
+}
+
 /** Sigla del canale negli 8 caratteri dell'inkjet delle notifiche. */
 const CANALE_8: Record<string, string> = { 'SEND RACC': 'SENDRACC', 'SEND APPIO': 'SEND IO', 'SEND RADD': 'SENDRADD' };
 export function canaleNotifiche(canale: string): string {

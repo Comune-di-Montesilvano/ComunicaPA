@@ -29,7 +29,7 @@ import { NOTIFICATION_JOB_SEND, type EngineName } from '../queue/notification-jo
 import { NotificationQueuesService } from '../queue/notification-queues.service.js';
 import { resolveSecondaryAppIoConfig } from '../channels/secondary-channels.util.js';
 import { reportPhysicalAddress, resolvePaymentData, resolvePhysicalAddress } from '../channels/payment-config.util.js';
-import { maggioliFromPostal, maggioliFromSend, protocolOf, sendDeliveryKind, sendRegisteredLetterOf, type MaggioliExport } from './maggioli-export.util.js';
+import { maggioliFromPec, maggioliFromPostal, maggioliFromSend, protocolOf, sendDeliveryKind, sendRegisteredLetterOf, type MaggioliExport, type MaggioliPecRow } from './maggioli-export.util.js';
 import { matchOcrImport, type OcrImportResult } from './maggioli-ocr-import.util.js';
 import type { CreateCampaignDto } from './dto/create-campaign.dto.js';
 import type { UpdateCampaignDto } from './dto/update-campaign.dto.js';
@@ -4034,14 +4034,42 @@ export class CampaignsService {
 
   /**
    * Esiti per Sicr@Web (tracciati "Service Maggioli"), chiave = OCR in
-   * external ID. Solo SEND e Postalizzazione (canali con data legale).
+   * external ID. SEND e Postalizzazione (data legale), PEC (data d'invio,
+   * vedi maggioliFromPec).
    */
   async getMaggioliExport(campaignId: string): Promise<MaggioliExport> {
     const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
     if (campaign.channelType === 'POSTAL') return maggioliFromPostal((await this.getPostalReportRows(campaignId)).rows);
     if (campaign.channelType === 'SEND') return maggioliFromSend((await this.getSendReportRows(campaignId)).rows);
-    throw new BadRequestException('Esportazione Maggioli disponibile solo per campagne SEND e Postalizzazione');
+    if (campaign.channelType === 'PEC') return maggioliFromPec(await this.getPecMaggioliRows(campaign));
+    throw new BadRequestException('Esportazione Maggioli disponibile solo per campagne SEND, PEC e Postalizzazione');
+  }
+
+  /** Ultimo tentativo PEC di ogni destinatario, con OCR e protocollo, per maggioliFromPec. */
+  private async getPecMaggioliRows(campaign: Campaign): Promise<MaggioliPecRow[]> {
+    const recipients = await this.recipientRepo.find({
+      where: { campaignId: campaign.id },
+      select: { id: true, extraData: true },
+      order: { createdAt: 'ASC' },
+    });
+    if (recipients.length === 0) return [];
+    const attempts = await this.attemptRepo.find({
+      where: { recipientId: In(recipients.map((r) => r.id)), channelType: 'PEC' },
+      select: { recipientId: true, attemptNumber: true, status: true, sentAt: true, protocolNumber: true, protocolYear: true },
+    });
+    const byRecipient = new Map<string, NotificationAttempt[]>();
+    for (const a of attempts) byRecipient.set(a.recipientId, [...(byRecipient.get(a.recipientId) ?? []), a]);
+    return recipients.map((r) => {
+      const list = byRecipient.get(r.id) ?? [];
+      const latest = list.reduce<NotificationAttempt | undefined>((best, a) => (!best || a.attemptNumber > best.attemptNumber ? a : best), undefined);
+      return {
+        externalId: resolveExternalId(campaign, r),
+        status: latest?.status ?? null,
+        sentAt: latest?.sentAt ? latest.sentAt.toISOString() : null,
+        protocol: protocolOf(list),
+      };
+    });
   }
 
   /**
@@ -4077,8 +4105,8 @@ export class CampaignsService {
   async importMaggioliOcr(campaignId: string, pairs: unknown[], dryRun: boolean): Promise<OcrImportResult['summary']> {
     const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
-    if (campaign.channelType !== 'POSTAL' && campaign.channelType !== 'SEND') {
-      throw new BadRequestException('Abbinamento OCR disponibile solo per campagne SEND e Postalizzazione');
+    if (campaign.channelType !== 'POSTAL' && campaign.channelType !== 'SEND' && campaign.channelType !== 'PEC') {
+      throw new BadRequestException('Abbinamento OCR disponibile solo per campagne SEND, PEC e Postalizzazione');
     }
     const clean = pairs.filter((p): p is [string, string] =>
       Array.isArray(p) && p.length === 2 && typeof p[0] === 'string' && typeof p[1] === 'string' && p[0].length <= 32 && p[1].length <= 64);

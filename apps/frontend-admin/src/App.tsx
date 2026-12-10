@@ -3141,7 +3141,7 @@ export function App(): React.JSX.Element {
   const [campaignSendStageCounts, setCampaignSendStageCounts] = useState<{ queued: number; protocollato: number; inviato: number; fallito: number } | null>(null);
   const [sendStatusBreakdown, setSendStatusBreakdown] = useState<Array<{ status: string | null; count: number }> | null>(null);
   const [postalStatusBreakdown, setPostalStatusBreakdown] = useState<Array<{ status: string | null; count: number }> | null>(null);
-  // Export esiti per Sicr@Web (tracciati Service Maggioli): solo SEND/POSTAL con OCR in external ID.
+  // Export esiti per Sicr@Web (tracciati Service Maggioli): SEND/POSTAL/PEC con OCR in external ID.
   // Abbinamento OCR a posteriori da CSV (campagne SEND/POSTAL).
   const [ocrImportOpen, setOcrImportOpen] = useState(false);
   const [ocrImportCsv, setOcrImportCsv] = useState<OcrCsv | null>(null);
@@ -13865,7 +13865,7 @@ export function App(): React.JSX.Element {
                           <p className="nd-who-meta small mb-0">
                             <span className="text-muted me-1">External ID:</span><code>{notifDetail.recipient.externalId}</code>
                           </p>
-                        ) : !['SEND', 'POSTAL'].includes(notifDetail.campaign.channelType) ? null : !notifExternalIdOpen ? (
+                        ) : !['SEND', 'POSTAL', 'PEC'].includes(notifDetail.campaign.channelType) ? null : !notifExternalIdOpen ? (
                           <button
                             type="button"
                             className="btn btn-link btn-sm p-0 small text-muted text-decoration-none"
@@ -18846,7 +18846,7 @@ export function App(): React.JSX.Element {
                                   </button>
                                 </div>
                               )}
-                              {(campaign.channelType === 'SEND' || campaign.channelType === 'POSTAL') && (maggioliSummary?.ocrMancanti ?? 0) > 0 && (
+                              {['SEND', 'POSTAL', 'PEC'].includes(campaign.channelType) && (maggioliSummary?.ocrMancanti ?? 0) > 0 && (
                                 <button
                                   className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-secondary"
                                   onClick={() => { resetOcrImport(); setOcrImportOpen(true); }}
@@ -18855,7 +18855,7 @@ export function App(): React.JSX.Element {
                                   <Upload className="me-1" size={14} />Abbina OCR da CSV
                                 </button>
                               )}
-                              {(campaign.channelType === 'SEND' || campaign.channelType === 'POSTAL') && maggioliSummary && (maggioliSummary.notifiche + maggioliSummary.mancate) > 0 && (
+                              {['SEND', 'POSTAL', 'PEC'].includes(campaign.channelType) && maggioliSummary && (maggioliSummary.notifiche + maggioliSummary.mancate) > 0 && (
                                 <div
                                   className="btn-group"
                                   role="group"

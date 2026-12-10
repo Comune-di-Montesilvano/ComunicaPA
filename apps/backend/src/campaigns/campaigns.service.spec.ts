@@ -536,6 +536,31 @@ describe('CampaignsService', () => {
     });
   });
 
+  describe('getMaggioliExport: campagna PEC', () => {
+    it('ultimo tentativo PEC per destinatario: inviato → notifica con protocollo, fallito → non esportabile', async () => {
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c-pec', channelType: 'PEC', channelConfig: {} });
+      mockRecipientRepo.find.mockResolvedValueOnce([
+        { id: 'r1', extraData: { external_id: '123456789012345678' } },
+        { id: 'r2', extraData: { external_id: '999999999999999999' } },
+      ]);
+      mockAttemptRepo.find.mockResolvedValueOnce([
+        { recipientId: 'r1', attemptNumber: 1, status: 'failed', sentAt: null, protocolNumber: null, protocolYear: null },
+        { recipientId: 'r1', attemptNumber: 2, status: 'success', sentAt: new Date('2026-05-04T08:30:00Z'), protocolNumber: 77, protocolYear: 2026 },
+        { recipientId: 'r2', attemptNumber: 1, status: 'failed', sentAt: null, protocolNumber: null, protocolYear: null },
+      ]);
+      const exp = await service.getMaggioliExport('c-pec');
+      expect(exp.notifiche).toEqual([{ ocr: '1234567890123456', dataNotifica: '2026-05-04T08:30:00.000Z', raccomandata: '77/2026', canale: 'PEC' }]);
+      expect(exp.mancate).toEqual([]);
+      expect(exp.nonEsportabili).toBe(1);
+      expect(mockAttemptRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ channelType: 'PEC' }) }));
+    });
+
+    it('canale senza export (EMAIL) → BadRequest', async () => {
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, id: 'c-mail', channelType: 'EMAIL', channelConfig: {} });
+      await expect(service.getMaggioliExport('c-mail')).rejects.toThrow(BadRequestException);
+    });
+  });
+
   it('launch rifiuta campagne SEND senza channelConfig.protocolla=true (fail fast, niente insert attempt)', async () => {
     mockCampaignQb.execute.mockResolvedValueOnce({ affected: 1 });
     mockCampaignRepo.findOneBy.mockResolvedValueOnce({ ...mockCampaign, channelType: 'SEND', channelConfig: {} });
