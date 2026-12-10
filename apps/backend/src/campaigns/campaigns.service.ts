@@ -150,6 +150,24 @@ export function isCampaignLegalValue(campaign: Pick<Campaign, 'isLegalValue' | '
 // prima della tabella eventi o con inserimento evento fallito (try/catch).
 const HAS_DOWNLOAD_SQL = '(r.download_count > 0 OR EXISTS (SELECT 1 FROM download_events de_x WHERE de_x.recipient_id = r.id))';
 
+// Stati derivati del destinatario SEND (stessi valori e criteri di
+// apps/frontend-admin/src/send-recipient-status.ts): "sent" scatta quando PN
+// accetta la richiesta, lo IUN arriva dopo la validazione. IUN = ultimo
+// tentativo, come nella tabella destinatari; protocollo = qualunque tentativo
+// (stesso fallback della colonna Protocollo).
+const SEND_LATEST_IUN_SQL = `EXISTS (SELECT 1 FROM notification_attempts na_iun WHERE na_iun.recipient_id = r.id
+  AND na_iun.attempt_number = (SELECT MAX(na_iun2.attempt_number) FROM notification_attempts na_iun2 WHERE na_iun2.recipient_id = r.id)
+  AND na_iun.iun IS NOT NULL)`;
+const SEND_PROTOCOL_SQL = 'EXISTS (SELECT 1 FROM notification_attempts na_pr WHERE na_pr.recipient_id = r.id AND na_pr.protocol_number IS NOT NULL)';
+const SEND_STATUS_PROTOCOLLED = 'send_protocolled';
+const SEND_STATUS_REQUESTED = 'send_requested';
+const SEND_STATUS_DEPOSITED = 'send_deposited';
+const SEND_RECIPIENT_STATUS_SQL = `CASE
+  WHEN r.status = 'sent' AND ${SEND_LATEST_IUN_SQL} THEN '${SEND_STATUS_DEPOSITED}'
+  WHEN r.status = 'sent' THEN '${SEND_STATUS_REQUESTED}'
+  WHEN r.status = 'queued' AND ${SEND_PROTOCOL_SQL} THEN '${SEND_STATUS_PROTOCOLLED}'
+  ELSE r.status::text END`;
+
 /**
  * Destinatario con un download possibile (Statistiche globali), stesso
  * criterio di getDownloadCombinationStats: ogni canale digitale sì; POSTAL
@@ -3157,7 +3175,14 @@ export class CampaignsService {
     }
     const tracksRead = READ_STATUS_CHANNELS.includes(campaign.channelType);
     const isPostal = campaign.channelType === 'POSTAL';
-    if (status === READ_STATUS && tracksRead) {
+    const isSend = campaign.channelType === 'SEND';
+    if (isSend && status === SEND_STATUS_DEPOSITED) {
+      qb.andWhere(`r.status = 'sent' AND ${SEND_LATEST_IUN_SQL}`);
+    } else if (isSend && status === SEND_STATUS_REQUESTED) {
+      qb.andWhere(`r.status = 'sent' AND NOT ${SEND_LATEST_IUN_SQL}`);
+    } else if (isSend && status === SEND_STATUS_PROTOCOLLED) {
+      qb.andWhere(`r.status = 'queued' AND ${SEND_PROTOCOL_SQL}`);
+    } else if (status === READ_STATUS && tracksRead) {
       qb.andWhere('r.status = :status', { status: 'sent' });
       qb.andWhere(HAS_DOWNLOAD_SQL);
     } else if (status === 'failed' && isPostal) {
@@ -3501,7 +3526,9 @@ export class CampaignsService {
       ? `CASE WHEN r.status = 'sent' AND ${HAS_DOWNLOAD_SQL} THEN '${READ_STATUS}' ELSE r.status::text END`
       : campaign.channelType === 'POSTAL'
         ? `CASE WHEN r.status = 'sent' AND ${POSTAL_GLOBALCOM_ERROR_SQL} THEN 'failed' ELSE r.status::text END`
-        : 'r.status';
+        : campaign.channelType === 'SEND'
+          ? SEND_RECIPIENT_STATUS_SQL
+          : 'r.status';
     const statusRows = await this.recipientRepo
       .createQueryBuilder('r')
       .select(statusExpr, 'value')
