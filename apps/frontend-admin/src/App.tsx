@@ -52,6 +52,7 @@ import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO,
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
 import { sendTaxonomyOptions } from './send-taxonomy';
+import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from './send-recipient-status';
 
 // ---------------------------------------------------------------------------
 // Definizione centralizzata delle voci di navigazione della pagina Impostazioni.
@@ -150,6 +151,8 @@ const EFFECTIVE_CHANNEL_COLORS: Record<string, string> = Object.fromEntries(
 );
 
 function StatusBadge({ status }: { status: string }): React.JSX.Element {
+  const sendMeta = SEND_RECIPIENT_STATUS_META[status];
+  if (sendMeta) return <span className={`badge ${sendMeta.badge}`} title={sendMeta.title}>{sendMeta.label}</span>;
   const meta = STATUS_META[status] ?? { label: status, badge: 'bg-light text-dark border' };
   return <span className={`badge ${meta.badge}`}>{meta.label}</span>;
 }
@@ -18928,7 +18931,8 @@ export function App(): React.JSX.Element {
 
                             const statusOptions = getSortedFilterOptions(
                               recipientsFilterOptions?.statuses,
-                              (s) => STATUS_META[s]?.label ?? s,
+                              // SEND: "sent" = richiesta accettata da PN, con o senza IUN (vedi send-recipient-status.ts).
+                              (s) => (campaign.channelType === 'SEND' && s === 'sent' ? 'Inviato a SEND' : STATUS_META[s]?.label ?? s),
                             );
 
                             const deliveryStatusOptions = getSortedFilterOptions(
@@ -19386,7 +19390,7 @@ export function App(): React.JSX.Element {
                                         </div>
                                       </td>
                                       <td>
-                                        <StatusBadge status={['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) && r.status === 'sent' && (r.downloadCount ?? 0) > 0 ? 'read' : r.status} />
+                                        <StatusBadge status={campaign.channelType === 'SEND' ? sendRecipientDisplayStatus(r) : ['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) && r.status === 'sent' && (r.downloadCount ?? 0) > 0 ? 'read' : r.status} />
                                         {r.signatureCheck?.valid === false && (
                                           <span className="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" title={r.signatureCheck.reason ?? ''}>
                                             Firma non valida
