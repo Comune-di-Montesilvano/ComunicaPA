@@ -8,6 +8,18 @@ import { NotificationAttempt } from '../entities/notification-attempt.entity.js'
 import { getUploadsDir, getUnsignedBackupDir } from '../attachments/attachment-paths.js';
 
 /**
+ * Destinatari che tengono aperta una campagna. PENDING_REVIEW (PEC difforme
+ * da Registro Imprese in attesa della decisione dell'operatore) conta come
+ * aperto: senza, la campagna si chiudeva "Completata" con PEC mai inviate e
+ * spariva dai radar (bug reale: 5 PEC da verificare su campagna conclusa).
+ */
+export const OPEN_RECIPIENT_STATUSES = [
+  RecipientStatus.PENDING,
+  RecipientStatus.QUEUED,
+  RecipientStatus.PENDING_REVIEW,
+];
+
+/**
  * Estratto da notification.processor.ts (era privato lì, chiamato solo dal
  * flusso BullMQ) — condiviso anche da SendDispatchService, che dal refactor
  * "pipeline a demoni" non passa più da BullMQ per SEND e quindi non
@@ -26,7 +38,7 @@ export class CampaignCompletionService {
   ) {}
 
   /**
-   * Se non restano destinatari PENDING/QUEUED per la campagna, la chiude.
+   * Se non restano destinatari aperti (OPEN_RECIPIENT_STATUSES) la chiude.
    * È l'unico punto che porta una campagna fuori da QUEUED, che altrimenti
    * resterebbe tale per sempre anche a invio terminato.
    *
@@ -42,7 +54,7 @@ export class CampaignCompletionService {
    */
   async checkAndComplete(campaignId: string): Promise<void> {
     const remaining = await this.recipientRepo.count({
-      where: { campaignId, status: In([RecipientStatus.PENDING, RecipientStatus.QUEUED]) },
+      where: { campaignId, status: In(OPEN_RECIPIENT_STATUSES) },
     });
     if (remaining > 0) return;
 
@@ -80,7 +92,7 @@ export class CampaignCompletionService {
     await this.checkAndComplete(campaignId);
 
     const remaining = await this.recipientRepo.count({
-      where: { campaignId, status: In([RecipientStatus.PENDING, RecipientStatus.QUEUED]) },
+      where: { campaignId, status: In(OPEN_RECIPIENT_STATUSES) },
     });
     if (remaining > 0) return;
     const [sentCount, failedCount] = await Promise.all([
