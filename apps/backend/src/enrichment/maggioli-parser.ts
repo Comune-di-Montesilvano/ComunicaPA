@@ -136,32 +136,81 @@ export function parseRubricaPec(text: string): MaggioliRecord[] {
  */
 function stripApice(s: string): string {
   const quoted = /^\s*=?"(.*)"\s*$/.exec(s);
-  return quoted ? quoted[1] : s.replace(/^'+/, '');
+  // Virgolette interne raddoppiate come da CSV/Excel ("" → ").
+  return quoted ? quoted[1].replace(/""/g, '"') : s.replace(/^'+/, '');
+}
+
+/**
+ * Split di una riga CSV su `sep` fuori dalle virgolette: nei solleciti
+ * esportati con la virgola (verificato dal vivo, ~2,5% delle righe) i
+ * valori quotati ="…" contengono a loro volta virgole (indirizzi,
+ * nominativi). Le virgolette restano nel campo: le toglie stripApice.
+ */
+function splitCsvLine(line: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (const ch of line) {
+    if (ch === '"') quoted = !quoted;
+    if (ch === sep && !quoted) {
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+/** Separatore dall'header: ';' (storico) oppure ',' (export solleciti 2026). */
+function detectSeparator(headerLine: string): ';' | ',' {
+  return splitCsvLine(headerLine, ',').length > splitCsvLine(headerLine, ';').length ? ',' : ';';
+}
+
+/** Primo valore non vuoto tra le colonne alternative (avvisi vs solleciti). */
+function pick(row: Record<string, string>, ...columns: string[]): string {
+  for (const c of columns) {
+    const v = (row[c] ?? '').trim();
+    if (v) return v;
+  }
+  return '';
 }
 
 export function parsePagIndice(text: string): MaggioliRecord[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length === 0) return [];
-  const header = lines[0].split(';').map((f) => stripApice(f).trim());
+  const sep = detectSeparator(lines[0]);
+  const header = splitCsvLine(lines[0], sep).map((f) => stripApice(f).trim());
 
   const records: MaggioliRecord[] = [];
   for (const line of lines.slice(1)) {
-    const fields = line.split(';').map(stripApice);
+    const fields = splitCsvLine(line, sep).map(stripApice);
     const row: Record<string, string> = {};
     header.forEach((h, idx) => { row[h] = fields[idx] ?? ''; });
 
     const ind1 = (row['indirizzo'] ?? '').trim();
     const ind2 = (row['indirizzo parte 2'] ?? '').trim();
-    const loc = parseLocalita(row['localita'] ?? '');
-    const comune = loc.comune || (row['comune'] ?? '').trim();
+    const localita = (row['localita'] ?? '').trim();
+    const loc = parseLocalita(localita);
+    const comuneColonna = (row['comune'] ?? '').trim();
+    // "localita" ha lunghezza fissa: con i comuni lunghi esce troncata e
+    // senza provincia ("CAP CASTIGLIONE MESSER MARINO C"), mentre la colonna
+    // "comune" ha il nome intero. La provincia resta vuota: la segnala
+    // validateRowContentWarnings ("Provincia mancante") per la correzione a mano.
+    const localitaCompleta = RE_LOCALITA.test(localita);
+    const comune = localitaCompleta ? loc.comune : comuneColonna || loc.comune;
 
     records.push({
       pec: '',
       codiceFiscale: normalizeCodiceFiscale(row['cod. fisc. dest'] ?? ''),
       tipo: tipoFromCf(normalizeCodiceFiscale(row['cod. fisc. dest'] ?? '')),
       nominativo: (row['destinatario'] ?? '').trim(),
-      numeroProvvedimento: (row['Num. provv'] ?? '').trim(),
-      dataEmissione: (row['Data emissione'] ?? '').trim(),
+      // Solleciti: "Num. sollecito"/"Data sollecito" al posto delle colonne
+      // degli avvisi. La loro colonna "Ocr" NON è il numero avviso pagoPA
+      // (diverso dal QR su tutti i PDF verificati): non mappata.
+      numeroProvvedimento: pick(row, 'Num. provv', 'Num. sollecito'),
+      dataEmissione: pick(row, 'Data emissione', 'Data sollecito'),
       oggetto: '',
       pdfFilename: (row['nome file'] ?? '').trim(),
       csvAddress: {

@@ -102,7 +102,7 @@ Se nella mappatura colleghi una colonna del CSV all'**Oggetto**, l'oggetto scrit
 
 **Arricchimento Tracciati** trasforma un tracciato Maggioli (CSV + PDF, es. avvisi TARI) in un CSV pronto per l'invio massivo.
 
-1. Apri **Arricchimento Tracciati** e carica lo ZIP. Se il file è troppo grande puoi caricarlo in più parti: i pezzi vengono uniti in un unico lavoro.
+1. Apri **Arricchimento Tracciati** e carica lo ZIP. Se il file è troppo grande puoi caricarlo in più parti: i pezzi vengono uniti in un unico lavoro. Sono accettati i tracciati di avvisi e solleciti, con il file indice separato da punto e virgola o da virgola.
 2. Il sistema legge da ogni PDF l'indirizzo postale e i dati pagoPA (numero avviso, importo, scadenza, anche con più rate), dal codice a barre o dal QR. Se il CSV del tracciato non ha l'indirizzo (ad esempio i tracciati per PEC), lo prende dal PDF: dalle etichette («Residente in:», «Residenza:», «Sede:») o, nei solleciti, dal blocco del destinatario in alto a destra (nominativo, via, CAP comune provincia, oppure città e stato per l'estero).
 3. Le righe che non si possono leggere in automatico (indirizzo mancante, QR illeggibile) compaiono come avviso: correggile a mano, una per una, senza ricaricare tutto.
 4. A lavoro completato premi **Crea bozza campagna**: si apre il wizard di invio massivo con il CSV già caricato.

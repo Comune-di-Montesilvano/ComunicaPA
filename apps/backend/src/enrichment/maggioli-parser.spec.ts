@@ -228,6 +228,46 @@ describe('parsePagIndice', () => {
     });
   });
 
+  // Solleciti 2026 (verificato dal vivo, dati fittizi): colonne
+  // "Num. sollecito"/"Data sollecito"/"Ocr", export con ',' o ';'.
+  const HEADER_SOLLECITI = ['nome file', 'contribuente', 'cod. fisc. contrib', 'destinatario', 'cod. fisc. dest', 'carica', 'indirizzo', 'indirizzo parte 2', 'localita', 'stato estero', 'cod. cat. comune', 'comune', 'Num. sollecito', 'Data sollecito', 'Ocr', 'ocr notifica'];
+  const rowSollecito = (over: Partial<Record<string, string>> = {}) => {
+    const v: Record<string, string> = {
+      'nome file': 'SOL_NOT_1_2.pdf', contribuente: 'ROSSI MARIO', 'cod. fisc. contrib': 'RSSMRA80A01H501U', destinatario: 'ROSSI MARIO',
+      'cod. fisc. dest': 'RSSMRA80A01H501U', carica: '', indirizzo: 'VIA ROMA, 5', 'indirizzo parte 2': '', localita: '65015 MONTESILVANO PE',
+      'stato estero': '', 'cod. cat. comune': 'F646', comune: 'MONTESILVANO', 'Num. sollecito': '1234', 'Data sollecito': '09/12/2026',
+      Ocr: '111111111111111111', 'ocr notifica': '2222222222222222', ...over,
+    };
+    return HEADER_SOLLECITI.map((h) => v[h]);
+  };
+  const csvOf = (sep: string, rows: string[][]) => [HEADER_SOLLECITI, ...rows].map((r) => `${r.map((x) => `="${x}"`).join(sep)}${sep}`).join('\r\n');
+
+  it.each([',', ';'])('solleciti con separatore "%s": colonne riconosciute, virgola dentro un valore quotato', (sep) => {
+    const [rec] = parsePagIndice(csvOf(sep, [rowSollecito()]));
+    expect(rec).toMatchObject({
+      codiceFiscale: 'RSSMRA80A01H501U',
+      nominativo: 'ROSSI MARIO',
+      pdfFilename: 'SOL_NOT_1_2.pdf',
+      numeroProvvedimento: '1234',
+      dataEmissione: '09/12/2026',
+      csvNumeroAvviso: '',
+      ocrNotifica: '2222222222222222',
+    });
+    expect(rec.csvAddress).toEqual({ indirizzo: 'VIA ROMA, 5', cap: '65015', comune: 'MONTESILVANO', provincia: 'PE', statoEstero: '' });
+  });
+
+  it('virgolette raddoppiate dentro un valore con separatore ",": split corretto e "" → "', () => {
+    const [rec] = parsePagIndice(csvOf(',', [rowSollecito({ destinatario: 'CONDOMINIO ""IL SOLE"", SCALA A' })]));
+    expect(rec.nominativo).toBe('CONDOMINIO "IL SOLE", SCALA A');
+    expect(rec.pdfFilename).toBe('SOL_NOT_1_2.pdf');
+    expect(rec.csvAddress?.provincia).toBe('PE');
+  });
+
+  it('localita troncata (comune lungo): comune dalla colonna "comune", provincia vuota da correggere a mano', () => {
+    const [rec] = parsePagIndice(csvOf(',', [rowSollecito({ localita: '66050 CASTIGLIONE MESSER MARINO C', comune: 'CASTIGLIONE MESSER MARINO' })]));
+    expect(rec.csvAddress).toMatchObject({ cap: '66050', comune: 'CASTIGLIONE MESSER MARINO', provincia: '' });
+  });
+
   it('cella quotata con apostrofo nel valore resta intatta', () => {
     const csv = ['="nome file";="localita";', `="DOC_5.pdf";="64045 ISOLA DEL GRAN SASSO D'ITALIA";`].join('\n');
     expect(parsePagIndice(csv)[0].csvAddress?.comune).toBe("ISOLA DEL GRAN SASSO D'ITALIA");
