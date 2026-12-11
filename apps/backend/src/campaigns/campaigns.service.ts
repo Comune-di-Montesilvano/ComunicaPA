@@ -32,7 +32,7 @@ import { reportPhysicalAddress, resolvePaymentData, resolvePhysicalAddress } fro
 import { maggioliFromPec, maggioliFromPostal, maggioliFromSend, protocolOf, sendDeliveryKind, sendRegisteredLetterOf, type MaggioliExport, type MaggioliPecRow } from './maggioli-export.util.js';
 import { matchOcrImport, type OcrImportResult } from './maggioli-ocr-import.util.js';
 import { cleanFullName } from '../common/full-name.util.js';
-import { sendStatusSince } from '../channels/send/send-status-history.util.js';
+import { sendStatusSince, sendStatusSinceSql } from '../channels/send/send-status-history.util.js';
 import type { CreateCampaignDto } from './dto/create-campaign.dto.js';
 import type { UpdateCampaignDto } from './dto/update-campaign.dto.js';
 import type { UpdateCampaignContentDto } from './dto/update-campaign-content.dto.js';
@@ -3386,11 +3386,21 @@ export class CampaignsService {
       // (nessun ordinamento visibile, nessun errore mostrato). sent_at è il
       // fallback corretto per EMAIL/PEC/APP_IO (quando l'attempt è stato
       // realmente inviato), created_at ultimo fallback (sempre presente).
-      qb.orderBy(
-        `COALESCE((SELECT MAX(COALESCE(na.postal_status_updated_at, na.send_status_updated_at, na.sent_at, na.created_at)) FROM notification_attempts na WHERE na.recipient_id = r.id), r.created_at)`,
-        dir,
-        'NULLS LAST',
-      );
+      if (campaign.channelType === 'SEND') {
+        // Colonna "Stato SEND dal": stessa data mostrata (sendStatusSince
+        // dell'ultimo tentativo), non il momento in cui il sync l'ha letta.
+        qb.orderBy(
+          `(SELECT ${sendStatusSinceSql('na')} FROM notification_attempts na WHERE na.recipient_id = r.id ORDER BY na.attempt_number DESC LIMIT 1)`,
+          dir,
+          'NULLS LAST',
+        );
+      } else {
+        qb.orderBy(
+          `COALESCE((SELECT MAX(COALESCE(na.postal_status_updated_at, na.send_status_updated_at, na.sent_at, na.created_at)) FROM notification_attempts na WHERE na.recipient_id = r.id), r.created_at)`,
+          dir,
+          'NULLS LAST',
+        );
+      }
       if (typeof qb.addOrderBy === 'function') qb.addOrderBy('r.id', 'ASC');
     } else if (sortBy === 'download') {
       qb.orderBy(DOWNLOAD_COUNT_SQL, dir);
