@@ -208,6 +208,20 @@ export function extractSendTimeline(data: unknown): SendTimelineEvent[] {
  * invece il momento in cui il nostro sync l'ha letto (minuti o ore dopo, e
  * non avanza con gli eventi di timeline dentro lo stesso stato): solo ripiego.
  */
+/**
+ * sendStatusSince in SQL, sul tentativo `<alias>` (ultimo del destinatario):
+ * activeFrom dell'ultima voce dello storico con lo stato attuale, altrimenti
+ * send_status_updated_at. activeFrom non ISO viene ignorato come in TS.
+ * Parità verificata in send-status-since.parity.spec.ts.
+ */
+export function sendStatusSinceSql(alias: string): string {
+  return `COALESCE((SELECT (h.e ->> 'activeFrom')::timestamptz
+    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${alias}.send_status_history) = 'array' THEN ${alias}.send_status_history ELSE '[]'::jsonb END) WITH ORDINALITY AS h(e, ord)
+    WHERE h.e ->> 'status' = ${alias}.send_status
+      AND h.e ->> 'activeFrom' ~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}'
+    ORDER BY h.ord DESC LIMIT 1), ${alias}.send_status_updated_at)`;
+}
+
 export function sendStatusSince(
   status: string | null | undefined,
   history: Array<{ status: string; activeFrom: string }> | null | undefined,
