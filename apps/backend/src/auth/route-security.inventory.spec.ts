@@ -256,6 +256,7 @@ describe('Inventario sicurezza route', () => {
       POST /admin/notifications-search/:recipientId/send-cancel | auth | roles=user,admin | guards=-
       GET /admin/notifications-search/:recipientId/send-legal-facts | auth | roles=user,admin | guards=-
       GET /admin/notifications-search/:recipientId/send-legal-facts/download | auth | roles=user,admin | guards=-
+      GET /admin/notifications-search/filter-options | auth | roles=user,admin | guards=-
       GET /admin/operators | auth | roles=user,admin | guards=-
       GET /admin/postal-authorized-users | auth | roles=admin | guards=-
       POST /admin/postal-authorized-users | auth | roles=admin | guards=-

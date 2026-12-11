@@ -41,6 +41,7 @@ describe('NotificationsSearchService.search', () => {
     getManyAndCount: jest.fn(),
   };
   const recipientRepoMock = { createQueryBuilder: jest.fn(() => qbMock) };
+  const attemptRepoMock = { find: jest.fn(), query: jest.fn(async () => [] as unknown[]) };
 
   let service: NotificationsSearchService;
 
@@ -55,7 +56,7 @@ describe('NotificationsSearchService.search', () => {
       providers: [
         NotificationsSearchService,
         { provide: getRepositoryToken(Recipient), useValue: recipientRepoMock },
-        { provide: getRepositoryToken(NotificationAttempt), useValue: { find: jest.fn() } },
+        { provide: getRepositoryToken(NotificationAttempt), useValue: attemptRepoMock },
         { provide: getRepositoryToken(DownloadEvent), useValue: { find: jest.fn() } },
         { provide: CampaignsService, useValue: { renderMessageForRecipient: jest.fn() } },
         { provide: SendLegalFactsService, useValue: { listDocuments: jest.fn(), downloadLegalFact: jest.fn() } },
@@ -166,9 +167,108 @@ describe('NotificationsSearchService.search', () => {
         status: 'sent',
         createdAt: '2026-07-01T00:00:00.000Z',
         posteVerificationStatus: null,
+        sendStatus: null,
       }],
       total: 1,
     });
+  });
+
+  it('filtro Stato: confronta lo stato visto dall\'operatore (stati SEND derivati, Letto)', async () => {
+    qbMock.getManyAndCount.mockResolvedValue([[], 0]);
+    await service.search({ status: 'send_deposited', page: 1, pageSize: 20 }, ADMIN);
+
+    const call = qbMock.andWhere.mock.calls.find(([, params]: [string, Record<string, unknown>?]) => params?.['status'] === 'send_deposited');
+    expect(call).toBeDefined();
+    expect(call![0]).toContain("THEN 'send_deposited'");
+    expect(call![0]).toContain("THEN 'read'");
+  });
+
+  it('filtro Stato SEND: ultimo tentativo, solo campagne SEND', async () => {
+    qbMock.getManyAndCount.mockResolvedValue([[], 0]);
+    await service.search({ sendStatus: 'DELIVERING', page: 1, pageSize: 20 }, ADMIN);
+
+    const call = qbMock.andWhere.mock.calls.find(([, params]: [string, Record<string, unknown>?]) => params?.['sendStatus'] === 'DELIVERING');
+    expect(call![0]).toMatch(/^campaign\.channelType = 'SEND' AND \(SELECT na_ls\.send_status .* ORDER BY na_ls\.attempt_number DESC LIMIT 1\) = :sendStatus$/);
+  });
+
+  it('righe SEND: stato derivato (depositata/richiesta/protocollata) e stato SEND dell\'ultimo tentativo', async () => {
+    const send = (id: string, status: string) => ({ id, campaignId: 'c1', codiceFiscale: 'X', fullName: null, status, createdAt: new Date('2026-07-01T00:00:00Z'), campaign: { name: 'C', channelType: 'SEND' } });
+    qbMock.getManyAndCount.mockResolvedValue([[send('r1', 'sent'), send('r2', 'sent'), send('r3', 'queued')], 3]);
+    attemptRepoMock.query.mockResolvedValue([
+      { recipientId: 'r1', iun: 'IUN-1', sendStatus: 'DELIVERING', protocolled: true },
+      { recipientId: 'r2', iun: null, sendStatus: null, protocolled: true },
+      { recipientId: 'r3', iun: null, sendStatus: null, protocolled: true },
+    ]);
+
+    const { rows } = await service.search({ page: 1, pageSize: 20 }, ADMIN);
+
+    expect(rows.map((r) => [r.status, r.sendStatus])).toEqual([
+      ['send_deposited', 'DELIVERING'],
+      ['send_requested', null],
+      ['send_protocolled', null],
+    ]);
+  });
+});
+
+describe('NotificationsSearchService.filterOptions', () => {
+  // Un query builder per tendina: ognuno registra i propri andWhere.
+  const builders: Array<Record<string, jest.Mock>> = [];
+  const makeQb = (raw: Array<{ value: string; count: string }>) => {
+    const qb: Record<string, jest.Mock> = {};
+    for (const m of ['leftJoin', 'leftJoinAndSelect', 'andWhere', 'select', 'addSelect', 'groupBy']) qb[m] = jest.fn(() => qb);
+    qb['getRawMany'] = jest.fn(async () => raw);
+    builders.push(qb);
+    return qb;
+  };
+  let service: NotificationsSearchService;
+
+  beforeEach(async () => {
+    builders.length = 0;
+    const raws = [
+      [{ value: 'PEC', count: '2' }, { value: 'SEND', count: '5' }],
+      [{ value: 'send_deposited', count: '5' }],
+      [{ value: 'DELIVERING', count: '3' }],
+      [{ value: '010201P', count: '5' }],
+    ];
+    let i = 0;
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        NotificationsSearchService,
+        { provide: getRepositoryToken(Recipient), useValue: { createQueryBuilder: jest.fn(() => makeQb(raws[i++] ?? [])) } },
+        { provide: getRepositoryToken(NotificationAttempt), useValue: { find: jest.fn() } },
+        { provide: getRepositoryToken(DownloadEvent), useValue: { find: jest.fn() } },
+        { provide: CampaignsService, useValue: {} },
+        { provide: SendLegalFactsService, useValue: {} },
+        { provide: AttachmentService, useValue: {} },
+      ],
+    }).compile();
+    service = moduleRef.get(NotificationsSearchService);
+  });
+
+  it('conteggi per tendina, ordinati; ogni tendina ignora solo il proprio filtro', async () => {
+    const result = await service.filterOptions({ channelType: 'SEND', status: 'send_deposited', sendStatus: 'DELIVERING', taxonomyCode: '010201P', dateFrom: '2026-12-11' }, ADMIN);
+
+    expect(result).toEqual({
+      channels: [{ value: 'SEND', count: 5 }, { value: 'PEC', count: 2 }],
+      statuses: [{ value: 'send_deposited', count: 5 }],
+      sendStatuses: [{ value: 'DELIVERING', count: 3 }],
+      taxonomies: [{ value: '010201P', count: 5 }],
+    });
+    const params = (qb: Record<string, jest.Mock>) => qb['andWhere'].mock.calls.map(([, p]) => p).filter(Boolean);
+    const [channels, statuses, sendStatuses, taxonomies] = builders;
+    // Canale: senza il filtro canale, con gli altri (data compresa).
+    expect(params(channels)).not.toContainEqual({ channelType: 'SEND' });
+    expect(params(channels)).toContainEqual({ dateFrom: '2026-12-11' });
+    expect(params(channels)).toContainEqual({ status: 'send_deposited' });
+    // Stato: senza il proprio, con il canale.
+    expect(params(statuses)).not.toContainEqual({ status: 'send_deposited' });
+    expect(params(statuses)).toContainEqual({ channelType: 'SEND' });
+    expect(params(sendStatuses)).not.toContainEqual({ sendStatus: 'DELIVERING' });
+    expect(params(taxonomies)).not.toContainEqual({ taxonomyCode: '010201P' });
+    // Le tendine SEND contano solo campagne SEND; nessuna select della campagna intera.
+    expect(sendStatuses['andWhere']).toHaveBeenCalledWith("campaign.channelType = 'SEND'");
+    expect(taxonomies['andWhere']).toHaveBeenCalledWith("campaign.channelType = 'SEND'");
+    expect(channels['leftJoinAndSelect']).not.toHaveBeenCalled();
   });
 });
 

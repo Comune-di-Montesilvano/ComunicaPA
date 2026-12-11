@@ -51,7 +51,8 @@ import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
 import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
-import { sendTaxonomyOptions } from './send-taxonomy';
+import { sendTaxonomyLabel } from './send-taxonomy';
+import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scopedFiltersForChannel, type SearchFacets } from './notification-search-filters';
 import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from './send-recipient-status';
 
 // ---------------------------------------------------------------------------
@@ -1736,10 +1737,12 @@ export function App(): React.JSX.Element {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchCampaignId, setSearchCampaignId] = useState('');
   const [searchChannel, setSearchChannel] = useState('');
-  // Tassonomia SEND (solo campagne SEND); opzioni = tassonomie già usate.
+  // Tassonomia e Stato SEND: solo con canale Tutti o SEND (vedi notification-search-filters.ts).
   const [searchTaxonomy, setSearchTaxonomy] = useState('');
-  const [searchTaxonomyOptions, setSearchTaxonomyOptions] = useState<Array<{ code: string; label: string }>>([]);
+  const [searchSendStatus, setSearchSendStatus] = useState('');
   const [searchStatus, setSearchStatus] = useState('');
+  // Valori presenti e conteggi delle tendine, sugli altri filtri attivi.
+  const [searchFacets, setSearchFacets] = useState<SearchFacets | null>(null);
   const [searchPosteVerification, setSearchPosteVerification] = useState('');
   const [searchDateFrom, setSearchDateFrom] = useState('');
   const [searchDateTo, setSearchDateTo] = useState('');
@@ -1747,7 +1750,7 @@ export function App(): React.JSX.Element {
   const SEARCH_PAGE_SIZE = 20;
   const [searchAuthor, setSearchAuthor] = useState('');
   const [searchOperators, setSearchOperators] = useState<Array<{ username: string; displayName: string }>>([]);
-  const [searchResults, setSearchResults] = useState<Array<{ recipientId: string; campaignId: string; campaignName: string; codiceFiscale: string; fullName: string | null; channelType: string; status: string; createdAt: string; posteVerificationStatus?: string | null }>>([]);
+  const [searchResults, setSearchResults] = useState<Array<{ recipientId: string; campaignId: string; campaignName: string; codiceFiscale: string; fullName: string | null; channelType: string; status: string; createdAt: string; posteVerificationStatus?: string | null; sendStatus?: string | null }>>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchLoading, setSearchLoading] = useState(false);
   const [notifDetail, setNotifDetail] = useState<{
@@ -2011,19 +2014,34 @@ export function App(): React.JSX.Element {
   // Toggle per sezione categoria avvisi, chiave `${jobId}__${unresolved|resolved}__${categoryKey}` — default aperto.
   const [enrichWarningCategoryOpen, setEnrichWarningCategoryOpen] = useState<Record<string, boolean>>({});
 
+  // Filtri della ricerca come query string: stessi per risultati e conteggi delle tendine.
+  const notificationSearchParams = (): URLSearchParams => {
+    const params = new URLSearchParams();
+    if (searchQuery) params.set('query', searchQuery);
+    if (searchCampaignId) params.set('campaignId', searchCampaignId);
+    if (searchAuthor) params.set('createdBy', searchAuthor);
+    if (searchChannel) params.set('channelType', searchChannel);
+    if (searchTaxonomy && channelAllowsSend(searchChannel)) params.set('taxonomyCode', searchTaxonomy);
+    if (searchSendStatus && channelAllowsSend(searchChannel)) params.set('sendStatus', searchSendStatus);
+    if (searchStatus) params.set('status', searchStatus);
+    if (searchPosteVerification && channelAllowsPoste(searchChannel)) params.set('posteVerification', searchPosteVerification);
+    if (searchDateFrom) params.set('dateFrom', searchDateFrom);
+    if (searchDateTo) params.set('dateTo', searchDateTo);
+    return params;
+  };
+
+  const changeSearchChannel = (channel: string) => {
+    setSearchChannel(channel);
+    const scoped = scopedFiltersForChannel(channel, { taxonomyCode: searchTaxonomy, sendStatus: searchSendStatus, posteVerification: searchPosteVerification });
+    setSearchTaxonomy(scoped.taxonomyCode);
+    setSearchSendStatus(scoped.sendStatus);
+    setSearchPosteVerification(scoped.posteVerification);
+  };
+
   const runNotificationSearch = async (page = searchPage) => {
     setSearchLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (searchQuery) params.set('query', searchQuery);
-      if (searchCampaignId) params.set('campaignId', searchCampaignId);
-      if (searchAuthor) params.set('createdBy', searchAuthor);
-      if (searchChannel) params.set('channelType', searchChannel);
-      if (searchTaxonomy && (!searchChannel || searchChannel === 'SEND')) params.set('taxonomyCode', searchTaxonomy);
-      if (searchStatus) params.set('status', searchStatus);
-      if (searchPosteVerification) params.set('posteVerification', searchPosteVerification);
-      if (searchDateFrom) params.set('dateFrom', searchDateFrom);
-      if (searchDateTo) params.set('dateTo', searchDateTo);
+      const params = notificationSearchParams();
       params.set('page', String(page));
       params.set('pageSize', String(SEARCH_PAGE_SIZE));
       const res = await fetch(`${ADMIN_API_BASE}/notifications-search?${params.toString()}`, {
@@ -2430,12 +2448,23 @@ export function App(): React.JSX.Element {
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => { if (!cancelled) setSearchOperators(Array.isArray(list) ? list : []); })
       .catch(() => { if (!cancelled) setSearchOperators([]); });
-    fetch(`${ADMIN_API_BASE}/campaigns/stats/send-taxonomy`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((rows) => { if (!cancelled) setSearchTaxonomyOptions(Array.isArray(rows) ? sendTaxonomyOptions(rows) : []); })
-      .catch(() => { if (!cancelled) setSearchTaxonomyOptions([]); });
     return () => { cancelled = true; };
   }, [view, token]);
+
+  // Conteggi delle tendine ricalcolati a ogni cambio di filtro (attesa breve
+  // mentre si scrive nella casella di ricerca).
+  useEffect(() => {
+    if (view !== 'notifiche-ricerca' || !token) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetch(`${ADMIN_API_BASE}/notifications-search/filter-options?${notificationSearchParams().toString()}`, { headers: { Authorization: `Bearer ${token}` } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => { if (!cancelled) setSearchFacets(data); })
+        .catch(() => { if (!cancelled) setSearchFacets(null); });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, token, searchQuery, searchCampaignId, searchAuthor, searchChannel, searchTaxonomy, searchSendStatus, searchStatus, searchPosteVerification, searchDateFrom, searchDateTo]);
 
   useEffect(() => {
     if (view === 'dashboard' && token) {
@@ -13728,19 +13757,19 @@ export function App(): React.JSX.Element {
                   </div>
                   <div style={{ flex: '1 1 150px', minWidth: 0 }}>
                     <label className="form-label small text-muted mb-1" htmlFor="ns-channel">Canale</label>
-                    <select id="ns-channel" className="form-select form-select-sm" value={searchChannel} onChange={e => setSearchChannel(e.target.value)}>
+                    <select id="ns-channel" className="form-select form-select-sm" value={searchChannel} onChange={e => changeSearchChannel(e.target.value)}>
                       <option value="">Tutti</option>
-                      {(['EMAIL', 'PEC', 'APP_IO', 'SEND', 'POSTAL'] as const).map(k => (
-                        <option key={k} value={k}>{getChannelMeta(k).label}</option>
-                      ))}
+                      {searchFacets
+                        ? facetOptions(searchFacets.channels, searchChannel).map(o => <option key={o.value} value={o.value}>{facetLabel(getChannelMeta(o.value).label, o.count)}</option>)
+                        : (['EMAIL', 'PEC', 'APP_IO', 'SEND', 'POSTAL'] as const).map(k => <option key={k} value={k}>{getChannelMeta(k).label}</option>)}
                     </select>
                   </div>
-                  {(!searchChannel || searchChannel === 'SEND') && searchTaxonomyOptions.length > 0 && (
+                  {channelAllowsSend(searchChannel) && facetOptions(searchFacets?.taxonomies, searchTaxonomy).length > 0 && (
                     <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                       <label className="form-label small text-muted mb-1" htmlFor="ns-taxonomy">Tassonomia SEND</label>
                       <select id="ns-taxonomy" className="form-select form-select-sm" value={searchTaxonomy} onChange={e => setSearchTaxonomy(e.target.value)}>
                         <option value="">Tutte</option>
-                        {searchTaxonomyOptions.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
+                        {facetOptions(searchFacets?.taxonomies, searchTaxonomy).map(o => <option key={o.value} value={o.value}>{facetLabel(sendTaxonomyLabel(o.value), o.count)}</option>)}
                       </select>
                     </div>
                   )}
@@ -13748,14 +13777,23 @@ export function App(): React.JSX.Element {
                     <label className="form-label small text-muted mb-1" htmlFor="ns-status">Stato</label>
                     <select id="ns-status" className="form-select form-select-sm" value={searchStatus} onChange={e => setSearchStatus(e.target.value)}>
                       <option value="">Tutti</option>
-                      <option value="pending">In attesa</option>
-                      <option value="queued">In coda</option>
-                      <option value="sent">Inviato</option>
-                      <option value="read">Letto (email, PEC, App IO)</option>
-                      <option value="failed">Fallito</option>
-                      <option value="skipped">Saltato</option>
+                      {facetOptions(searchFacets?.statuses, searchStatus).map(o => (
+                        <option key={o.value} value={o.value}>{facetLabel(SEND_RECIPIENT_STATUS_META[o.value]?.label ?? STATUS_META[o.value]?.label ?? o.value, o.count)}</option>
+                      ))}
                     </select>
                   </div>
+                  {channelAllowsSend(searchChannel) && facetOptions(searchFacets?.sendStatuses, searchSendStatus).length > 0 && (
+                    <div style={{ flex: '1 1 170px', minWidth: 0 }}>
+                      <label className="form-label small text-muted mb-1" htmlFor="ns-send-status">Stato SEND</label>
+                      <select id="ns-send-status" className="form-select form-select-sm" value={searchSendStatus} onChange={e => setSearchSendStatus(e.target.value)}>
+                        <option value="">Tutti</option>
+                        {facetOptions(searchFacets?.sendStatuses, searchSendStatus).map(o => (
+                          <option key={o.value} value={o.value}>{facetLabel(SEND_STATUS_META[o.value]?.label ?? o.value, o.count)}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {channelAllowsPoste(searchChannel) && (searchChannel === 'POSTAL' || !searchFacets || searchFacets.channels.some((c) => c.value === 'POSTAL')) && (
                   <div style={{ flex: '1 1 170px', minWidth: 0 }}>
                     <label className="form-label small text-muted mb-1" htmlFor="ns-poste">Verifica Poste</label>
                     <select id="ns-poste" className="form-select form-select-sm" value={searchPosteVerification} onChange={e => setSearchPosteVerification(e.target.value)}>
@@ -13767,6 +13805,7 @@ export function App(): React.JSX.Element {
                       <option value="any">Con qualunque verifica Poste</option>
                     </select>
                   </div>
+                  )}
                   <div style={{ flex: '1 1 140px', minWidth: 0 }}>
                     <label className="form-label small text-muted mb-1" htmlFor="ns-date-from">Dal</label>
                     <input id="ns-date-from" type="date" className="form-control form-control-sm" value={searchDateFrom} onChange={e => setSearchDateFrom(e.target.value)} />
@@ -13779,13 +13818,13 @@ export function App(): React.JSX.Element {
                     <button type="submit" className="btn btn-primary btn-sm d-inline-flex align-items-center text-nowrap px-3" disabled={searchLoading}>
                       {searchLoading ? <Loader2 className="icon-spin me-1" size={14} /> : <Search className="me-1" size={14} />}Cerca
                     </button>
-                    {(searchQuery || searchCampaignId || searchAuthor || searchChannel || searchTaxonomy || searchStatus || searchDateFrom || searchDateTo) && (
+                    {(searchQuery || searchCampaignId || searchAuthor || searchChannel || searchTaxonomy || searchSendStatus || searchStatus || searchPosteVerification || searchDateFrom || searchDateTo) && (
                       <button
                         type="button"
                         className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center text-nowrap"
                         onClick={() => {
                           setSearchQuery(''); setSearchCampaignId(''); setSearchAuthor(''); setSearchChannel(''); setSearchTaxonomy('');
-                          setSearchStatus(''); setSearchDateFrom(''); setSearchDateTo('');
+                          setSearchSendStatus(''); setSearchStatus(''); setSearchPosteVerification(''); setSearchDateFrom(''); setSearchDateTo('');
                         }}
                       >
                         <X className="me-1" size={14} />Azzera
@@ -13820,6 +13859,7 @@ export function App(): React.JSX.Element {
                           <td><ChannelBadge channel={r.channelType} /></td>
                           <td>
                             <StatusBadge status={r.status} />
+                            {r.sendStatus && <span className="ms-1"><SendStatusBadge status={r.sendStatus} /></span>}
                             {r.posteVerificationStatus === 'delivered' && <span className="badge bg-success-subtle text-success-emphasis border border-success ms-1" title="GlobalCom: Non consegnato — Poste: consegnato">Consegnato (verifica Poste)</span>}
                             {r.posteVerificationStatus === 'returned' && <span className="badge bg-secondary-subtle text-secondary-emphasis border ms-1">Poste: restituita</span>}
                             {(r.posteVerificationStatus === 'pending' || r.posteVerificationStatus === 'gave_up') && <span className="badge bg-light text-dark border ms-1">{r.posteVerificationStatus === 'pending' ? 'Poste: in verifica' : 'Poste: verifica esaurita'}</span>}

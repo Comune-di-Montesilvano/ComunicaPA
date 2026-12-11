@@ -151,16 +151,17 @@ describe('NotificationsSearchService - stato Letto (canali digitali)', () => {
 
   it('filtro status=read: inviato, canale digitale, con download', async () => {
     await service.search({ status: 'read', page: 1, pageSize: 50 }, ADMIN);
-    expect(qb.andWhere).toHaveBeenCalledWith('recipient.status = :status', { status: 'sent' });
-    const sql = qb.andWhere.mock.calls.map((c: any[]) => String(c[0])).join('\n');
-    expect(sql).toContain("campaign.channelType IN ('EMAIL', 'PEC', 'APP_IO')");
-    expect(sql).toContain('recipient.download_count > 0 OR EXISTS');
+    const call = qb.andWhere.mock.calls.find((c: any[]) => c[1]?.status === 'read');
+    expect(String(call[0])).toMatch(/WHEN campaign\.channelType IN \('EMAIL', 'PEC', 'APP_IO'\) AND recipient\.status = 'sent' AND \(recipient\.download_count > 0 OR EXISTS[^\n]*THEN 'read'/);
   });
 
   it('filtro status=sent: esclude i letti dei canali digitali', async () => {
+    // Il ramo 'read' del CASE viene prima: un digitale scaricato non vale più 'sent'.
     await service.search({ status: 'sent', page: 1, pageSize: 50 }, ADMIN);
-    const sql = qb.andWhere.mock.calls.map((c: any[]) => String(c[0])).join('\n');
-    expect(sql).toContain("NOT (campaign.channelType IN ('EMAIL', 'PEC', 'APP_IO') AND");
+    const call = qb.andWhere.mock.calls.find((c: any[]) => c[1]?.status === 'sent');
+    const sql = String(call[0]);
+    expect(sql.indexOf("THEN 'read'")).toBeGreaterThan(-1);
+    expect(sql.indexOf("THEN 'read'")).toBeLessThan(sql.indexOf("ELSE recipient.status::text"));
   });
 });
 
