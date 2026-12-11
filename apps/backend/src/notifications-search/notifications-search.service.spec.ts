@@ -269,6 +269,8 @@ describe('NotificationsSearchService.getDetail', () => {
         iun: null,
         sendStatus: null,
         sendStatusUpdatedAt: null,
+        sendStatusSince: null,
+        sendLastCheckedAt: null,
         sendStatusHistory: null,
         sendTimeline: null,
         sendPerfection: null,

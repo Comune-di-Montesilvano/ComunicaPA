@@ -16,6 +16,10 @@ export interface AttemptDetailDto {
   iun: string | null;
   sendStatus: string | null;
   sendStatusUpdatedAt: string | null;
+  /** Da quando la notifica è nello stato attuale secondo PN (vedi sendStatusSince). */
+  sendStatusSince: string | null;
+  /** Ultimo controllo dello stato su PN. */
+  sendLastCheckedAt: string | null;
   /** Copia di notificationStatusHistory PN, cronologico. */
   sendStatusHistory: Array<{ status: string; activeFrom: string }> | null;
   /** Timeline PN completa senza chiavi PII. */

@@ -24,6 +24,10 @@ export interface RecipientStatDto {
   iun?: string | null;
   sendStatus?: string | null;
   sendStatusUpdatedAt?: Date | null;
+  /** SEND: da quando la notifica è nello stato attuale secondo PN (vedi sendStatusSince). */
+  sendStatusSince?: string | null;
+  /** SEND: ultimo controllo dello stato su PN (round-robin del sync). */
+  sendLastCheckedAt?: Date | null;
   /** SEND: data con valore legale di avvenuta notifica (perfezionamento, vedi send-legal-date.util.ts). */
   sendLegalAt?: string | null;
   /** SEND: data legale di notifica per l'ente (messa a disposizione, vedi sendEntityLegalDateOf). */

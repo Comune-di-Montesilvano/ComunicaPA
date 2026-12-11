@@ -201,3 +201,25 @@ export function extractSendTimeline(data: unknown): SendTimelineEvent[] {
   }
   return out;
 }
+
+/**
+ * Da quando la notifica è nello stato SEND attuale, secondo PN: activeFrom
+ * dell'ultima voce dello storico con quello stato. send_status_updated_at è
+ * invece il momento in cui il nostro sync l'ha letto (minuti o ore dopo, e
+ * non avanza con gli eventi di timeline dentro lo stesso stato): solo ripiego.
+ */
+export function sendStatusSince(
+  status: string | null | undefined,
+  history: Array<{ status: string; activeFrom: string }> | null | undefined,
+  fallback: Date | null | undefined,
+): string | null {
+  if (status && Array.isArray(history)) {
+    for (let i = history.length - 1; i >= 0; i--) {
+      const entry = history[i];
+      if (entry?.status === status && typeof entry.activeFrom === 'string' && !Number.isNaN(Date.parse(entry.activeFrom))) {
+        return new Date(entry.activeFrom).toISOString();
+      }
+    }
+  }
+  return fallback ? fallback.toISOString() : null;
+}

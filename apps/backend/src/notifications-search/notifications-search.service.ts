@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { sendStatusSince } from '../channels/send/send-status-history.util.js';
 import { externalIdColumnOfCampaignSql, identifierSearchSql } from '../campaigns/recipient-identifier-search.util.js';
 import { resolveExternalId } from '../channels/external-id-mapping.util.js';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -370,6 +371,8 @@ export class NotificationsSearchService {
             iun: a.iun,
             sendStatus: a.sendStatus,
             sendStatusUpdatedAt: a.sendStatusUpdatedAt ? a.sendStatusUpdatedAt.toISOString() : null,
+            sendStatusSince: sendStatusSince(a.sendStatus, a.sendStatusHistory, a.sendStatusUpdatedAt),
+            sendLastCheckedAt: a.sendLastCheckedAt ? a.sendLastCheckedAt.toISOString() : null,
             sendStatusHistory: a.sendStatusHistory ?? null,
             sendTimeline: a.sendTimeline ?? null,
             // Solo tentativi diventati notifica PN (IUN assegnato, non falliti);
