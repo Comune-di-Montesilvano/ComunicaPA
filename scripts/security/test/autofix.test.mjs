@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextMode, groupFindings, verifyFixed, prBody, FAILED_AFTER_HOURS, skipFor, pipRanges, shouldSplit, splitExclusions, sameFixes, prFixMarkers } from '../autofix.mjs';
+import { nextMode, queueActions, MAX_QUEUE_FAILURES, groupFindings, verifyFixed, prBody, FAILED_AFTER_HOURS, skipFor, pipRanges, shouldSplit, splitExclusions, sameFixes, prFixMarkers } from '../autofix.mjs';
 import { parsePnpmAudit } from '../findings.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -35,6 +35,47 @@ test('shouldSplit: update si comporta come single', () => {
 test(`single aperta da più di ${FAILED_AFTER_HOURS}h → split, PR fallita da chiudere`, () => {
   const pr = { number: 1, mode: 'single', createdAt: h(FAILED_AFTER_HOURS + 1), failedChecks: false };
   assert.deepEqual(nextMode({ openPrs: [pr], now }), { mode: 'split', failed: [pr] });
+});
+
+test(`single in merge queue da più di ${FAILED_AFTER_HOURS}h → non fallita, update`, () => {
+  const pr = { number: 1, mode: 'single', pkg: ['a@1'], createdAt: h(FAILED_AFTER_HOURS + 1), failedChecks: false, queued: true };
+  assert.deepEqual(nextMode({ openPrs: [pr], now }), { mode: 'update', failed: [], replace: pr });
+});
+
+const qpr = (over = {}) => ({
+  number: 7,
+  headRefName: 'security-autofix/2026-12-09-143',
+  mergeStateStatus: 'CLEAN',
+  mergeQueueEntry: null,
+  commits: { nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }] },
+  timelineItems: { nodes: [] },
+  ...over,
+});
+
+test('queueActions: PR verde fuori coda → da rimettere in coda', () => {
+  assert.deepEqual(queueActions([qpr()]), { queued: [], requeue: [7] });
+});
+
+test('queueActions: gia\' in coda → queued, non rimessa', () => {
+  assert.deepEqual(queueActions([qpr({ mergeQueueEntry: { state: 'QUEUED' } })]), { queued: [7], requeue: [] });
+});
+
+test('queueActions: check in corso, falliti o PR non mergeabile → niente', () => {
+  const pending = qpr({ commits: { nodes: [{ commit: { statusCheckRollup: { state: 'PENDING' } } }] } });
+  const failing = qpr({ commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] } });
+  const blocked = qpr({ mergeStateStatus: 'BLOCKED' });
+  assert.deepEqual(queueActions([pending, failing, blocked]), { queued: [], requeue: [] });
+});
+
+test(`queueActions: uscita dalla coda per check falliti → ritentata ${MAX_QUEUE_FAILURES} volta, poi no`, () => {
+  const out = (n) => ({ nodes: Array.from({ length: n }, () => ({ reason: 'failed_checks' })) });
+  assert.deepEqual(queueActions([qpr({ timelineItems: out(1) })]).requeue, [7]);
+  assert.deepEqual(queueActions([qpr({ timelineItems: out(2) })]).requeue, []);
+  assert.deepEqual(queueActions([qpr({ timelineItems: { nodes: [{ reason: 'manually_removed' }, { reason: 'failed_checks' }] } })]).requeue, [7]);
+});
+
+test('queueActions: solo branch security-autofix/*', () => {
+  assert.deepEqual(queueActions([qpr({ headRefName: 'dependabot/npm_and_yarn/x' })]), { queued: [], requeue: [] });
 });
 
 test('single con check falliti → split subito', () => {

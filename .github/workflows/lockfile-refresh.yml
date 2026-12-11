@@ -1,0 +1,96 @@
+name: Refresh lockfile
+# Dependabot aggiorna solo le dipendenze dirette: le transitive restano ferme alla versione
+# del lockfile anche quando esce una patch (es. CVE in follow-redirects sotto axios). Qui,
+# ogni notte, `pnpm -r update --lockfile-only` porta tutto il workspace all'ultima versione
+# ammessa dai range dei package.json e degli overrides (preso da UtenzePA); se il lockfile cambia apre (o
+# aggiorna) la PR `deps/lockfile-refresh` in auto-merge squash, con i soliti check
+# (lint, test, integrazione, Trivy) come gate e merge dalla merge queue.
+# Token GitHub App (come dependabot-automerge.yml): push e PR fatti con GITHUB_TOKEN non
+# farebbero partire tests.yml. Commit creato via API (scripts/security/gh-commit.mjs,
+# createCommitOnBranch): «Verified» da GitHub, nessuna credenziale git nel runner, solo i
+# file pnpm-lock.yaml e package.json del workspace.
+on:
+  schedule:
+    # 02:00 UTC: dopo il giro dependabot (01:00 Europe/Rome), prima del rebuild di latest.
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockfile-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BRANCH: deps/lockfile-refresh
+    steps:
+      # Traffico in uscita registrato (audit, non bloccato): host contattati nel log del
+      # post-step e nella pagina insights StepSecurity della run.
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Token GitHub App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          # Solo il branch deps/lockfile-refresh e la sua PR.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Versione di pnpm dal campo packageManager di package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Major di Node dall'immagine base del backend, come tests.yml.
+      - name: Versione Node dall'immagine base
+        id: node
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' apps/backend/Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in apps/backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+
+      - name: pnpm update
+        # `pnpm install` dopo l'update: riscrive nel lockfile gli overrides che rimandano
+        # a una dipendenza diretta (`tar: $tar`), altrimenti il frozen install della CI fallisce.
+        run: |
+          set -euo pipefail
+          pnpm -r update --lockfile-only
+          pnpm install --lockfile-only
+
+      - name: PR con auto-merge
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "Lockfile gia' aggiornati."
+            exit 0
+          fi
+          git diff --stat
+          # Sempre ripartendo da main: la PR della notte prima viene sostituita. Un file fuori
+          # da --allow (pnpm che scrive altrove) fa fallire il commit.
+          allow=(--allow pnpm-lock.yaml --allow package.json --allow 'apps/*/package.json' --allow 'packages/*/package.json' --allow e2e/package.json)
+          node scripts/security/gh-commit.mjs --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" \
+            --base "$(git rev-parse HEAD)" "${allow[@]}" \
+            --message $'chore(deps): refresh lockfiles\n\nTransitive dependencies updated to the latest version allowed by the ranges.'
+          pr=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            gh pr create --head "$BRANCH" --base main --title 'chore(deps): refresh lockfiles' \
+              --body 'Aggiornamento notturno delle dipendenze transitive (`lockfile-refresh.yml`), mergiato in automatico a CI verde.'
+          fi
+          gh pr merge --auto --squash "$BRANCH"

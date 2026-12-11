@@ -29,7 +29,9 @@ export const FAILED_AFTER_HOURS = 6;
  * @returns {{ mode: 'single'|'split'|'update'|'wait', failed: object[], replace?: object }}
  */
 export function nextMode({ openPrs, now }) {
-  const isFailed = (pr) => pr.failedChecks || now - pr.createdAt >= FAILED_AFTER_HOURS * 3600e3;
+  // In merge queue (anche appena rimessa da queueActions) = non scade: i test della coda decidono.
+  const isFailed = (pr) =>
+    pr.failedChecks || (!pr.queued && now - pr.createdAt >= FAILED_AFTER_HOURS * 3600e3);
   const failed = openPrs.filter(isFailed);
   const running = openPrs.filter((pr) => !isFailed(pr));
   // PR unica in corso: si rifà il giro e la si sostituisce se l'insieme di correzioni è cambiato.
@@ -39,6 +41,27 @@ export function nextMode({ openPrs, now }) {
   if (running.length) return { mode: 'wait', failed };
   if (failed.some((pr) => pr.mode === 'single')) return { mode: 'split', failed };
   return { mode: 'single', failed };
+}
+
+/** Uscite dalla merge queue per check falliti dopo cui una PR verde non si rimette in coda. */
+export const MAX_QUEUE_FAILURES = 1;
+
+/**
+ * PR autofix aperte (nodi GraphQL: number, headRefName, mergeStateStatus, mergeQueueEntry,
+ * commits.nodes[0].commit.statusCheckRollup.state, timelineItems.nodes[].reason) →
+ * `queued` = gia' in coda, `requeue` = check verdi, mergeabili ma fuori coda (auto-merge attivo
+ * che non le accoda, visto su #535), al massimo MAX_QUEUE_FAILURES uscite per check falliti
+ * (una ripetizione per gli e2e instabili).
+ */
+export function queueActions(prs) {
+  const autofix = prs.filter((p) => p.headRefName?.startsWith('security-autofix/'));
+  const queued = autofix.filter((p) => p.mergeQueueEntry).map((p) => p.number);
+  const requeue = autofix
+    .filter((p) => !p.mergeQueueEntry && p.mergeStateStatus === 'CLEAN')
+    .filter((p) => p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state === 'SUCCESS')
+    .filter((p) => (p.timelineItems?.nodes ?? []).filter((e) => e?.reason === 'failed_checks').length <= MAX_QUEUE_FAILURES)
+    .map((p) => p.number);
+  return { queued, requeue };
 }
 
 /** Un gruppo per ecosystem+pkg+versione installata, con range vulnerabili e advisory uniti. */

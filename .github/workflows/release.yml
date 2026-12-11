@@ -47,6 +47,8 @@ jobs:
       skip: ${{ steps.mode.outputs.skip == 'true' && 'true' || steps.check.outputs.skip || 'false' }}
       version: ${{ steps.mode.outputs.version }}
       auto_tag: ${{ steps.mode.outputs.auto_tag }}
+      # latest solo al tag di versione piu' alto (o al rebuild automatico).
+      tag_latest: ${{ steps.mode.outputs.tag_latest }}
       pkg_refresh: ${{ steps.mode.outputs.pkg_refresh }}
       # JSON app → cause del rebuild (label comunicapa.rebuild.reason).
       reasons: ${{ steps.check.outputs.reasons || steps.mode.outputs.reasons }}
@@ -98,11 +100,13 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           auto=false
           skip=false
           check=false
+          tag_latest=false
           # Schedule/dry run: lo decide il controllo cause (code_changed di rebuild-check.sh).
           code_changed=false
           reason=
@@ -110,12 +114,27 @@ jobs:
             version="$REF_NAME"
             reason="tag $REF_NAME"
             code_changed=true
+            # latest solo al tag di versione piu' alto: due tag pushati insieme girano in
+            # parallelo (concurrency per ref) e senza questo vince chi pubblica per ultimo; un
+            # hotfix su una versione vecchia riporterebbe latest indietro.
+            highest=$(git tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
+            if [[ "$REF_NAME" == "$highest" ]]; then
+              tag_latest=true
+            else
+              echo "::notice::$REF_NAME non e' l'ultima versione ($highest): latest non cambia."
+            fi
           elif [[ "$EVENT_NAME" == "schedule" || "$DRY_RUN" == "true" ]]; then
             # Rebuild solo se il controllo cause ne trova una; il dry run si ferma li'.
             auto=true
             check=true
             if [[ "$DRY_RUN" == "true" ]]; then skip=true; fi
           elif [[ "$REBUILD_LATEST" == "true" ]]; then
+            # latest solo da main: da un altro branch pubblicherebbe codice non mergiato (e
+            # firmato con un'identita' che verify-images.sh rifiuta).
+            if [[ "$REF" != "refs/heads/main" ]]; then
+              echo "::error::rebuild_latest solo da main (ref: $REF). Per provare il controllo cause: dry_run."
+              exit 1
+            fi
             auto=true
             reason="rebuild manuale (workflow_dispatch)"
             code_changed=true
@@ -127,11 +146,13 @@ jobs:
             # APP_VERSION = ultimo tag rilasciato (versione mostrata in UI/`/version`);
             # il tag immagine latest-YYYYMMDD distingue il rebuild.
             version=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo dev)
+            tag_latest=true
           fi
           {
             echo "auto=$auto"
             echo "skip=$skip"
             echo "check=$check"
+            echo "tag_latest=$tag_latest"
             echo "code_changed=$code_changed"
             echo "reasons=$(jq -cn --arg r "$reason" \
               '{backend: $r, "frontend-admin": $r, "frontend-citizen": $r, "pdf-extractor": $r}')"
@@ -141,6 +162,13 @@ jobs:
             # Dockerfile, altrimenti la cache registry lo congela e le patch OS non entrano.
             echo "pkg_refresh=$(date -u +%F)"
           } >> "$GITHUB_OUTPUT"
+
+      # Prima di buildare: un tag senza note (docs/releases/<tag>.md) non diventa una release.
+      - name: Note di rilascio
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: bash scripts/release-notes.sh check "$REF_NAME"
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         if: steps.mode.outputs.check == 'true'
@@ -248,9 +276,12 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ env.IMAGE }}
+          # Senza, metadata-action aggiunge `latest` a ogni tag git (flavor latest=auto): un
+          # hotfix su una versione vecchia riporterebbe `latest` indietro. `latest` solo da tag_latest.
+          flavor: latest=false
           tags: |
             type=ref,event=tag
-            type=raw,value=latest,enable=${{ github.ref_type == 'tag' || needs.setup.outputs.auto == 'true' }}
+            type=raw,value=latest,enable=${{ needs.setup.outputs.tag_latest == 'true' }}
             type=raw,value=${{ needs.setup.outputs.auto_tag }},enable=${{ needs.setup.outputs.auto == 'true' }}
           # Perche' questa immagine e' stata ricostruita (cause del controllo, tag o dispatch).
           labels: |
@@ -623,3 +654,48 @@ jobs:
           [ "${#args[@]}" -gt 0 ] || { echo "::error::Nessun tag da pubblicare"; exit 1; }
           docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
           echo "::notice::$IMAGE@$DIGEST → $(tr '\n' ' ' < handoff/tags)"
+
+  # Release GitHub del tag, solo a immagini pubblicate: note scritte nella PR della versione
+  # (docs/releases/<tag>.md, OSPS-BR-04.01) + digest e comando di verifica. «Latest» su GitHub
+  # come su GHCR: solo al tag di versione piu' alto. Rilanciata, aggiorna la release esistente.
+  # Preso da UtenzePA.
+  github-release:
+    needs: [setup, publish]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Un artifact per app (handoff/release-<app>/digest), gli stessi usati da publish.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: handoff
+
+      - name: Crea o aggiorna la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          LATEST: ${{ needs.setup.outputs.tag_latest }}
+        run: |
+          set -euo pipefail
+          bash scripts/release-notes.sh check "$TAG"
+          bash scripts/release-notes.sh body "$TAG" handoff > release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file release-notes.md --latest="$LATEST"
+          else
+            gh release create "$TAG" --verify-tag --title "ComunicaPA $TAG" \
+              --notes-file release-notes.md --latest="$LATEST"
+          fi

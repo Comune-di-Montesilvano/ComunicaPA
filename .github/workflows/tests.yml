@@ -20,7 +20,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # PR o coda di sola documentazione (docs/, *.md, tranne la guida operatori): i job pesanti
+  # saltano restando verdi per il ruleset (preso da UtenzePA, scripts/ci/changes.mjs testato
+  # in scripts/ci/test/changes.test.mjs). I job dipendenti guardano `code != 'false'`: se
+  # questo job fallisce l'output e' vuoto e girano comunque (mai uno skip per un errore).
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      # Traffico in uscita registrato (audit, non bloccato): host contattati nel log del
+      # post-step e nella pagina insights StepSecurity della run.
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: File cambiati rispetto alla base
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: node scripts/ci/changes.mjs "$BASE_SHA" HEAD
+
   run-tests:
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -60,38 +90,57 @@ jobs:
       - name: Test script di sicurezza
         run: node --test scripts/security/test/
 
+      # Script di CI (changes.mjs, release-notes.sh).
+      - name: Test script di CI
+        run: node --test scripts/ci/test/
+
+      # Note della versione di publiccode.yml (docs/releases/<versione>.md, modello in
+      # docs/releases/README.md): release.yml le richiede per buildare il tag e le pubblica
+      # come release GitHub. Sempre, anche sulle PR di sola documentazione.
+      - name: Note di rilascio
+        run: bash scripts/release-notes.sh check-publiccode
+
       # pnpm v11 blocca i lifecycle script per default (ERR_PNPM_IGNORED_BUILDS)
       # - stesso pattern gia' in uso nei Dockerfile (vedi CLAUDE.md). esbuild
       # (dipendenza vite) va ricostruito esplicitamente dopo l'install.
       - name: Install dependencies
+        if: needs.changes.outputs.code != 'false'
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Rebuild esbuild (necessario per vite, bloccato da --ignore-scripts)
+        if: needs.changes.outputs.code != 'false'
         run: pnpm rebuild esbuild
 
       - name: Build shared-types
+        if: needs.changes.outputs.code != 'false'
         run: pnpm --filter @comunicapa/shared-types run build
 
       - name: Lint
+        if: needs.changes.outputs.code != 'false'
         run: pnpm lint
 
       - name: Type-check backend spec files
+        if: needs.changes.outputs.code != 'false'
         run: pnpm --filter backend exec tsc -p tsconfig.spec.json --noEmit
 
       - name: Type-check frontend-admin test files
+        if: needs.changes.outputs.code != 'false'
         run: pnpm --filter frontend-admin exec tsc -p tsconfig.test.json --noEmit
 
       - name: Type-check frontend-citizen test files
+        if: needs.changes.outputs.code != 'false'
         run: pnpm --filter frontend-citizen exec tsc -p tsconfig.test.json --noEmit
 
       # Solo tsc del pacchetto e2e (dipendenze gia' installate dal workspace, browser mai
       # scaricati con --ignore-scripts): Playwright gira solo nel job e2e di release.yml.
       - name: Type-check e2e
+        if: needs.changes.outputs.code != 'false'
         run: pnpm --filter @comunicapa/e2e run typecheck
 
       # @playwright/test e l'immagine Playwright di e2e/run.sh devono avere la stessa versione
       # (Dependabot ignora il pacchetto: si bumpano a mano insieme).
       - name: Versione Playwright allineata (package.json e run.sh)
+        if: needs.changes.outputs.code != 'false'
         run: |
           pkg=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")
           img=$(sed -nE 's#^PW_IMAGE="[^"]*/playwright:v([0-9]+\.[0-9]+\.[0-9]+)-.*#\1#p' e2e/run.sh)
@@ -102,12 +151,12 @@ jobs:
 
       # Solo in merge queue: sulla PR lo step risulta saltato e il check resta verde.
       - name: Build (stesso comando usato nelle immagini Docker)
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && needs.changes.outputs.code != 'false'
         run: pnpm build
 
       # `pnpm -r` salta i pacchetti senza lo script: ogni `test` deve avere il suo `test:coverage`.
       - name: Ogni pacchetto con test ha test:coverage
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && needs.changes.outputs.code != 'false'
         run: |
           node -e "
           const fs = require('fs');
@@ -120,11 +169,11 @@ jobs:
 
       # Stessa suite di `pnpm test` con --coverage (v8, report HTML): informativa, senza soglie.
       - name: Run integrated tests (con copertura)
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && needs.changes.outputs.code != 'false'
         run: pnpm -r test:coverage
 
       - name: Upload report di copertura
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.code != 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ github.run_id }}
@@ -140,7 +189,8 @@ jobs:
   # sistema della produzione), dipendenze di test installate dal lock con hash.
   # Solo in merge queue: sulla PR il job risulta saltato, che per un required check vale verde.
   pdf-extractor-tests:
-    if: github.event_name != 'pull_request'
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -177,7 +227,8 @@ jobs:
   # Immagini postgres/redis (con digest) lette da docker-compose.yml, unica fonte: un bump
   # Dependabot del compose arriva anche ai service di integration-tests senza toccare questo file.
   images:
-    if: github.event_name != 'pull_request'
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -213,10 +264,10 @@ jobs:
   # job a prescindere dagli if degli step, e su run-tests rallenterebbero le PR.
   # Solo in merge queue: sulla PR il job risulta saltato, che per un required check vale verde.
   integration-tests:
-    needs: images
+    needs: [changes, images]
     # !cancelled(): se images fallisce il job parte lo stesso e fallisce al primo step, invece
     # di risultare saltato (un required check saltato vale verde e images non e' required).
-    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
