@@ -14,4 +14,9 @@ export class ImportMaggioliOcrDto {
   @IsOptional()
   @IsBoolean()
   dryRun?: boolean;
+
+  /** true = sostituisce anche gli External ID già presenti e diversi dal CSV. */
+  @IsOptional()
+  @IsBoolean()
+  overwrite?: boolean;
 }

@@ -4135,7 +4135,7 @@ export class CampaignsService {
 
   /**
    * Abbina a posteriori l'OCR Maggioli (External ID) per CF/P.IVA, solo
-   * dove manca. Scrive nella colonna External ID mappata della campagna
+   * dove manca (con `overwrite` anche dove è diverso). Scrive nella colonna External ID mappata della campagna
    * (default `external_id`), così export e report lo leggono come se fosse
    * arrivato nel tracciato originale.
    */
@@ -4163,7 +4163,7 @@ export class CampaignsService {
     return { externalId: value };
   }
 
-  async importMaggioliOcr(campaignId: string, pairs: unknown[], dryRun: boolean): Promise<OcrImportResult['summary']> {
+  async importMaggioliOcr(campaignId: string, pairs: unknown[], dryRun: boolean, overwrite = false): Promise<OcrImportResult['summary']> {
     const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
     if (campaign.channelType !== 'POSTAL' && campaign.channelType !== 'SEND' && campaign.channelType !== 'PEC') {
@@ -4179,7 +4179,7 @@ export class CampaignsService {
     });
     const { toWrite, summary } = matchOcrImport(clean, recipients.map((r) => ({
       id: r.id, codiceFiscale: r.codiceFiscale, externalId: resolveExternalId(campaign, r),
-    })));
+    })), { overwrite });
     if (dryRun || toWrite.length === 0) return summary;
 
     const csvMapping = campaign.channelConfig?.['csvMapping'] as Record<string, unknown> | undefined;
