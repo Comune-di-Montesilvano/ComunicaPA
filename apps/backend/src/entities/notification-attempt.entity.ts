@@ -63,6 +63,12 @@ export class NotificationAttempt {
   @Column({ name: 'send_status_updated_at', type: 'timestamptz', nullable: true })
   sendStatusUpdatedAt!: Date | null;
 
+  // Ultimo poll PN (IUN o stato), anche senza cambi e su errore: ordinamento
+  // round-robin di SendStatusSyncService (send_status_updated_at avanza solo
+  // al cambio stato, stesso bug di postal_last_checked_at).
+  @Column({ name: 'send_last_checked_at', type: 'timestamptz', nullable: true })
+  sendLastCheckedAt!: Date | null;
+
   @Column({ type: 'jsonb', name: 'send_status_history', nullable: true })
   sendStatusHistory!: Array<{ status: string; activeFrom: string }> | null;
 

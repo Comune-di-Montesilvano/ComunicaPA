@@ -23,6 +23,8 @@ const BATCH_SIZE = 200;
 // task 9): un evento analogico con details e senza physicalAddress va ripollato una volta.
 export const LEGACY_TIMELINE_SQL =
   "((jsonb_array_length(COALESCE(attempt.send_timeline, '[]'::jsonb)) > 0 AND NOT (attempt.send_timeline -> 0 ? 'details')) OR EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(attempt.send_timeline, '[]'::jsonb)) e WHERE e->>'category' = 'SEND_ANALOG_DOMICILE' AND e->'details' IS NOT NULL AND NOT (e->'details' ? 'physicalAddress')))";
+// Round-robin: ultimo controllo, non created_at fisso (vedi markChecked).
+const ROUND_ROBIN_ORDER = 'COALESCE(attempt.send_last_checked_at, attempt.created_at)';
 const TERMINAL_STATUSES = ['VIEWED', 'EFFECTIVE_DATE', 'UNREACHABLE', 'CANCELLED', 'RETURNED_TO_SENDER', 'REFUSED'];
 
 /**
@@ -45,6 +47,8 @@ export function formatPnRefusalErrors(errors: unknown): string {
 @Injectable()
 export class SendStatusSyncService {
   private readonly logger = new Logger(SendStatusSyncService.name);
+  /** Giro del cron in corso (guardia anti-sovrapposizione in handleCron). */
+  private running = false;
 
   constructor(
     @InjectRepository(NotificationAttempt)
@@ -59,10 +63,38 @@ export class SendStatusSyncService {
     private readonly campaignCompletion: CampaignCompletionService,
   ) {}
 
-  @Cron('*/5 * * * *')
+  // Ogni 2 minuti, 200 + 200 GET al massimo (~1,7 req/s verso PN): con 10k
+  // notifiche aperte ognuna è ricontrollata ogni ~1h40 (prima ~4h, e solo le
+  // 200 più vecchie, vedi markChecked).
+  @Cron('*/2 * * * *')
   async handleCron(): Promise<void> {
-    await this.resolveMissingIun();
-    await this.updateStatuses();
+    // Un giro alla volta: 400 GET a PN possono durare più dei 2 minuti del
+    // cron, e un giro sovrapposto riprenderebbe gli stessi attempt (il loro
+    // send_last_checked_at non è ancora avanzato) — chiamate doppie a PN.
+    if (this.running) return;
+    this.running = true;
+    try {
+      await this.resolveMissingIun();
+      await this.updateStatuses();
+    } finally {
+      this.running = false;
+    }
+  }
+
+  /**
+   * Bug reale (10k SEND in 24 h, tutte ferme ad "Accettata" mentre su SEND
+   * avanzavano): con ORDER BY created_at fisso e batch da 200, gli attempt
+   * più vecchi non terminali (giorni in DELIVERING) tornavano in testa a ogni
+   * giro e gli altri non venivano mai controllati. Avanza a OGNI controllo,
+   * anche senza cambi e su errore, così il batch ruota su tutti i candidati
+   * (stesso schema di postal_last_checked_at).
+   */
+  private async markChecked(attempt: NotificationAttempt): Promise<void> {
+    try {
+      await this.attemptRepo.update(attempt.id, { sendLastCheckedAt: new Date() });
+    } catch (err) {
+      this.logger.warn(`Aggiornamento send_last_checked_at fallito per attempt ${attempt.id}: ${errorMessage(err)}`);
+    }
   }
 
   private async getEnvAndBaseUrl(): Promise<{ envKey: 'test' | 'prod'; baseUrl: string; apiKey: string; purposeId: string }> {
@@ -122,7 +154,7 @@ export class SendStatusSyncService {
         '(attempt.send_status IS NULL OR (attempt.send_status = :refused AND attempt.status = :success))',
         { refused: 'REFUSED', success: AttemptStatus.SUCCESS },
       )
-      .orderBy('attempt.created_at', 'ASC')
+      .orderBy(ROUND_ROBIN_ORDER, 'ASC')
       .take(BATCH_SIZE)
       .getMany();
 
@@ -157,6 +189,8 @@ export class SendStatusSyncService {
           channel: 'SEND',
           stage: 'resolveMissingIun',
         });
+      } finally {
+        await this.markChecked(attempt);
       }
     }
   }
@@ -180,7 +214,7 @@ export class SendStatusSyncService {
       // Prima il sync live, poi il backfill legacy: con tante timeline vecchie il
       // batch non deve riempirsi solo di backfill lasciando ferme le notifiche in corso.
       .orderBy(`CASE WHEN ${LEGACY_TIMELINE_SQL} THEN 1 ELSE 0 END`, 'ASC')
-      .addOrderBy('attempt.created_at', 'ASC')
+      .addOrderBy(ROUND_ROBIN_ORDER, 'ASC')
       .take(BATCH_SIZE)
       .getMany();
 
@@ -257,6 +291,8 @@ export class SendStatusSyncService {
           channel: 'SEND',
           stage: 'updateStatuses',
         });
+      } finally {
+        await this.markChecked(attempt);
       }
     }
   }

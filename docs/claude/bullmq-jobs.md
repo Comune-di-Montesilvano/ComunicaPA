@@ -183,6 +183,7 @@ non cambia — non basta il campo "ultimo cambio" esistente,
 `postal_status_updated_at`, che non avanza mai per un record fermo),
 `ORDER BY COALESCE(postal_last_checked_at, created_at) ASC`. Qualunque
 futuro cron con batch+limit va verificato per lo stesso rischio.
+Stesso bug su `SendStatusSyncService` (v1.32.0): ~10k SEND in 24 h ferme ad "Accettata" mentre su PN avanzavano — fix identico con `send_last_checked_at` (avanzato in `finally`, anche su errore) e guardia `running`.
 
 **Ogni nuova condizione di re-check su un attempt POSTAL terminale (es.
 controllo riaccodamento su `Eliminato`) va aggiunta ANCHE alla WHERE di
