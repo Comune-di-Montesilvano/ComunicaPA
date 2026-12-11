@@ -7065,6 +7065,15 @@ export function App(): React.JSX.Element {
     }
   };
 
+  // Anteprima automatica: ricalcolata a ogni cambio di file, colonne o
+  // "Sovrascrivi" (selettori disabilitati durante la richiesta: niente
+  // risposte fuori ordine).
+  useEffect(() => {
+    if (!ocrImportOpen || ocrImportDone || !ocrImportCsv || ocrImportCols.cf < 0 || ocrImportCols.ocr < 0) return;
+    void handleOcrImportRun(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ocrImportOpen, ocrImportDone, ocrImportCsv, ocrImportCols.cf, ocrImportCols.ocr, ocrImportOverwrite]);
+
   const handleNotifExternalIdSave = async () => {
     if (!notifDetail || !notifExternalIdDraft.trim()) return;
     setNotifExternalIdSaving(true);
@@ -14910,6 +14919,9 @@ export function App(): React.JSX.Element {
                         </div>
                       </>
                     )}
+                    {ocrImportBusy && !ocrImportPreview && (
+                      <p className="small text-muted mb-0 d-flex align-items-center"><Loader2 className="icon-spin me-1" size={14} />Calcolo anteprima…</p>
+                    )}
                     {ocrImportPreview && (
                       <div className={`alert ${ocrImportDone ? 'alert-success' : 'alert-info'} small mb-0`}>
                         <strong>{ocrImportDone ? `OCR scritto su ${ocrImportPreview.daScrivere} destinatari.` : `Da scrivere: ${ocrImportPreview.daScrivere} destinatari.`}</strong>
@@ -14931,9 +14943,6 @@ export function App(): React.JSX.Element {
                     <button type="button" className="btn btn-outline-secondary" disabled={ocrImportBusy} onClick={() => setOcrImportOpen(false)}>Chiudi</button>
                     {!ocrImportDone && (
                       <>
-                        <button type="button" className="btn btn-outline-primary" disabled={ocrImportBusy || !ocrImportCsv || ocrImportCols.cf < 0 || ocrImportCols.ocr < 0} onClick={() => handleOcrImportRun(true)}>
-                          Anteprima
-                        </button>
                         <button type="button" className="btn btn-primary" disabled={ocrImportBusy || !ocrImportPreview || ocrImportPreview.daScrivere === 0} onClick={() => handleOcrImportRun(false)}>
                           {ocrImportBusy ? <Loader2 className="icon-spin me-1" size={14} /> : null}Scrivi OCR
                         </button>
