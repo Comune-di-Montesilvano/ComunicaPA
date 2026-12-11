@@ -4,7 +4,8 @@ import { maggioliOcr } from './maggioli-export.util.js';
  * Abbinamento a posteriori dell'OCR Maggioli (External ID) ai destinatari
  * di una campagna, da coppie CF/P.IVA → OCR (CSV estratto da Sicr@Web).
  * Regole: chiave = codice fiscale / partita IVA; si scrive solo dove
- * l'External ID manca; ogni ambiguità resta fuori e viene contata.
+ * l'External ID manca (o, con `overwrite`, anche dove è diverso); ogni
+ * ambiguità resta fuori e viene contata.
  */
 
 export interface OcrImportRecipient {
@@ -22,8 +23,10 @@ export interface OcrImportResult {
     righeCsv: number;
     daScrivere: number;
     giaPresenti: number;
-    /** External ID già presente e diverso: lasciato com'è. */
+    /** External ID già presente e diverso: lasciato com'è (senza overwrite). */
     diversi: number;
+    /** External ID già presente e diverso: sostituito (con overwrite, compresi in daScrivere). */
+    sovrascritti: number;
     nonTrovati: number;
     /** Stesso CF su più destinatari della campagna. */
     ambiguiCampagna: number;
@@ -43,9 +46,13 @@ export function normalizeTaxKey(raw: string): string {
   return /^\d{1,10}$/.test(v) ? v.padStart(11, '0') : v;
 }
 
-export function matchOcrImport(pairs: Array<[string, string]>, recipients: OcrImportRecipient[]): OcrImportResult {
+export function matchOcrImport(
+  pairs: Array<[string, string]>,
+  recipients: OcrImportRecipient[],
+  opts: { overwrite?: boolean } = {},
+): OcrImportResult {
   const summary: OcrImportResult['summary'] = {
-    righeCsv: pairs.length, daScrivere: 0, giaPresenti: 0, diversi: 0, nonTrovati: 0,
+    righeCsv: pairs.length, daScrivere: 0, giaPresenti: 0, diversi: 0, sovrascritti: 0, nonTrovati: 0,
     ambiguiCampagna: 0, ambiguiCsv: 0, nonValidi: 0, senzaOcrDopo: 0,
   };
 
@@ -87,9 +94,15 @@ export function matchOcrImport(pairs: Array<[string, string]>, recipients: OcrIm
     }
     const r = matches[0];
     if (r.externalId) {
-      if (maggioliOcr(r.externalId) === maggioliOcr(ocr)) summary.giaPresenti++;
-      else summary.diversi++;
-      continue;
+      if (maggioliOcr(r.externalId) === maggioliOcr(ocr)) {
+        summary.giaPresenti++;
+        continue;
+      }
+      if (!opts.overwrite) {
+        summary.diversi++;
+        continue;
+      }
+      summary.sovrascritti++;
     }
     toWrite.push({ recipientId: r.id, ocr });
     written.add(r.id);

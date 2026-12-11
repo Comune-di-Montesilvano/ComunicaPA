@@ -31,6 +31,7 @@ import { resolveSecondaryAppIoConfig } from '../channels/secondary-channels.util
 import { reportPhysicalAddress, resolvePaymentData, resolvePhysicalAddress } from '../channels/payment-config.util.js';
 import { maggioliFromPec, maggioliFromPostal, maggioliFromSend, protocolOf, sendDeliveryKind, sendRegisteredLetterOf, type MaggioliExport, type MaggioliPecRow } from './maggioli-export.util.js';
 import { matchOcrImport, type OcrImportResult } from './maggioli-ocr-import.util.js';
+import { cleanFullName } from '../common/full-name.util.js';
 import type { CreateCampaignDto } from './dto/create-campaign.dto.js';
 import type { UpdateCampaignDto } from './dto/update-campaign.dto.js';
 import type { UpdateCampaignContentDto } from './dto/update-campaign-content.dto.js';
@@ -537,7 +538,7 @@ export class CampaignsService {
       codiceFiscale: data.codiceFiscale,
       email: data.email ?? null,
       pec: data.pec ?? null,
-      fullName: data.fullName ?? null,
+      fullName: cleanFullName(data.fullName) || null,
       extraData: data.extraData,
       status: RecipientStatus.PENDING,
     });
@@ -587,7 +588,7 @@ export class CampaignsService {
           codiceFiscale: cf,
           email: row['email']?.trim() || null,
           pec: row['pec']?.trim() || null,
-          fullName: row['full_name']?.trim() || null,
+          fullName: cleanFullName(row['full_name']) || null,
           extraData,
           status: RecipientStatus.PENDING,
           signatureCheck: carriedSignatureChecks?.get(this.signatureCheckKey(campaign, extraData)) ?? null,
@@ -4135,7 +4136,7 @@ export class CampaignsService {
 
   /**
    * Abbina a posteriori l'OCR Maggioli (External ID) per CF/P.IVA, solo
-   * dove manca. Scrive nella colonna External ID mappata della campagna
+   * dove manca (con `overwrite` anche dove è diverso). Scrive nella colonna External ID mappata della campagna
    * (default `external_id`), così export e report lo leggono come se fosse
    * arrivato nel tracciato originale.
    */
@@ -4163,7 +4164,7 @@ export class CampaignsService {
     return { externalId: value };
   }
 
-  async importMaggioliOcr(campaignId: string, pairs: unknown[], dryRun: boolean): Promise<OcrImportResult['summary']> {
+  async importMaggioliOcr(campaignId: string, pairs: unknown[], dryRun: boolean, overwrite = false): Promise<OcrImportResult['summary']> {
     const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
     if (campaign.channelType !== 'POSTAL' && campaign.channelType !== 'SEND' && campaign.channelType !== 'PEC') {
@@ -4179,7 +4180,7 @@ export class CampaignsService {
     });
     const { toWrite, summary } = matchOcrImport(clean, recipients.map((r) => ({
       id: r.id, codiceFiscale: r.codiceFiscale, externalId: resolveExternalId(campaign, r),
-    })));
+    })), { overwrite });
     if (dryRun || toWrite.length === 0) return summary;
 
     const csvMapping = campaign.channelConfig?.['csvMapping'] as Record<string, unknown> | undefined;

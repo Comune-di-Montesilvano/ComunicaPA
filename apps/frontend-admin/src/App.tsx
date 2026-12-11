@@ -3172,6 +3172,7 @@ export function App(): React.JSX.Element {
   const [ocrImportPreview, setOcrImportPreview] = useState<Record<string, number> | null>(null);
   const [ocrImportBusy, setOcrImportBusy] = useState(false);
   const [ocrImportDone, setOcrImportDone] = useState(false);
+  const [ocrImportOverwrite, setOcrImportOverwrite] = useState(false);
   // External ID impostabile dal dettaglio notifica quando manca.
   const [notifExternalIdDraft, setNotifExternalIdDraft] = useState('');
   const [notifExternalIdSaving, setNotifExternalIdSaving] = useState(false);
@@ -7024,6 +7025,7 @@ export function App(): React.JSX.Element {
     setOcrImportCols({ cf: -1, ocr: -1 });
     setOcrImportPreview(null);
     setOcrImportDone(false);
+    setOcrImportOverwrite(false);
   };
 
   const handleOcrImportFile = async (file: File | undefined) => {
@@ -7036,12 +7038,15 @@ export function App(): React.JSX.Element {
 
   const handleOcrImportRun = async (dryRun: boolean) => {
     if (!campaign || !ocrImportCsv || ocrImportCols.cf < 0 || ocrImportCols.ocr < 0) return;
+    const sovrascritti = ocrImportPreview?.sovrascritti ?? 0;
+    if (!dryRun && ocrImportOverwrite && sovrascritti > 0
+      && !confirm(`Verrà sostituito l'OCR già presente su ${sovrascritti} destinatari con quello del CSV. Procedere?`)) return;
     setOcrImportBusy(true);
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/maggioli-ocr-import`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pairs: ocrPairs(ocrImportCsv, ocrImportCols.cf, ocrImportCols.ocr), dryRun }),
+        body: JSON.stringify({ pairs: ocrPairs(ocrImportCsv, ocrImportCols.cf, ocrImportCols.ocr), dryRun, overwrite: ocrImportOverwrite }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -14877,7 +14882,7 @@ export function App(): React.JSX.Element {
                   </div>
                   <div className="modal-body">
                     <p className="small text-muted">
-                      Carica un CSV con il codice fiscale / partita IVA e il codice OCR dell'atto. L'OCR viene scritto come External ID solo sui destinatari che non lo hanno; i valori già presenti non vengono toccati. Un codice fiscale presente più volte nella campagna, o con OCR diversi nel CSV, viene saltato.
+                      Carica un CSV con il codice fiscale / partita IVA e il codice OCR dell'atto. L'OCR viene scritto come External ID sui destinatari che non lo hanno; i valori già presenti non vengono toccati, salvo scegliere di sovrascrivere quelli diversi. Un codice fiscale presente più volte nella campagna, o con OCR diversi nel CSV, viene saltato.
                     </p>
                     <input type="file" accept=".csv,text/csv" className="form-control mb-3" disabled={ocrImportBusy} onChange={(e) => handleOcrImportFile(e.target.files?.[0])} />
                     {ocrImportCsv && (
@@ -14899,6 +14904,10 @@ export function App(): React.JSX.Element {
                           </div>
                         </div>
                         <p className="small text-muted mb-2">{ocrImportCsv.rows.length} righe nel file.</p>
+                        <div className="form-check mb-2">
+                          <input id="ocr_overwrite" type="checkbox" className="form-check-input" checked={ocrImportOverwrite} disabled={ocrImportBusy || ocrImportDone} onChange={(e) => { setOcrImportOverwrite(e.target.checked); setOcrImportPreview(null); }} />
+                          <label className="form-check-label small" htmlFor="ocr_overwrite">Sovrascrivi gli OCR già presenti diversi da quelli del CSV</label>
+                        </div>
                       </>
                     )}
                     {ocrImportPreview && (
@@ -14906,7 +14915,9 @@ export function App(): React.JSX.Element {
                         <strong>{ocrImportDone ? `OCR scritto su ${ocrImportPreview.daScrivere} destinatari.` : `Da scrivere: ${ocrImportPreview.daScrivere} destinatari.`}</strong>
                         <ul className="mb-0 mt-1">
                           <li>Già presenti (uguali): {ocrImportPreview.giaPresenti}</li>
-                          <li>Già presenti con OCR diverso (non toccati): {ocrImportPreview.diversi}</li>
+                          {ocrImportOverwrite
+                            ? <li>Già presenti con OCR diverso ({ocrImportDone ? 'sovrascritti' : 'da sovrascrivere'}, compresi sopra): {ocrImportPreview.sovrascritti ?? 0}</li>
+                            : <li>Già presenti con OCR diverso (non toccati): {ocrImportPreview.diversi}</li>}
                           <li>Codice fiscale non presente nella campagna: {ocrImportPreview.nonTrovati}</li>
                           <li>Codice fiscale ripetuto nella campagna: {ocrImportPreview.ambiguiCampagna}</li>
                           <li>Codice fiscale con OCR diversi nel CSV: {ocrImportPreview.ambiguiCsv}</li>
@@ -18840,11 +18851,13 @@ export function App(): React.JSX.Element {
                                   </button>
                                 </div>
                               )}
-                              {['SEND', 'POSTAL', 'PEC'].includes(campaign.channelType) && (maggioliSummary?.ocrMancanti ?? 0) > 0 && (
+                              {['SEND', 'POSTAL', 'PEC'].includes(campaign.channelType) && maggioliSummary && (
                                 <button
                                   className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-secondary"
                                   onClick={() => { resetOcrImport(); setOcrImportOpen(true); }}
-                                  title={`${maggioliSummary?.ocrMancanti} destinatari senza OCR: abbinalo da un CSV con codice fiscale/P.IVA e OCR`}
+                                  title={maggioliSummary.ocrMancanti > 0
+                                    ? `${maggioliSummary.ocrMancanti} destinatari senza OCR: abbinalo da un CSV con codice fiscale/P.IVA e OCR`
+                                    : 'Tutti i destinatari hanno l\'OCR: da un CSV con codice fiscale/P.IVA e OCR puoi sostituire quelli diversi'}
                                 >
                                   <Upload className="me-1" size={14} />Abbina OCR da CSV
                                 </button>

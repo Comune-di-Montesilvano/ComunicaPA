@@ -1009,7 +1009,8 @@ export class CampaignsController {
     @Req() req: Request & { user: JwtOperatorPayload },
   ) {
     const dryRun = dto.dryRun ?? false;
-    const summary = await this.campaignsService.importMaggioliOcr(id, dto.pairs, dryRun);
+    const overwrite = dto.overwrite ?? false;
+    const summary = await this.campaignsService.importMaggioliOcr(id, dto.pairs, dryRun, overwrite);
     if (!dryRun && summary.daScrivere > 0) {
       const campaign = await this.campaignsService.findOne(id).catch(() => null);
       await this.auditLogsService.log({
@@ -1017,7 +1018,7 @@ export class CampaignsController {
         campaignName: campaign ? campaign.name : null,
         operator: req.user.username,
         action: 'MAGGIOLI_OCR_IMPORT',
-        details: { ...summary },
+        details: { ...summary, overwrite },
       });
     }
     return summary;

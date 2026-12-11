@@ -39,9 +39,21 @@ describe('matchOcrImport', () => {
 
     expect(toWrite).toEqual([{ recipientId: 'r1', ocr: OCR_A }, { recipientId: 'r2', ocr: OCR_B }]);
     expect(summary).toEqual({
-      righeCsv: 10, daScrivere: 2, giaPresenti: 1, diversi: 1, nonTrovati: 1,
+      righeCsv: 10, daScrivere: 2, giaPresenti: 1, diversi: 1, sovrascritti: 0, nonTrovati: 1,
       ambiguiCampagna: 1, ambiguiCsv: 1, nonValidi: 2, senzaOcrDopo: 3,
     });
+  });
+
+  it('overwrite: sostituisce gli OCR diversi, lascia gli uguali e le ambiguità', () => {
+    const { toWrite, summary } = matchOcrImport([
+      ['RSSMRA80A01H501U', OCR_A],          // mancante → da scrivere
+      ['VRDLGI80A01H501E', OCR_A],          // già presente uguale: non riscritto
+      ['RSSMRA85M01H501Q', OCR_B],          // già presente diverso → sovrascritto
+      ['RRANGL74M28R701D', OCR_A],          // ambiguo in campagna: saltato anche con overwrite
+    ], recipients, { overwrite: true });
+
+    expect(toWrite).toEqual([{ recipientId: 'r1', ocr: OCR_A }, { recipientId: 'r4', ocr: OCR_B }]);
+    expect(summary).toMatchObject({ daScrivere: 2, giaPresenti: 1, diversi: 0, sovrascritti: 1, ambiguiCampagna: 1 });
   });
 
   it('stesso CF ripetuto nel CSV con lo stesso OCR: non è ambiguo', () => {

@@ -1,5 +1,6 @@
 import type AdmZip from 'adm-zip';
 import { provinciaDaCodiceCatastale } from './belfiore-provincia.js';
+import { cleanFullName } from '../common/full-name.util.js';
 
 /** Porting TS di reader.py + parse_localita di sendcsv (formato ZIP Maggioli). */
 
@@ -74,7 +75,7 @@ export function parseRubricaPec(text: string): MaggioliRecord[] {
         pec: fields[3].trim(),
         codiceFiscale: normalizeCodiceFiscale(fields[7]),
         tipo: tipoFromCf(normalizeCodiceFiscale(fields[7])),
-        nominativo: fields[9].trim(),
+        nominativo: cleanFullName(fields[9]),
         numeroProvvedimento: fields[10].trim(),
         dataEmissione: [fields[11], fields[12], fields[13]].map((f) => f.trim()).join('/'),
         oggetto: fields[14].trim(),
@@ -97,7 +98,7 @@ export function parseRubricaPec(text: string): MaggioliRecord[] {
         pec: fields[3].trim(),
         codiceFiscale: normalizeCodiceFiscale(fields[7]),
         tipo: tipoFromCf(normalizeCodiceFiscale(fields[7])),
-        nominativo: fields[9].trim(),
+        nominativo: cleanFullName(fields[9]),
         numeroProvvedimento: fields[10].trim(),
         dataEmissione: fields[11].trim(),
         oggetto: fields[12].trim(),
@@ -114,7 +115,7 @@ export function parseRubricaPec(text: string): MaggioliRecord[] {
       pec: fields[1].trim(),
       codiceFiscale: normalizeCodiceFiscale(fields[5]),
       tipo: tipoFromCf(normalizeCodiceFiscale(fields[5])),
-      nominativo: fields[7].trim(),
+      nominativo: cleanFullName(fields[7]),
       numeroProvvedimento: fields[8].trim(),
       dataEmissione: fields[9].trim(),
       oggetto: fields[10].trim(),
@@ -208,7 +209,7 @@ export function parsePagIndice(text: string): MaggioliRecord[] {
       pec: '',
       codiceFiscale: normalizeCodiceFiscale(row['cod. fisc. dest'] ?? ''),
       tipo: tipoFromCf(normalizeCodiceFiscale(row['cod. fisc. dest'] ?? '')),
-      nominativo: (row['destinatario'] ?? '').trim(),
+      nominativo: cleanFullName(row['destinatario']),
       // Solleciti: "Num. sollecito"/"Data sollecito" al posto delle colonne
       // degli avvisi. La loro colonna "Ocr" NON è il numero avviso pagoPA
       // (diverso dal QR su tutti i PDF verificati): non mappata.
