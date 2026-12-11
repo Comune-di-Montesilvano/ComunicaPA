@@ -192,7 +192,7 @@ fonte catalogo ufficiale `pagopa/pn-helpdesk-fe` `src/model/notification.ts`;
 i codici A/B/D/E (pre-esito, dematerializzazione) non si mostrano, l'esito
 arriva con `SEND_ANALOG_FEEDBACK`. I terminali non vengono ripollati:
 ripopolarli forzando `cost_calculated_at = NULL` (il sync li riprende a
-batch da 200 ogni 5 minuti, poi li richiude da solo).
+batch da 200 ogni 2 minuti, a rotazione per `send_last_checked_at`, poi li richiude da solo).
 
 ## SEND — tracking Poste delle raccomandate (v1.16.0)
 

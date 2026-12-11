@@ -102,7 +102,7 @@ describe('SendStatusSyncService', () => {
       return sqlHasRefused || (/send_status/i.test(sql) && paramsHaveRefused);
     });
     expect(excludesRefused).toBe(true);
-    expect(qb.orderBy).toHaveBeenCalledWith('attempt.created_at', 'ASC');
+    expect(qb.orderBy).toHaveBeenCalledWith('COALESCE(attempt.send_last_checked_at, attempt.created_at)', 'ASC');
   });
 
   it('resolveMissingIun: non fa nulla se PN risponde WAITING', async () => {
@@ -116,6 +116,7 @@ describe('SendStatusSyncService', () => {
     await service.resolveMissingIun();
 
     expect(mockRepo.save).not.toHaveBeenCalled();
+    expect(mockRepo.update).toHaveBeenCalledWith('a1', { sendLastCheckedAt: expect.any(Date) });
   });
 
   it('resolveMissingIun: rifiuto PN = invio fallito (attempt FAILED col motivo, destinatario FAILED, contatori, stato campagna)', async () => {
@@ -231,8 +232,62 @@ describe('SendStatusSyncService', () => {
     ]);
     expect(attempt.sendDigitalDomicile).toEqual({ type: 'PEC', address: 'x@pec.it', source: 'PLATFORM' });
     expect(qb.orderBy).toHaveBeenCalledWith(`CASE WHEN ${LEGACY_TIMELINE_SQL} THEN 1 ELSE 0 END`, 'ASC');
-    expect(qb.addOrderBy).toHaveBeenCalledWith('attempt.created_at', 'ASC');
+    expect(qb.addOrderBy).toHaveBeenCalledWith('COALESCE(attempt.send_last_checked_at, attempt.created_at)', 'ASC');
     expect(mockRepo.save).toHaveBeenCalledWith(attempt);
+  });
+
+  // Bug reale (10k SEND in 24 h, tutte ferme ad "Accettata" mentre su SEND
+  // avanzavano): ORDER BY created_at fisso + batch da 200 = i 200 attempt più
+  // vecchi non terminali (giorni in DELIVERING) ripescati a ogni giro, gli
+  // altri mai. send_last_checked_at avanza a ogni controllo, anche senza
+  // cambi e anche su errore, così il batch ruota su tutti.
+  it('updateStatuses: segna send_last_checked_at anche se lo stato non cambia', async () => {
+    const attempt: any = { id: 'a1', iun: 'IUN-1', sendStatus: 'DELIVERING', costCents: 100, costCalculatedAt: new Date('2026-01-02'), sendStatusUpdatedAt: new Date('2026-01-01'), sendStatusHistory: [], sendTimeline: [] };
+    mockRepo.createQueryBuilder.mockReturnValue(makeQueryBuilder([attempt]));
+    mockFetch.mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify({ notificationStatus: 'DELIVERING' })) });
+
+    await service.updateStatuses();
+
+    expect(mockRepo.save).not.toHaveBeenCalled();
+    expect(mockRepo.update).toHaveBeenCalledWith('a1', { sendLastCheckedAt: expect.any(Date) });
+  });
+
+  it('updateStatuses: segna send_last_checked_at anche su errore HTTP (non resta in testa per sempre)', async () => {
+    const attempt: any = { id: 'a1', iun: 'IUN-1', sendStatus: 'ACCEPTED' };
+    mockRepo.createQueryBuilder.mockReturnValue(makeQueryBuilder([attempt]));
+    mockFetch.mockResolvedValue({ ok: false, status: 429, text: () => Promise.resolve('Too Many Requests') });
+
+    await service.updateStatuses();
+
+    expect(mockRepo.update).toHaveBeenCalledWith('a1', { sendLastCheckedAt: expect.any(Date) });
+  });
+
+  it('resolveMissingIun: segna send_last_checked_at anche con PN in WAITING', async () => {
+    const attempt: any = { id: 'a1', iun: null, sendStatus: null, responsePayload: { notificationRequestId: 'req-1' } };
+    mockRepo.createQueryBuilder.mockReturnValue(makeQueryBuilder([attempt]));
+    mockFetch.mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify({ notificationRequestStatus: 'WAITING' })) });
+
+    await service.resolveMissingIun();
+
+    expect(mockRepo.update).toHaveBeenCalledWith('a1', { sendLastCheckedAt: expect.any(Date) });
+  });
+
+  it('handleCron: un giro alla volta (un giro sovrapposto riprenderebbe gli stessi attempt)', async () => {
+    let release!: () => void;
+    const spyResolve = jest.spyOn(service, 'resolveMissingIun')
+      .mockImplementationOnce(() => new Promise<void>((res) => { release = res; }))
+      .mockResolvedValue(undefined);
+    const spyUpdate = jest.spyOn(service, 'updateStatuses').mockResolvedValue(undefined);
+
+    const first = service.handleCron();
+    await service.handleCron();
+    expect(spyResolve).toHaveBeenCalledTimes(1);
+
+    release();
+    await first;
+    expect(spyUpdate).toHaveBeenCalledTimes(1);
+    await service.handleCron();
+    expect(spyResolve).toHaveBeenCalledTimes(2);
   });
 
   it('updateStatuses: calcola e salva cost_cents (base fee + analogico) da timeline PN', async () => {
@@ -454,7 +509,7 @@ describe('SendStatusSyncService', () => {
 
     expect(qb.orderBy).toHaveBeenCalledTimes(1);
     expect(qb.orderBy).toHaveBeenCalledWith(`CASE WHEN ${LEGACY_TIMELINE_SQL} THEN 1 ELSE 0 END`, 'ASC');
-    expect(qb.addOrderBy).toHaveBeenCalledWith('attempt.created_at', 'ASC');
+    expect(qb.addOrderBy).toHaveBeenCalledWith('COALESCE(attempt.send_last_checked_at, attempt.created_at)', 'ASC');
     expect(qb.orderBy.mock.invocationCallOrder[0]).toBeLessThan(qb.addOrderBy.mock.invocationCallOrder[0]);
     expect(qb.take).toHaveBeenCalledWith(200);
   });
