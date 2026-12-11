@@ -1,4 +1,4 @@
-import { extractSendStatusHistory, extractSendDigitalDomicile, extractSendAnalogCost, extractSendTimeline, extractSendPaymentNotice } from './send-status-history.util.js';
+import { extractSendStatusHistory, extractSendDigitalDomicile, extractSendAnalogCost, extractSendTimeline, extractSendPaymentNotice, sendStatusSince } from './send-status-history.util.js';
 
 describe('extractSendPaymentNotice', () => {
   it('primo avviso pagoPA tra destinatari e pagamenti; null senza pagamenti', () => {
@@ -161,5 +161,28 @@ describe('send-status-history.util', () => {
     it('timeline assente → array vuoto', () => {
       expect(extractSendTimeline({})).toEqual([]);
     });
+  });
+});
+
+describe('sendStatusSince', () => {
+  const history = [
+    { status: 'ACCEPTED', activeFrom: '2026-11-24T15:30:00Z' },
+    { status: 'DELIVERING', activeFrom: '2026-11-29T15:52:00Z' },
+  ];
+  const syncedAt = new Date('2026-11-29T15:55:14Z');
+
+  it('data di PN dello stato attuale, non quella del nostro sync', () => {
+    expect(sendStatusSince('DELIVERING', history, syncedAt)).toBe('2026-11-29T15:52:00.000Z');
+  });
+
+  it('stato ripetuto nello storico: vale l\'ultima occorrenza', () => {
+    const h = [...history, { status: 'DELIVERED', activeFrom: '2026-12-01T10:00:00Z' }, { status: 'DELIVERING', activeFrom: '2026-12-02T09:00:00Z' }];
+    expect(sendStatusSince('DELIVERING', h, syncedAt)).toBe('2026-12-02T09:00:00.000Z');
+  });
+
+  it('stato assente dallo storico o storico vuoto: ripiego su send_status_updated_at', () => {
+    expect(sendStatusSince('VIEWED', history, syncedAt)).toBe('2026-11-29T15:55:14.000Z');
+    expect(sendStatusSince('DELIVERING', null, syncedAt)).toBe('2026-11-29T15:55:14.000Z');
+    expect(sendStatusSince(null, history, null)).toBeNull();
   });
 });

@@ -437,6 +437,21 @@ function PostalLegalOutcomeBadge({ outcome, reason, postalStatus }: { outcome?: 
 // decorrono i SUOI termini: pagamento, ricorso, 90 giorni di un'ordinanza...).
 const RECIPIENT_DATE_HEADER_TITLE = "Data da cui decorrono i termini del destinatario (pagamento, ricorso, adempimento) — POSTAL: consegna o compiuta giacenza (solo esito Consegnato); SEND: perfezionamento, la prima tra presa visione e decorrenza termini (art. 26, c. 9 lett. b, D.L. 76/2020)";
 const SEND_ENTITY_DATE_HEADER_TITLE = "Data che conta per il Comune: messa a disposizione su SEND (art. 26, c. 9 lett. a e c. 10, D.L. 76/2020), salva da decadenze e interrompe la prescrizione. Non usarla per contare i termini del destinatario";
+// "Stato SEND dal": data di PN da cui vale lo stato attuale (storico stati),
+// non il momento in cui il nostro sync l'ha letto; gli eventi del percorso
+// dentro lo stesso stato non la spostano. Ultimo controllo nel tooltip.
+const SEND_STATUS_SINCE_TITLE = "Da quando la notifica è nello stato SEND attuale, secondo SEND. Gli eventi del percorso dentro lo stesso stato (es. stampa della raccomandata) non cambiano questa data. Passa il mouse sulla data per l'ultimo controllo su SEND";
+function sendLastCheckedLabel(at?: string | null): string {
+  return at ? `Ultimo controllo su SEND: ${new Date(at).toLocaleString('it-IT')}` : 'Non ancora ricontrollata su SEND';
+}
+function SendStatusSinceCell({ since, lastCheckedAt }: { since?: string | null; lastCheckedAt?: string | null }): React.JSX.Element {
+  return (
+    <td className="small text-muted text-nowrap" title={sendLastCheckedLabel(lastCheckedAt)}>
+      {since ? new Date(since).toLocaleString('it-IT') : '—'}
+    </td>
+  );
+}
+
 function LegalDateCell({ at }: { at?: string | null }): React.JSX.Element {
   if (!at) return <td className="small text-muted">—</td>;
   return <td className="small text-nowrap">{new Date(at).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' })}</td>;
@@ -1738,7 +1753,7 @@ export function App(): React.JSX.Element {
   const [notifDetail, setNotifDetail] = useState<{
     recipient: { id: string; codiceFiscale: string; fullName: string | null; email: string | null; pec: string | null; status: string; physicalAddress: { address: string; municipality: string; zip?: string; province?: string; foreignState?: string | null } | null; externalId?: string | null };
     campaign: { id: string; name: string; channelType: string; postalServiceType?: string | null; postalReturnReceipt?: boolean };
-    attempts: Array<{ attemptNumber: number; status: string; channelType: string; errorMessage: string | null; sentAt: string | null; createdAt: string; appIo: { attempted: false } | { attempted: true; success: boolean; error: string | null; messageId?: string | null }; appIoMessageId?: string | null; iun?: string | null; sendStatus?: string | null; sendStatusUpdatedAt?: string | null; sendStatusHistory?: Array<{ status: string; activeFrom: string }> | null; sendTimeline?: SendTimelineEvent[] | null; postalTrackingId?: string | null; postalStatus?: string | null; postalStatusUpdatedAt?: string | null; postalDeliveryStatus?: string | null; postalDeliveryCode?: number | null; postalDeliveryDate?: string | null; postalAcceptanceId?: string | null; postalStatusHistory?: Array<{ stato: string; rilevatoIl: string; codiceErrore?: string; descrizione?: string; statoConsegna?: string; codiceConsegna?: number }> | null; posteVerification?: { status: 'pending' | 'delivered' | 'returned' | 'gave_up'; trackingCode: string; checkCount: number; trackingUntil?: string | null; summary?: string | null; nextCheckAt: string | null; lastCheckedAt: string | null; lastError: string | null; deliveredAt: string | null; outcomeAt?: string | null; movements: Array<{ at: string; luogo: string; statoLavorazione: string; box: string; flagRitorno: boolean }> } | null; posteVerifications?: Array<{ status: 'pending' | 'delivered' | 'returned' | 'gave_up'; trackingCode: string; checkCount: number; trackingUntil?: string | null; summary?: string | null; nextCheckAt: string | null; lastCheckedAt: string | null; lastError: string | null; deliveredAt: string | null; outcomeAt?: string | null; movements: Array<{ at: string; luogo: string; statoLavorazione: string; box: string; flagRitorno: boolean }> }>; protocolNumber?: number | null; protocolYear?: number | null; protocolledAt?: string | null; costCents?: number | null; costCalculatedAt?: string | null; costBreakdown?: Record<string, unknown> | null }>;
+    attempts: Array<{ attemptNumber: number; status: string; channelType: string; errorMessage: string | null; sentAt: string | null; createdAt: string; appIo: { attempted: false } | { attempted: true; success: boolean; error: string | null; messageId?: string | null }; appIoMessageId?: string | null; iun?: string | null; sendStatus?: string | null; sendStatusUpdatedAt?: string | null; sendStatusSince?: string | null; sendLastCheckedAt?: string | null; sendStatusHistory?: Array<{ status: string; activeFrom: string }> | null; sendTimeline?: SendTimelineEvent[] | null; postalTrackingId?: string | null; postalStatus?: string | null; postalStatusUpdatedAt?: string | null; postalDeliveryStatus?: string | null; postalDeliveryCode?: number | null; postalDeliveryDate?: string | null; postalAcceptanceId?: string | null; postalStatusHistory?: Array<{ stato: string; rilevatoIl: string; codiceErrore?: string; descrizione?: string; statoConsegna?: string; codiceConsegna?: number }> | null; posteVerification?: { status: 'pending' | 'delivered' | 'returned' | 'gave_up'; trackingCode: string; checkCount: number; trackingUntil?: string | null; summary?: string | null; nextCheckAt: string | null; lastCheckedAt: string | null; lastError: string | null; deliveredAt: string | null; outcomeAt?: string | null; movements: Array<{ at: string; luogo: string; statoLavorazione: string; box: string; flagRitorno: boolean }> } | null; posteVerifications?: Array<{ status: 'pending' | 'delivered' | 'returned' | 'gave_up'; trackingCode: string; checkCount: number; trackingUntil?: string | null; summary?: string | null; nextCheckAt: string | null; lastCheckedAt: string | null; lastError: string | null; deliveredAt: string | null; outcomeAt?: string | null; movements: Array<{ at: string; luogo: string; statoLavorazione: string; box: string; flagRitorno: boolean }> }>; protocolNumber?: number | null; protocolYear?: number | null; protocolledAt?: string | null; costCents?: number | null; costCalculatedAt?: string | null; costBreakdown?: Record<string, unknown> | null }>;
     preview: { subject: string; bodyHtml?: string; bodyMarkdown?: string };
     appIoPreview: { subject: string; bodyHtml?: string; bodyMarkdown?: string } | null;
     downloads: Array<{ channel: string; attachmentIndex: number; downloadedAt: string }>;
@@ -3109,7 +3124,7 @@ export function App(): React.JSX.Element {
   // in uso per gli altri pannelli di dettaglio campagna.
   const [pendingPecReview, setPendingPecReview] = useState<Array<{ recipientId: string; fullName: string | null; codiceFiscale: string; pecOriginale: string | null; pecTrovata: string | null }>>([]);
   const [pecReviewResolving, setPecReviewResolving] = useState<string | null>(null);
-  const [recipientsPage, setRecipientsPage] = useState<{ page: number; pageSize: number; total: number; items: Array<{ id: string; fullName: string | null; codiceFiscale: string; email: string | null; pec: string | null; status: string; downloadCount: number; costCents?: number | null; iun?: string | null; sendStatus?: string | null; sendStatusUpdatedAt?: string | null; sendLegalAt?: string | null; sendEntityLegalAt?: string | null; postalStatus?: string | null; postalStatusUpdatedAt?: string | null; postalDeliveryStatus?: string | null; postalDeliveryCode?: number | null; postalDeliveryDate?: string | null; postalAcceptanceId?: string | null; posteVerificationStatus?: string | null; posteDeliveredAt?: string | null; legalOutcome?: string | null; legalOutcomeReason?: string | null; legalOutcomeAt?: string | null; sentAt?: string | null; firstReadAt?: string | null; attemptsCount?: number; lastError?: string | null; protocolNumber?: number | null; protocolYear?: number | null; inadCheck?: { found: boolean; diverted: boolean } | null; signatureCheck?: { valid: boolean; reason: string | null } | null }> } | null>(null);
+  const [recipientsPage, setRecipientsPage] = useState<{ page: number; pageSize: number; total: number; items: Array<{ id: string; fullName: string | null; codiceFiscale: string; email: string | null; pec: string | null; status: string; downloadCount: number; costCents?: number | null; iun?: string | null; sendStatus?: string | null; sendStatusUpdatedAt?: string | null; sendStatusSince?: string | null; sendLastCheckedAt?: string | null; sendLegalAt?: string | null; sendEntityLegalAt?: string | null; postalStatus?: string | null; postalStatusUpdatedAt?: string | null; postalDeliveryStatus?: string | null; postalDeliveryCode?: number | null; postalDeliveryDate?: string | null; postalAcceptanceId?: string | null; posteVerificationStatus?: string | null; posteDeliveredAt?: string | null; legalOutcome?: string | null; legalOutcomeReason?: string | null; legalOutcomeAt?: string | null; sentAt?: string | null; firstReadAt?: string | null; attemptsCount?: number; lastError?: string | null; protocolNumber?: number | null; protocolYear?: number | null; inadCheck?: { found: boolean; diverted: boolean } | null; signatureCheck?: { valid: boolean; reason: string | null } | null }> } | null>(null);
   const [recipientsSearch, setRecipientsSearch] = useState('');
   const [recipientsPageNum, setRecipientsPageNum] = useState(1);
   const [recipientsStatusFilter, setRecipientsStatusFilter] = useState('');
@@ -13938,6 +13953,21 @@ export function App(): React.JSX.Element {
                               <NotificationTimeline detail={notifDetail} labels={NOTIF_JOURNEY_LABELS} />
                             </section>
                             <aside className="nd-side" aria-label="Dati della notifica">
+                              {notifDetail.campaign.channelType === 'SEND' && (() => {
+                                const lastSend = [...notifDetail.attempts].filter((a) => a.channelType === 'SEND' && a.iun).sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
+                                if (!lastSend) return null;
+                                const since = lastSend.sendStatusSince ?? lastSend.sendStatusUpdatedAt;
+                                return (
+                                  <div>
+                                    <h4>Stato su SEND</h4>
+                                    <p className="d-flex align-items-center gap-2 flex-wrap">
+                                      <SendStatusBadge status={lastSend.sendStatus} />
+                                      {since && <span className="nd-kv">dal {new Date(since).toLocaleString('it-IT')}</span>}
+                                    </p>
+                                    <p className="text-muted nd-kv">{sendLastCheckedLabel(lastSend.sendLastCheckedAt)}</p>
+                                  </div>
+                                );
+                              })()}
                               {(notifDetail.recipient.physicalAddress || notifDetail.recipient.email || notifDetail.recipient.pec) && (
                                 <div>
                                   <h4>Recapito</h4>
@@ -14344,7 +14374,7 @@ export function App(): React.JSX.Element {
                                 <th>#</th><th>Stato</th><th>Canale</th><th>Data</th>
                                 {(notifDetail.attempts.some((a) => a.protocolNumber || a.appIoMessageId || (a.appIo?.attempted && a.appIo.messageId))) && <th>Protocollo</th>}
                                 {notifDetail.campaign.channelType === 'SEND' && (
-                                  <><th>IUN</th><th>Stato SEND</th><th>Aggiornato il</th></>
+                                  <><th>IUN</th><th>Stato SEND</th><th title={SEND_STATUS_SINCE_TITLE}>Stato SEND dal</th></>
                                 )}
                                 {notifDetail.campaign.channelType === 'POSTAL' && (
                                   <><th>Stato Documento</th><th>Recapito Poste</th><th>Aggiornato il</th></>
@@ -14405,7 +14435,7 @@ export function App(): React.JSX.Element {
                                       <>
                                         <td className="small fw-mono">{a.iun || '—'}</td>
                                         <td className="small"><SendStatusBadge status={a.sendStatus} /></td>
-                                        <td className="small text-muted">{a.sendStatusUpdatedAt ? new Date(a.sendStatusUpdatedAt).toLocaleString('it-IT') : '—'}</td>
+                                        <SendStatusSinceCell since={a.sendStatusSince ?? a.sendStatusUpdatedAt} lastCheckedAt={a.sendLastCheckedAt} />
                                       </>
                                     )}
                                     {notifDetail.campaign.channelType === 'POSTAL' && (
@@ -19264,9 +19294,9 @@ export function App(): React.JSX.Element {
                                          </th>
                                          <th title={SEND_ENTITY_DATE_HEADER_TITLE}>Notificata per l'ente</th>
                                          <th title={RECIPIENT_DATE_HEADER_TITLE}>Notificata per il destinatario{guidaLink(GUIDA_DATE_TERMINI)}</th>
-                                         <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSortRecipients('updatedAt')}>
+                                         <th style={{ cursor: 'pointer', userSelect: 'none' }} title={SEND_STATUS_SINCE_TITLE} onClick={() => handleSortRecipients('updatedAt')}>
                                            <div className="d-inline-flex align-items-center gap-1">
-                                             <span>Aggiornato il</span>
+                                             <span>Stato SEND dal</span>
                                              {recipientsSortBy === 'updatedAt' ? (
                                                recipientsSortDir === 'ASC' ? <ArrowUp size={12} className="text-primary" /> : <ArrowDown size={12} className="text-primary" />
                                              ) : (
@@ -19460,7 +19490,7 @@ export function App(): React.JSX.Element {
                                           <td className="small"><SendStatusBadge status={r.sendStatus} /></td>
                                           <LegalDateCell at={r.sendEntityLegalAt} />
                                           <LegalDateCell at={r.sendLegalAt} />
-                                          <td className="small text-muted">{r.sendStatusUpdatedAt ? new Date(r.sendStatusUpdatedAt).toLocaleString('it-IT') : '—'}</td>
+                                          <SendStatusSinceCell since={r.sendStatusSince ?? r.sendStatusUpdatedAt} lastCheckedAt={r.sendLastCheckedAt} />
                                           {costCell}
                                         </>
                                       ) : campaign.channelType === 'POSTAL' ? (

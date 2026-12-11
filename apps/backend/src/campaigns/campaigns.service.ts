@@ -32,6 +32,7 @@ import { reportPhysicalAddress, resolvePaymentData, resolvePhysicalAddress } fro
 import { maggioliFromPec, maggioliFromPostal, maggioliFromSend, protocolOf, sendDeliveryKind, sendRegisteredLetterOf, type MaggioliExport, type MaggioliPecRow } from './maggioli-export.util.js';
 import { matchOcrImport, type OcrImportResult } from './maggioli-ocr-import.util.js';
 import { cleanFullName } from '../common/full-name.util.js';
+import { sendStatusSince } from '../channels/send/send-status-history.util.js';
 import type { CreateCampaignDto } from './dto/create-campaign.dto.js';
 import type { UpdateCampaignDto } from './dto/update-campaign.dto.js';
 import type { UpdateCampaignContentDto } from './dto/update-campaign-content.dto.js';
@@ -3464,6 +3465,8 @@ export class CampaignsService {
           item.iun = latest.iun;
           item.sendStatus = latest.sendStatus;
           item.sendStatusUpdatedAt = latest.sendStatusUpdatedAt;
+          item.sendStatusSince = sendStatusSince(latest.sendStatus, latest.sendStatusHistory, latest.sendStatusUpdatedAt);
+          item.sendLastCheckedAt = latest.sendLastCheckedAt;
           item.sendLegalAt = sendLegalDateOf(latest.sendStatusHistory);
           item.sendEntityLegalAt = sendEntityLegalDateOf(latest.sendStatusHistory);
           const protoFallback = protocolByRecipient.get(item.id);
