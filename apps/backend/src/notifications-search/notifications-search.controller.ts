@@ -2,8 +2,32 @@ import { BadRequestException, Controller, Get, HttpCode, Param, ParseIntPipe, Pa
 import type { Request, Response } from 'express';
 import type { JwtOperatorPayload } from '@comunicapa/shared-types';
 import { Roles } from '../auth/decorators/roles.decorator.js';
-import { NotificationsSearchService, POSTE_VERIFICATION_FILTERS, type PosteVerificationFilter } from './notifications-search.service.js';
+import { NotificationsSearchService, POSTE_VERIFICATION_FILTERS, type PosteVerificationFilter, type SearchFilters } from './notifications-search.service.js';
 import { parseTaxonomyFilter } from '../campaigns/global-stats.util.js';
+
+// Solo stringhe: un parametro ripetuto (?status=a&status=b) arriva come array, scartato.
+function str(v: unknown): string | undefined {
+  return typeof v === 'string' && v ? v : undefined;
+}
+
+function searchFiltersOf(q: Record<string, unknown>): Omit<SearchFilters, 'page' | 'pageSize'> {
+  const taxonomy = parseTaxonomyFilter(str(q['taxonomyCode']));
+  if (taxonomy === null) throw new BadRequestException('taxonomyCode non valido (6 cifre + P/N)');
+  const posteVerification = str(q['posteVerification']);
+  return {
+    query: str(q['query']),
+    codiceFiscale: str(q['codiceFiscale']),
+    campaignId: str(q['campaignId']),
+    channelType: str(q['channelType']),
+    taxonomyCode: taxonomy,
+    createdBy: str(q['createdBy']),
+    status: str(q['status']),
+    sendStatus: str(q['sendStatus']),
+    dateFrom: str(q['dateFrom']),
+    dateTo: str(q['dateTo']),
+    posteVerification: POSTE_VERIFICATION_FILTERS.includes(posteVerification as PosteVerificationFilter) ? (posteVerification as PosteVerificationFilter) : undefined,
+  };
+}
 
 @Controller('admin/notifications-search')
 @Roles('user', 'admin')
@@ -25,23 +49,22 @@ export class NotificationsSearchController {
     @Query('posteVerification') posteVerification?: string,
     @Query('createdBy') createdBy?: string,
     @Query('taxonomyCode') taxonomyCode?: string,
+    @Query('sendStatus') sendStatus?: string,
   ) {
-    const taxonomy = parseTaxonomyFilter(taxonomyCode);
-    if (taxonomy === null) throw new BadRequestException('taxonomyCode non valido (6 cifre + P/N)');
     return this.svc.search({
-      query,
-      codiceFiscale,
-      campaignId,
-      channelType,
-      taxonomyCode: taxonomy,
-      createdBy,
-      status,
-      dateFrom,
-      dateTo,
-      posteVerification: POSTE_VERIFICATION_FILTERS.includes(posteVerification as PosteVerificationFilter) ? (posteVerification as PosteVerificationFilter) : undefined,
+      ...searchFiltersOf({ query, codiceFiscale, campaignId, channelType, status, dateFrom, dateTo, posteVerification, createdBy, taxonomyCode, sendStatus }),
       page: Math.max(1, parseInt(page, 10) || 1),
       pageSize: Math.min(200, Math.max(1, parseInt(pageSize, 10) || 20)),
     }, req.user);
+  }
+
+  /** Valori presenti e conteggi per Canale/Stato/Stato SEND/Tassonomia, sugli altri filtri attivi. */
+  @Get('filter-options')
+  filterOptions(
+    @Req() req: Request & { user: JwtOperatorPayload },
+    @Query() q: Record<string, string | undefined>,
+  ) {
+    return this.svc.filterOptions(searchFiltersOf(q), req.user);
   }
 
   @Get(':recipientId')

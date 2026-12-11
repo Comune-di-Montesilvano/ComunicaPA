@@ -3,7 +3,7 @@ import { sendStatusSince } from '../channels/send/send-status-history.util.js';
 import { externalIdColumnOfCampaignSql, identifierSearchSql } from '../campaigns/recipient-identifier-search.util.js';
 import { resolveExternalId } from '../channels/external-id-mapping.util.js';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Repository, type EntityManager, type QueryRunner } from 'typeorm';
 import { Recipient } from '../entities/recipient.entity.js';
 import { NotificationAttempt } from '../entities/notification-attempt.entity.js';
 import { DownloadEvent } from '../entities/download-event.entity.js';
@@ -27,6 +27,36 @@ import { sendCancelBlockReason } from '../channels/send/send-cancel.util.js';
 const READ_STATUS_CHANNELS_SQL = "campaign.channelType IN ('EMAIL', 'PEC', 'APP_IO')";
 const RECIPIENT_HAS_DOWNLOAD_SQL = '(recipient.download_count > 0 OR EXISTS (SELECT 1 FROM download_events de_x WHERE de_x.recipient_id = recipient.id))';
 const READ_STATUS_CHANNELS = ['EMAIL', 'PEC', 'APP_IO'];
+
+// Ultimo tentativo del destinatario (subquery correlata: usa l'indice
+// recipient_id + attempt_number DESC, niente DISTINCT ON su tutta la tabella).
+const LATEST_SEND_STATUS_SQL = '(SELECT na_ls.send_status FROM notification_attempts na_ls WHERE na_ls.recipient_id = recipient.id ORDER BY na_ls.attempt_number DESC LIMIT 1)';
+const LATEST_IUN_SQL = '(SELECT na_li.iun FROM notification_attempts na_li WHERE na_li.recipient_id = recipient.id ORDER BY na_li.attempt_number DESC LIMIT 1)';
+const ANY_PROTOCOL_SQL = 'EXISTS (SELECT 1 FROM notification_attempts na_pr WHERE na_pr.recipient_id = recipient.id AND na_pr.protocol_number IS NOT NULL)';
+
+/**
+ * Stato come lo vede l'operatore, stesso criterio del dettaglio campagna:
+ * canali digitali "read" se inviato e scaricato; SEND con gli stati derivati
+ * (send-recipient-status.ts del frontend, SEND_RECIPIENT_STATUS_SQL di
+ * campaigns.service.ts): protocollata, richiesta inviata (senza IUN),
+ * depositata (con IUN). Usato per filtro, conteggi e colonna Stato.
+ */
+const DISPLAY_STATUS_SQL = `(CASE
+  WHEN ${READ_STATUS_CHANNELS_SQL} AND recipient.status = 'sent' AND ${RECIPIENT_HAS_DOWNLOAD_SQL} THEN 'read'
+  WHEN campaign.channelType = 'SEND' AND recipient.status = 'sent' AND ${LATEST_IUN_SQL} IS NOT NULL THEN 'send_deposited'
+  WHEN campaign.channelType = 'SEND' AND recipient.status = 'sent' THEN 'send_requested'
+  WHEN campaign.channelType = 'SEND' AND recipient.status = 'queued' AND ${ANY_PROTOCOL_SQL} THEN 'send_protocolled'
+  ELSE recipient.status::text END)`;
+const SEND_TAXONOMY_SQL = "(campaign.channelConfig ->> 'taxonomyCode')";
+
+export type SearchFacet = 'channelType' | 'status' | 'sendStatus' | 'taxonomyCode';
+export interface SearchFilterOptionsDto {
+  channels: Array<{ value: string; count: number }>;
+  statuses: Array<{ value: string; count: number }>;
+  /** Stato della notifica su SEND (ultimo tentativo); vuoto se nessuna campagna SEND tra i risultati. */
+  sendStatuses: Array<{ value: string; count: number }>;
+  taxonomies: Array<{ value: string; count: number }>;
+}
 
 /** Stato del bottone "Annulla notifica SEND" nel dettaglio (vedi cancelSendNotification). */
 export function sendCancelState(
@@ -68,6 +98,8 @@ export interface SearchFilters {
   taxonomyCode?: string;
   createdBy?: string;
   status?: string;
+  /** Stato SEND (notificationStatus PN dell'ultimo tentativo): solo campagne SEND. */
+  sendStatus?: string;
   dateFrom?: string;
   dateTo?: string;
   posteVerification?: PosteVerificationFilter;
@@ -86,6 +118,8 @@ export interface SearchRowDto {
   createdAt: string;
   /** Verifica consegna su tracking Poste dell'ultimo attempt; delivered solo se GlobalCom è ancora NonConsegnato. */
   posteVerificationStatus: string | null;
+  /** Solo SEND: stato della notifica su SEND (ultimo tentativo). */
+  sendStatus: string | null;
 }
 
 @Injectable()
@@ -107,10 +141,16 @@ export class NotificationsSearchService {
     @Optional() private readonly auditLogs?: AuditLogsService,
   ) {}
 
-  async search(filters: SearchFilters, requester: CampaignRequester): Promise<{ rows: SearchRowDto[]; total: number }> {
-    const qb = this.recipientRepo
-      .createQueryBuilder('recipient')
-      .leftJoinAndSelect('recipient.campaign', 'campaign');
+  /**
+   * Query dei destinatari con tutti i filtri della ricerca. `omit` esclude un
+   * filtro: i conteggi di ogni tendina (filterOptions) si calcolano con gli
+   * altri filtri attivi ma non col proprio, così la tendina mostra solo i
+   * valori presenti e resta possibile cambiare scelta.
+   */
+  private buildSearchQuery(filters: Omit<SearchFilters, 'page' | 'pageSize'>, requester: CampaignRequester, omit?: SearchFacet) {
+    // Conteggi (omit valorizzato): join senza select, la select la imposta filterOptions.
+    const base = this.recipientRepo.createQueryBuilder('recipient');
+    const qb = omit ? base.leftJoin('recipient.campaign', 'campaign') : base.leftJoinAndSelect('recipient.campaign', 'campaign');
 
     // Destinatari di bozze altrui esclusi (stessa regola di CampaignsService.findAll).
     const visible = visibleCampaignSql('campaign', requester);
@@ -146,22 +186,22 @@ export class NotificationsSearchService {
     if (createdByText) {
       qb.andWhere('campaign.createdBy = :createdBy', { createdBy: createdByText });
     }
-    if (filters.status === 'read') {
-      qb.andWhere('recipient.status = :status', { status: 'sent' });
-      qb.andWhere(`(${READ_STATUS_CHANNELS_SQL} AND ${RECIPIENT_HAS_DOWNLOAD_SQL})`);
-    } else if (filters.status) {
-      qb.andWhere('recipient.status = :status', { status: filters.status });
-      // "Inviato" = inviato e, se canale digitale, non ancora letto.
-      if (filters.status === 'sent') qb.andWhere(`NOT (${READ_STATUS_CHANNELS_SQL} AND ${RECIPIENT_HAS_DOWNLOAD_SQL})`);
+    // "Inviato" = inviato e, se canale digitale, non ancora letto; per SEND
+    // gli stati derivati (DISPLAY_STATUS_SQL).
+    if (filters.status && omit !== 'status') {
+      qb.andWhere(`${DISPLAY_STATUS_SQL} = :status`, { status: filters.status });
     }
-    if (filters.channelType) {
+    if (filters.channelType && omit !== 'channelType') {
       qb.andWhere('campaign.channelType = :channelType', { channelType: filters.channelType });
     }
-    if (filters.taxonomyCode) {
+    if (filters.taxonomyCode && omit !== 'taxonomyCode') {
       qb.andWhere(
-        "campaign.channelType = 'SEND' AND (campaign.channelConfig ->> 'taxonomyCode') = :taxonomyCode",
+        `campaign.channelType = 'SEND' AND ${SEND_TAXONOMY_SQL} = :taxonomyCode`,
         { taxonomyCode: filters.taxonomyCode },
       );
+    }
+    if (filters.sendStatus && omit !== 'sendStatus') {
+      qb.andWhere(`campaign.channelType = 'SEND' AND ${LATEST_SEND_STATUS_SQL} = :sendStatus`, { sendStatus: filters.sendStatus });
     }
     if (filters.dateFrom) {
       qb.andWhere('recipient.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
@@ -182,11 +222,81 @@ export class NotificationsSearchService {
       }
     }
 
-    qb.orderBy('recipient.createdAt', 'DESC')
+    return qb;
+  }
+
+  /**
+   * Valori presenti per Canale, Stato, Stato SEND e Tassonomia SEND, con i
+   * conteggi, sugli altri filtri attivi (vedi buildSearchQuery). Es. filtro
+   * "oggi" con solo invii SEND → Canale offre solo SEND.
+   */
+  async filterOptions(filters: Omit<SearchFilters, 'page' | 'pageSize'>, requester: CampaignRequester): Promise<SearchFilterOptionsDto> {
+    const facet = async (omit: SearchFacet, expr: string, sendOnly = false): Promise<Array<{ value: string; count: number }>> => {
+      const qb = this.buildSearchQuery(filters, requester, omit)
+        .select(expr, 'value')
+        .addSelect('COUNT(recipient.id)', 'count');
+      if (sendOnly) qb.andWhere("campaign.channelType = 'SEND'");
+      // Niente `expr IS NOT NULL` in WHERE: ricalcolerebbe le subquery dello
+      // stato su ogni riga (≈2x il tempo su 80k destinatari); il gruppo NULL si scarta qui.
+      const rows = (await this.withoutJit((runner) => {
+        if (runner) qb.setQueryRunner(runner);
+        return qb.groupBy(expr).getRawMany<{ value: string | null; count: string }>();
+      })) ?? [];
+      return rows
+        .filter((r): r is { value: string; count: string } => r.value !== null && r.value !== '')
+        .map((r) => ({ value: r.value, count: Number(r.count) }))
+        .sort((a, b) => b.count - a.count);
+    };
+    const [channels, statuses, sendStatuses, taxonomies] = await Promise.all([
+      facet('channelType', 'campaign.channelType'),
+      facet('status', DISPLAY_STATUS_SQL),
+      facet('sendStatus', LATEST_SEND_STATUS_SQL, true),
+      facet('taxonomyCode', SEND_TAXONOMY_SQL, true),
+    ]);
+    return { channels, statuses, sendStatuses, taxonomies };
+  }
+
+  /**
+   * Conteggi senza JIT di Postgres (attivo di default in postgres:18): su
+   * 80k destinatari la compilazione costava ~300 ms a query contro ~100 ms
+   * di esecuzione (benchmark della v1.32.2). SET LOCAL vale solo nella
+   * transazione della query; dentro una transazione già aperta (test di
+   * integrazione) si usa quella. Senza connessione (mock) esegue e basta.
+   */
+  private async withoutJit<T>(run: (runner?: QueryRunner) => Promise<T>): Promise<T> {
+    const manager = this.recipientRepo.manager as EntityManager | undefined;
+    if (!manager?.connection) return run();
+    const existing = manager.queryRunner;
+    if (existing?.isTransactionActive) {
+      await existing.query('SET LOCAL jit = off');
+      return run(existing);
+    }
+    const runner = manager.connection.createQueryRunner();
+    try {
+      await runner.startTransaction();
+      await runner.query('SET LOCAL jit = off');
+      const result = await run(runner);
+      await runner.commitTransaction();
+      return result;
+    } catch (err) {
+      if (runner.isTransactionActive) await runner.rollbackTransaction();
+      throw err;
+    } finally {
+      await runner.release();
+    }
+  }
+
+  async search(filters: SearchFilters, requester: CampaignRequester): Promise<{ rows: SearchRowDto[]; total: number }> {
+    const qb = this.buildSearchQuery(filters, requester)
+      .orderBy('recipient.createdAt', 'DESC')
       .skip((filters.page - 1) * filters.pageSize)
       .take(filters.pageSize);
 
-    const [rows, total] = await qb.getManyAndCount();
+    const [rows, total] = await this.withoutJit((runner) => {
+      if (runner) qb.setQueryRunner(runner);
+      return qb.getManyAndCount();
+    });
+    const sendInfo = await this.loadSendRowInfo(rows.filter((r) => r.campaign.channelType === 'SEND').map((r) => r.id));
     const posteByRecipient = await this.loadLatestPosteStatus(rows.map((r) => r.id));
     const digitalSentIds = rows.filter((r) => r.status === 'sent' && READ_STATUS_CHANNELS.includes(r.campaign.channelType)).map((r) => r.id);
     const withDownloadEvent = new Set(
@@ -194,10 +304,17 @@ export class NotificationsSearchService {
         ? ((await this.downloadEventRepo.find({ where: { recipientId: In(digitalSentIds) }, select: { recipientId: true } })) ?? []).map((d) => d.recipientId)
         : [],
     );
-    const effectiveStatus = (r: Recipient): string =>
-      r.status === 'sent' && READ_STATUS_CHANNELS.includes(r.campaign.channelType) && ((r.downloadCount ?? 0) > 0 || withDownloadEvent.has(r.id))
+    const effectiveStatus = (r: Recipient): string => {
+      if (r.campaign.channelType === 'SEND') {
+        const info = sendInfo.get(r.id);
+        if (r.status === 'sent') return info?.iun ? 'send_deposited' : 'send_requested';
+        if (r.status === 'queued' && info?.protocolled) return 'send_protocolled';
+        return r.status;
+      }
+      return r.status === 'sent' && READ_STATUS_CHANNELS.includes(r.campaign.channelType) && ((r.downloadCount ?? 0) > 0 || withDownloadEvent.has(r.id))
         ? 'read'
         : r.status;
+    };
 
     return {
       rows: rows.map((r) => ({
@@ -210,9 +327,24 @@ export class NotificationsSearchService {
         status: effectiveStatus(r),
         createdAt: r.createdAt.toISOString(),
         posteVerificationStatus: posteByRecipient.get(r.id) ?? null,
+        sendStatus: sendInfo.get(r.id)?.sendStatus ?? null,
       })),
       total,
     };
+  }
+
+  /** SEND: IUN e stato dell'ultimo tentativo, protocollo su qualunque tentativo (come DISPLAY_STATUS_SQL). */
+  private async loadSendRowInfo(recipientIds: string[]): Promise<Map<string, { iun: string | null; sendStatus: string | null; protocolled: boolean }>> {
+    if (recipientIds.length === 0) return new Map();
+    const rows: Array<{ recipientId: string; iun: string | null; sendStatus: string | null; protocolled: boolean }> = (await this.attemptRepo.query(
+      `SELECT DISTINCT ON (na.recipient_id) na.recipient_id AS "recipientId", na.iun AS "iun", na.send_status AS "sendStatus",
+         EXISTS (SELECT 1 FROM notification_attempts p WHERE p.recipient_id = na.recipient_id AND p.protocol_number IS NOT NULL) AS "protocolled"
+       FROM notification_attempts na
+       WHERE na.recipient_id = ANY($1::uuid[])
+       ORDER BY na.recipient_id, na.attempt_number DESC`,
+      [recipientIds],
+    )) ?? [];
+    return new Map(rows.map((r) => [r.recipientId, { iun: r.iun, sendStatus: r.sendStatus, protocolled: !!r.protocolled }]));
   }
 
   /** Stato verifica Poste dell'ultimo attempt per destinatario; delivered conta solo se GlobalCom è ancora NonConsegnato. */
