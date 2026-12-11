@@ -31,6 +31,7 @@ import { resolveSecondaryAppIoConfig } from '../channels/secondary-channels.util
 import { reportPhysicalAddress, resolvePaymentData, resolvePhysicalAddress } from '../channels/payment-config.util.js';
 import { maggioliFromPec, maggioliFromPostal, maggioliFromSend, protocolOf, sendDeliveryKind, sendRegisteredLetterOf, type MaggioliExport, type MaggioliPecRow } from './maggioli-export.util.js';
 import { matchOcrImport, type OcrImportResult } from './maggioli-ocr-import.util.js';
+import { cleanFullName } from '../common/full-name.util.js';
 import type { CreateCampaignDto } from './dto/create-campaign.dto.js';
 import type { UpdateCampaignDto } from './dto/update-campaign.dto.js';
 import type { UpdateCampaignContentDto } from './dto/update-campaign-content.dto.js';
@@ -537,7 +538,7 @@ export class CampaignsService {
       codiceFiscale: data.codiceFiscale,
       email: data.email ?? null,
       pec: data.pec ?? null,
-      fullName: data.fullName ?? null,
+      fullName: cleanFullName(data.fullName) || null,
       extraData: data.extraData,
       status: RecipientStatus.PENDING,
     });
@@ -587,7 +588,7 @@ export class CampaignsService {
           codiceFiscale: cf,
           email: row['email']?.trim() || null,
           pec: row['pec']?.trim() || null,
-          fullName: row['full_name']?.trim() || null,
+          fullName: cleanFullName(row['full_name']) || null,
           extraData,
           status: RecipientStatus.PENDING,
           signatureCheck: carriedSignatureChecks?.get(this.signatureCheckKey(campaign, extraData)) ?? null,

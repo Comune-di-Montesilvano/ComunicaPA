@@ -197,6 +197,14 @@ describe('parsePagIndice', () => {
     expect(records[0].codiceFiscale).toBe('02333900682');
   });
 
+  it('"destinatario" con a capo escapato (\n letterale): nominativo su una riga', () => {
+    const csv = [
+      "'nome file;'destinatario;'cod. fisc. dest;'indirizzo;'indirizzo parte 2;'localita;'comune;'stato estero;'Ocr int;'Ocr rid;'Num. provv;'Data emissione;'ocr notifica",
+      "'DOC_5.pdf;'IMPERSONALMENTE E COLLETTIVAMENTE\\nAGLI EREDI DI ROSSI MARIO;'RSSMRA80A01H501U;'VIA MILANO 5;';'00067 MORLUPO RM;';';'301000000000000002;'RAV124;'98;'01/02/2026;'5890000000049996",
+    ].join('\n');
+    expect(parsePagIndice(csv)[0].nominativo).toBe('IMPERSONALMENTE E COLLETTIVAMENTE AGLI EREDI DI ROSSI MARIO');
+  });
+
   // Export Maggioli più recenti: stesse colonne, celle quotate come formula
   // Excel ="valore" o tra semplici virgolette "valore", con ';' finale.
   const HEADER_QUOTED = ['nome file', 'destinatario', 'cod. fisc. dest', 'indirizzo', 'indirizzo parte 2', 'localita', 'comune', 'stato estero', 'Ocr int', 'Ocr rid', 'Num. provv', 'Data emissione', 'ocr notifica'];
