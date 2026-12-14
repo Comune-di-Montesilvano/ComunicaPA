@@ -201,7 +201,7 @@ export class SendDispatchService {
     // riscontrato in produzione: "PhysicalAddress cannot be null". Configurabile
     // per campagna (colonne CSV), analogo a paymentConfig.
     const physicalAddressConfig = cfg['physicalAddressConfig'] as Record<string, unknown> | undefined;
-    const physicalAddress = resolvePhysicalAddress(recipient, physicalAddressConfig);
+    const physicalAddress = resolvePhysicalAddress(recipient, physicalAddressConfig, { forSend: true });
 
     const abbreviationsRaw = await this.settings.get<string>('notifiche.denominazioneAbbreviations');
     let abbreviations: DenominazioneAbbreviation[] = [];
