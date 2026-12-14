@@ -436,7 +436,9 @@ export class NotificationsSearchService {
     // fisico era già risolvibile da extraData) — stessa risoluzione colonne
     // usata realmente all'invio da PostalStrategy/SendDispatchService.
     const physicalAddressConfig = recipient.campaign.channelConfig?.['physicalAddressConfig'] as Record<string, unknown> | undefined;
-    const resolvedAddress = resolvePhysicalAddress(recipient, physicalAddressConfig);
+    const resolvedAddress = resolvePhysicalAddress(recipient, physicalAddressConfig, {
+      forSend: recipient.campaign.channelType === 'SEND',
+    });
 
     const paymentConfig = recipient.campaign.channelConfig?.['paymentConfig'] as Record<string, unknown> | undefined;
     const payment = resolvePaymentData(recipient, paymentConfig);

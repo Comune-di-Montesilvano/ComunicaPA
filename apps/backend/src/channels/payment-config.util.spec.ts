@@ -201,6 +201,44 @@ describe('resolvePhysicalAddress', () => {
     expect(result?.zip).toBeUndefined();
   });
 
+  it('per SEND (forSend) inoltra zip e province anche per una riga estera (spec PN NotificationPhysicalAddress)', () => {
+    const recipient = makeRecipient({
+      indirizzo: 'Av. 108 Urb. Ejemplo',
+      comune: 'Valencia',
+      cap: '2001',
+      prov: 'Carabobo',
+      paese: 'venezuela',
+    });
+    const result = resolvePhysicalAddress(recipient, {
+      enabled: true,
+      addressColumn: 'indirizzo',
+      municipalityColumn: 'comune',
+      zipColumn: 'cap',
+      provinceColumn: 'prov',
+      countryColumn: 'paese',
+    }, { forSend: true });
+    expect(result).toEqual({
+      address: 'Av. 108 Urb. Ejemplo',
+      municipality: 'Valencia',
+      zip: '2001',
+      province: 'Carabobo',
+      foreignState: 'Venezuela',
+    });
+  });
+
+  it('per SEND (forSend) una riga estera senza zip/province resta valida (facoltativi per l\'estero)', () => {
+    const recipient = makeRecipient({ indirizzo: 'Rue Dodonee 132', comune: 'Uccle', paese: 'belgio' });
+    const result = resolvePhysicalAddress(recipient, {
+      enabled: true,
+      addressColumn: 'indirizzo',
+      municipalityColumn: 'comune',
+      zipColumn: 'cap',
+      provinceColumn: 'prov',
+      countryColumn: 'paese',
+    }, { forSend: true });
+    expect(result).toEqual({ address: 'Rue Dodonee 132', municipality: 'Uccle', foreignState: 'Belgio' });
+  });
+
   it('non valorizza foreignState se countryColumn risolve a Italia', () => {
     const recipient = makeRecipient({
       indirizzo: 'Via Roma 1', comune: 'Roma', prov: 'RM', paese: 'Italia',

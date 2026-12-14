@@ -160,6 +160,7 @@ export function reportPhysicalAddress(
 export function resolvePhysicalAddress(
   recipient: Recipient,
   physicalAddressConfig: PhysicalAddressConfig | undefined,
+  opts: { forSend?: boolean } = {},
 ): ResolvedPhysicalAddress | null {
   if (!physicalAddressConfig || !physicalAddressConfig.enabled) return null;
 
@@ -178,6 +179,22 @@ export function resolvePhysicalAddress(
 
   // Per gli indirizzi italiani (!isForeign), la provincia a 2 lettere è OBBLIGATORIA.
   if (!isForeign && !province) return null;
+
+  // SEND segue la spec PN (NotificationPhysicalAddress, pn-delivery
+  // schemas-pn-notification.yaml): zip (max 15, `^(\w|\ |\-)*$`, "in caso di
+  // invio estero diventa facoltativo") e province (testo libero) valgono
+  // anche per l'estero — scartarli lascia al normalizzatore PN solo
+  // via+città e l'indirizzo viene rifiutato come "non-mailable" (caso reale
+  // Venezuela). Il filtro sotto resta per GlobalCom (POSTAL) e le altre viste.
+  if (opts.forSend) {
+    return {
+      address,
+      municipality,
+      ...(zip ? { zip } : {}),
+      ...(province ? { province } : {}),
+      ...(isForeign ? { foreignState } : {}),
+    };
+  }
 
   return {
     address,
