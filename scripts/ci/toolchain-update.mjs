@@ -36,18 +36,41 @@ export function pickTarget({ pinned, versions, time, now, cooldownDays }) {
   return null;
 }
 
+/**
+ * Dati del registry (rete, non fidati) prima di finire in file o in $GITHUB_OUTPUT: solo la
+ * forma attesa, mai a capo (un "\n" in $GITHUB_OUTPUT aggiungerebbe output falsi, es. automerge).
+ */
+const SAFE = {
+  version: STABLE,
+  sha256: /^[0-9a-f]{64}$/,
+  sha512hex: /^[0-9a-f]{128}$/,
+  published: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/,
+};
+export function safe(kind, value) {
+  const v = String(value ?? '');
+  if (!SAFE[kind].test(v)) throw new Error(`${kind} inatteso dal registry: ${JSON.stringify(v).slice(0, 80)}`);
+  return v;
+}
+
+/** Tarball solo dal registry npm (dist.tarball è un dato del registry stesso). */
+export function tarballUrl(tool, version, url) {
+  const expected = `https://registry.npmjs.org/${tool}/-/${tool}-${safe('version', version)}.tgz`;
+  if (url !== expected) throw new Error(`dist.tarball inatteso: ${url} (atteso ${expected})`);
+  return expected;
+}
+
 /** "sha512-<base64>" → hex (formato di packageManager `pnpm@X+sha512.<hex>`). */
 export function integrityHex(integrity) {
   const m = /^sha512-([A-Za-z0-9+/=]+)$/.exec(integrity ?? '');
   if (!m) throw new Error(`integrity non sha512: ${integrity}`);
-  return Buffer.from(m[1], 'base64').toString('hex');
+  return safe('sha512hex', Buffer.from(m[1], 'base64').toString('hex'));
 }
 
 /** Tarball scaricato coerente con dist.integrity del registry; ritorna lo sha256 hex. */
 export function verifyTarball(buf, integrity) {
   const got = `sha512-${createHash('sha512').update(buf).digest('base64')}`;
   if (got !== integrity) throw new Error(`integrity del tarball diversa dal registry: ${got} != ${integrity}`);
-  return createHash('sha256').update(buf).digest('hex');
+  return safe('sha256', createHash('sha256').update(buf).digest('hex'));
 }
 
 /** Mai un calo di fiducia: se il fissato aveva l'attestazione di provenienza npm, serve anche sul nuovo. */
@@ -96,7 +119,8 @@ function replaceAll(text, from, to, file) {
 }
 
 /** Riscrive i file; ritorna i percorsi toccati (per l'allowlist del commit). */
-export function applyUpdate({ tool, root, pinned, target, sha256, integrity, checksum, files }) {
+export function applyUpdate({ tool, root, pinned, target: rawTarget, sha256, integrity, checksum, files }) {
+  const target = safe('version', rawTarget);
   if (tool === 'pnpm') {
     const p = join(root, 'package.json');
     const text = readFileSync(p, 'utf8');
@@ -108,7 +132,7 @@ export function applyUpdate({ tool, root, pinned, target, sha256, integrity, che
   for (const f of files) {
     let text = readFileSync(join(root, f), 'utf8');
     text = replaceAll(text, `corepack-${pinned}.tgz`, `corepack-${target}.tgz`, f);
-    text = replaceAll(text, `--checksum=sha256:${checksum}`, `--checksum=sha256:${sha256}`, f);
+    text = replaceAll(text, `--checksum=sha256:${checksum}`, `--checksum=sha256:${safe('sha256', sha256)}`, f);
     writeFileSync(join(root, f), text);
   }
   const touched = [...files];
@@ -138,15 +162,18 @@ async function main() {
   });
   const out = (k, v) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
   if (!pick) { console.log(`${a.tool} ${pin.pinned}: niente da aggiornare`); return; }
-  const { target, automerge } = pick;
+  const target = safe('version', pick.target);
+  const automerge = pick.automerge === true;
+  const published = safe('published', meta.time[target]);
   checkTrust(meta, pin.pinned, target);
   const dist = meta.versions[target].dist;
-  const res = await fetch(dist.tarball);
-  if (!res.ok) throw new Error(`download ${dist.tarball}: HTTP ${res.status}`);
+  const url = tarballUrl(a.tool, target, dist.tarball);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`download ${url}: HTTP ${res.status}`);
   const sha256 = verifyTarball(Buffer.from(await res.arrayBuffer()), dist.integrity);
   const touched = applyUpdate({ tool: a.tool, root, ...pin, target, sha256, integrity: dist.integrity });
   console.log(`${a.tool} ${pin.pinned} → ${target} (automerge=${automerge}): ${touched.join(' ')}`);
-  out('pinned', pin.pinned); out('target', target); out('published', meta.time[target]);
+  out('pinned', pin.pinned); out('target', target); out('published', published);
   out('automerge', String(automerge)); out('files', touched.join(' '));
 }
 

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pickTarget, integrityHex, verifyTarball, checkTrust, readPinned, applyUpdate } from '../toolchain-update.mjs';
+import { pickTarget, integrityHex, verifyTarball, checkTrust, readPinned, applyUpdate, safe, tarballUrl } from '../toolchain-update.mjs';
 
 const now = Date.parse('2026-12-15T00:00:00Z');
 const daysAgo = (d) => new Date(now - d * 86400_000).toISOString();
@@ -96,4 +96,22 @@ test('pnpm: packageManager riscritto con hash hex, resto del file intatto', () =
   const hex = createHash('sha512').update(buf).digest('hex');
   assert.equal(readFileSync(join(root, 'package.json'), 'utf8'),
     `{\n  "name": "x",\n  "packageManager": "pnpm@12.24.1+sha512.${hex}",\n  "private": true\n}\n`);
+});
+
+test('safe: dati del registry con a capo o forma inattesa → errore', () => {
+  assert.equal(safe('published', '2026-12-05T16:12:56.049Z'), '2026-12-05T16:12:56.049Z');
+  assert.throws(() => safe('published', '2026-12-05T16:12:56Z\nautomerge=true'), /inatteso/);
+  assert.throws(() => safe('version', '1.0.0\nfiles=x'), /inatteso/);
+  assert.throws(() => safe('sha256', 'zz'), /inatteso/);
+});
+
+test('tarballUrl: solo l\'URL canonico del registry npm', () => {
+  assert.equal(tarballUrl('corepack', '0.37.0', 'https://registry.npmjs.org/corepack/-/corepack-0.37.0.tgz'),
+    'https://registry.npmjs.org/corepack/-/corepack-0.37.0.tgz');
+  assert.throws(() => tarballUrl('corepack', '0.37.0', 'https://evil.example/corepack-0.37.0.tgz'), /inatteso/);
+});
+
+test('applyUpdate: target non stabile rifiutato prima di scrivere', () => {
+  const root = repo();
+  assert.throws(() => applyUpdate({ tool: 'pnpm', root, pinned: '12.23.0', target: '12.24.1"', integrity: 'sha512-AA==' }), /inatteso/);
 });
