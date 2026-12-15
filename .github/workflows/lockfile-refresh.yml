@@ -5,6 +5,11 @@ name: Refresh lockfile
 # ammessa dai range dei package.json e degli overrides (preso da UtenzePA); se il lockfile cambia apre (o
 # aggiorna) la PR `deps/lockfile-refresh` in auto-merge squash, con i soliti check
 # (lint, test, integrazione, Trivy) come gate e merge dalla merge queue.
+# Solo versioni pubblicate da almeno 30 giorni (`--minimum-release-age`, politica del repo).
+# pnpm verifica contro l'eta' anche le voci gia' nel lockfile: quelle di main (Dependabot,
+# autofix HIGH/CRITICAL a 48h) vanno in minimumReleaseAgeExclude per la sola esecuzione
+# (scripts/ci/lockfile-locked.mjs), cosi' l'attesa vale solo per le versioni nuove e quelle
+# bloccate restano il minimo (nessun downgrade). pnpm-workspace.yaml torna com'era prima del commit.
 # Token GitHub App (come dependabot-automerge.yml): push e PR fatti con GITHUB_TOKEN non
 # farebbero partire tests.yml. Commit creato via API (scripts/security/gh-commit.mjs,
 # createCommitOnBranch): «Verified» da GitHub, nessuna credenziale git nel runner, solo i
@@ -69,8 +74,14 @@ jobs:
         # a una dipendenza diretta (`tar: $tar`), altrimenti il frozen install della CI fallisce.
         run: |
           set -euo pipefail
-          pnpm -r update --lockfile-only
-          pnpm install --lockfile-only
+          if grep -q '^minimumReleaseAgeExclude:' pnpm-workspace.yaml; then
+            echo "::error::minimumReleaseAgeExclude gia' in pnpm-workspace.yaml: unire le esclusioni nello script"
+            exit 1
+          fi
+          { echo; node scripts/ci/lockfile-locked.mjs; } >> pnpm-workspace.yaml
+          pnpm -r update --lockfile-only --minimum-release-age=43200
+          pnpm install --lockfile-only --minimum-release-age=43200
+          git checkout -- pnpm-workspace.yaml
 
       - name: PR con auto-merge
         env:

@@ -27,6 +27,16 @@ test('pickTarget: prerelease, troppo recenti o più vecchie del fissato → null
   assert.equal(pickTarget({ pinned: '1.0.0', versions: Object.keys(time), time, now, cooldownDays: 7 }), null);
 });
 
+test('pickTarget: major nuova con un periodo più lungo della stessa major', () => {
+  const time = { '12.23.0': daysAgo(90), '12.24.0': daysAgo(31), '13.0.0': daysAgo(45) };
+  const p = { pinned: '12.23.0', versions: Object.keys(time), time, now, cooldownDays: 30, majorCooldownDays: 60 };
+  assert.deepEqual(pickTarget(p), { target: '12.24.0', automerge: true });
+  const onlyMajor = { '12.23.0': daysAgo(90), '13.0.0': daysAgo(45), '13.1.0': daysAgo(61) };
+  assert.deepEqual(pickTarget({ ...p, versions: Object.keys(onlyMajor), time: onlyMajor }), { target: '13.1.0', automerge: false });
+  const young = { '12.23.0': daysAgo(90), '13.0.0': daysAgo(45) };
+  assert.equal(pickTarget({ ...p, versions: Object.keys(young), time: young }), null);
+});
+
 test('pickTarget: confronto numerico, non lessicografico', () => {
   const time = { '1.9.0': daysAgo(100), '1.10.0': daysAgo(30) };
   assert.equal(pickTarget({ pinned: '1.9.0', versions: Object.keys(time), time, now, cooldownDays: 7 }).target, '1.10.0');

@@ -33,12 +33,14 @@ export function planNpmFix(finding, version, manifests) {
 }
 
 // Anche le dipendenze NUOVE o allargate dalla versione scelta (risolte da pnpm) devono avere
-// almeno 48h: pnpm >= 10.16 rifiuta le versioni più giovani (minuti).
-export const MIN_AGE_FLAG = `--config.minimum-release-age=${MIN_AGE_HOURS * 60}`;
+// l'età minima della correzione (48h HIGH/CRITICAL, 30 giorni LOW/MEDIUM): pnpm >= 10.16
+// rifiuta le versioni più giovani (minuti).
+export const minAgeFlag = (hours = MIN_AGE_HOURS) => `--config.minimum-release-age=${hours * 60}`;
+export const MIN_AGE_FLAG = minAgeFlag();
 
 export function directCommand(fix) {
   const target = fix.path === 'package.json' ? ['-w'] : ['--filter', fix.workspace];
-  const args = [...target, 'add', `${fix.pkg}@${fix.to}`, '--lockfile-only', '--ignore-scripts', MIN_AGE_FLAG];
+  const args = [...target, 'add', `${fix.pkg}@${fix.to}`, '--lockfile-only', '--ignore-scripts', minAgeFlag(fix.minAgeHours)];
   if (fix.depField === 'devDependencies') args.push('-D');
   if (fix.depField === 'optionalDependencies') args.push('-O');
   if (fix.from.startsWith('~')) args.push('--save-prefix=~');
@@ -86,19 +88,22 @@ export function applyNpmFixes(fixes, root = '.') {
   const manifests = workspaceManifests(root);
   const date = new Date().toISOString().slice(0, 10);
   const wsPath = join(root, 'pnpm-workspace.yaml');
-  let overridden = false;
+  let overridden = false, overrideAge = Infinity;
   const applied = [];
   for (const f of fixes) {
     const plan = planNpmFix({ pkg: f.pkg, version: f.version }, f.to, manifests);
     if (plan.kind === 'override') {
       writeFileSync(wsPath, applyOverride(readFileSync(wsPath, 'utf8'), plan, { ghsa: f.ghsa, date }));
       overridden = true;
+      overrideAge = Math.min(overrideAge, f.minAgeHours ?? MIN_AGE_HOURS);
     } else {
-      execFileSync('pnpm', directCommand(plan), { cwd: root, stdio: 'inherit' });
+      execFileSync('pnpm', directCommand({ ...plan, minAgeHours: f.minAgeHours }), { cwd: root, stdio: 'inherit' });
     }
     applied.push({ ...f, kind: plan.kind });
   }
-  if (overridden) execFileSync('pnpm', ['install', '--lockfile-only', '--ignore-scripts', MIN_AGE_FLAG], { cwd: root, stdio: 'inherit' });
+  // Un solo install per tutti gli override: l'età più bassa richiesta (una correzione
+  // HIGH/CRITICAL non aspetta i 30 giorni di una LOW/MEDIUM nello stesso giro).
+  if (overridden) execFileSync('pnpm', ['install', '--lockfile-only', '--ignore-scripts', minAgeFlag(overrideAge)], { cwd: root, stdio: 'inherit' });
   return applied;
 }
 

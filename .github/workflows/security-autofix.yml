@@ -112,8 +112,10 @@ jobs:
       - name: Scansioni
         run: |
           set -euo pipefail
-          pnpm audit --prod --json > "$W/audit.json" || true
-          trivy fs --quiet --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
+          # Tutte le gravità e anche le devDependencies: LOW/MEDIUM aspettano 30 giorni
+          # (choose-version.mjs), HIGH/CRITICAL 48h. Le immagini restano HIGH/CRITICAL.
+          pnpm audit --json > "$W/audit.json" || true
+          trivy fs --quiet --scanners vuln --severity CRITICAL,HIGH,MEDIUM,LOW --ignore-unfixed \
             --ignorefile .trivyignore.yaml --skip-dirs .cache --format json --output "$W/fs.json" .
           : > "$W/images.args"
           for app in backend frontend-admin frontend-citizen pdf-extractor; do

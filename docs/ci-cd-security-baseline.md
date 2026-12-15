@@ -128,9 +128,11 @@ gh api repos/<owner>/<repo>/rulesets/<id> -q '{bypass_actors, rules}'
 - Niente `pull_request_target` con checkout del codice della PR.
 - Input non fidati (titoli PR, nomi branch) passati via `env:`, mai interpolati in `run:`.
 - Tool scaricati a versione fissa (es. Trivy `version: vX.Y.Z`), con un workflow che segnala
-  le versioni nuove: pnpm e corepack con una PR dopo 7 giorni (come il cooldown; tarball
+  le versioni nuove: pnpm e corepack con una PR dopo 30 giorni, 60 per una major (tarball
   verificato contro l'integrity del registry, auto-merge solo nella stessa major), Trivy con
-  una PR senza auto-merge dopo 3 giorni.
+  una PR senza auto-merge dopo 30 giorni.
+- Attesa unica per ogni aggiornamento non urgente: 30 giorni, 60 per le major (Dependabot,
+  refresh dei lockfile, toolchain, Trivy, autofix LOW/MEDIUM); solo le HIGH/CRITICAL a 48h.
 - Controlli differenziali: lo script del gate si prende dal checkout della base quando esiste
   (`GATE=.base/scripts/security/diff-gate.mjs`, fallback sulla copia della PR solo se la base
   non lo ha ancora), stesso binario e stesso DB di vulnerabilità per testa e base.
@@ -181,7 +183,7 @@ runtime ──► non-root · cap_drop ALL · no-new-privileges · read_only + t
 |---|---|---|
 | `tests.yml` | PR, merge queue | `changes` (`scripts/ci/changes.mjs`: PR o coda di sola documentazione, `docs/` e `*.md` tranne la guida operatori, saltano gli step e i job pesanti restando verdi; i dipendenti guardano `code != 'false'`, così un `changes` fallito fa girare tutto), `run-tests` (sempre: test degli script di sicurezza e di CI, note di rilascio della versione di `publiccode.yml`; sulla PR: install, lint, type-check inclusi spec backend, test frontend-admin e frontend-citizen e pacchetto `e2e` (solo `tsc`, Playwright mai, e controllo che la versione di `@playwright/test` coincida con quella dell immagine `PW_IMAGE` di `e2e/run.sh`: Dependabot ignora il pacchetto); in coda + build e test con copertura v8: `pnpm -r test:coverage`, guardia che ogni pacchetto con `test` abbia `test:coverage` (`pnpm -r` salta gli altri), report dei quattro pacchetti caricati come artifact `coverage-<run_id>` con `actions/upload-artifact` pinnata per SHA, `retention-days: 7`, `!cancelled()`, solo in coda; informativa, nessuna soglia), `pdf-extractor-tests` (solo in coda: pytest, test di `pip_fix.py`), `images` + `integration-tests` (solo in coda: `images` legge da `docker-compose.yml`, unica fonte, le immagini postgres/redis con digest e fallisce se mancano o non sono fissate per digest; `integration-tests` le usa come `services:`, così un bump Dependabot del compose arriva anche qui; required check resta solo `integration-tests`: gira con `!cancelled()` anche se `images` fallisce e in quel caso fallisce al primo step, invece di risultare saltato (che per un required check varrebbe verde); globalSetup Vitest che esegue le migration con `TEST_DB_MIGRATE=1`; spec `*.integration.spec.ts`/`*.parity.spec.ts` in UTC e in Europe/Rome) |
 | `security.yml` | PR, coda, push main, giornaliero 05:00 | `dependency-review` (solo PR, HIGH+, rispetta `ignoreGhsas`), `pnpm-audit`, `trivy-fs`, `trivy-image (<app>)` (sulla PR job verde senza scansione, per step; scansione in coda/main/giornaliero); vulnerabilità differenziali su PR e coda (`trivy-image` in coda: rispetto alla `latest` pubblicata), assolute su main e nel giornaliero |
-| `security-autofix.yml` | giornaliero 02:30, Sicurezza fallita su main, dispatch (`force`, `dry_run`) | corregge da solo le HIGH/CRITICAL con versione corretta (vedi §5 "Correzioni autonome"); rimette in coda le PR autofix con check verdi rimaste fuori dalla merge queue (auto-merge che non le accoda; al massimo una volta dopo un'uscita per check falliti), e quelle in coda non scadono dopo 6 ore |
+| `security-autofix.yml` | giornaliero 02:30, Sicurezza fallita su main, dispatch (`force`, `dry_run`) | corregge da solo gli advisory con versione corretta, HIGH/CRITICAL dopo 48h e LOW/MEDIUM dopo 30 giorni (vedi §5 "Correzioni autonome"); rimette in coda le PR autofix con check verdi rimaste fuori dalla merge queue (auto-merge che non le accoda; al massimo una volta dopo un'uscita per check falliti), e quelle in coda non scadono dopo 6 ore |
 | `lockfile-refresh.yml` | giornaliero 02:00, dispatch | `pnpm -r update --lockfile-only`: transitive all'ultima versione ammessa dai range; PR `deps/lockfile-refresh` con commit verificato (token GitHub App) in auto-merge dalla merge queue |
 | CodeQL (default setup) | PR, main, settimanale | SAST, suite extended |
 | `scorecard.yml` | push main, settimanale | OpenSSF Scorecard, risultati pubblici |
@@ -190,7 +192,7 @@ runtime ──► non-root · cap_drop ALL · no-new-privileges · read_only + t
 | `ghcr-cleanup.yml` | settimanale | rimuove i digest orfani (build non pubblicati) e le loro firme |
 | `dependabot-automerge.yml` | PR Dependabot | auto-merge minor/patch via token GitHub App (la PR passa comunque dalla merge queue); major e cambi di runtime (es. tag `python` 3.14 → 3.15, che Dependabot classifica minor) restano manuali |
 | `requeue-green-prs.yml` | fine di Test Integrati/Sicurezza su PR, ogni ora, dispatch | accoda nella merge queue le PR con auto-merge attivo, check verdi, `CLEAN` ma fuori coda (GitHub a volte non accoda una PR se l'auto-merge è stato attivato prima dei check, es. #530 del bot lockfile); logica `queueActions` di `scripts/security/autofix.mjs`, al massimo una volta dopo un'uscita per check falliti; token GitHub App (un'accodata con `GITHUB_TOKEN` non farebbe partire `merge_group`), nessun checkout del codice della PR; PR senza auto-merge mai toccate |
-| `toolchain-version-check.yml` | settimanale (lunedì), dispatch | PR di aggiornamento di pnpm/corepack (`scripts/ci/toolchain-update.mjs`): versioni stabili oltre 7 giorni, tarball verificato contro `dist.integrity` del registry npm, attestazione di provenienza mai persa, hash dal tarball; commit verificato col token GitHub App; auto-merge nella stessa major, major nuova a revisione manuale |
+| `toolchain-version-check.yml` | settimanale (lunedì), dispatch | PR di aggiornamento di pnpm/corepack (`scripts/ci/toolchain-update.mjs`): versioni stabili oltre 30 giorni (60 per una major), tarball verificato contro `dist.integrity` del registry npm, attestazione di provenienza mai persa, hash dal tarball; commit verificato col token GitHub App; auto-merge nella stessa major, major nuova a revisione manuale |
 | `trivy-version-check.yml` | settimanale (lunedì) | PR di aggiornamento di Trivy (token GitHub App, permesso `workflows`), mai auto-merge |
 | `publiccode-validate.yml` | PR, push | validazione `publiccode.yml` |
 
@@ -201,7 +203,7 @@ runtime ──► non-root · cap_drop ALL · no-new-privileges · read_only + t
 | Lockfile | `pnpm install --frozen-lockfile`; pip `--require-hashes` con lock completo (dirette + transitive) | build fallisce su lock non allineato |
 | Package manager | versione e hash da `packageManager`; corepack installato da tarball con `ADD --checksum=sha256:` | nessun `@latest` |
 | Immagini base | `FROM image:tag@sha256:…` | Dependabot aggiorna il digest |
-| Dependabot | ecosistemi npm, pip, docker, docker-compose, github-actions; giornaliero alle 01:00 Europe/Rome; `cooldown` 7 giorni (14 per le major npm/pip; docker e Actions non supportano `semver-major-days`); gruppi minor/patch; major di `postgres` ignorate (richiedono migrazione dei dati, mai un bump) | security updates senza cooldown; se l'alert non arriva o il cooldown blocca la PR raggruppata, `security-autofix.yml` |
+| Dependabot | ecosistemi npm, pip, docker, docker-compose, github-actions; giornaliero alle 01:00 Europe/Rome; `cooldown` 30 giorni (60 per le major npm/pip; docker e Actions non supportano `semver-major-days`); gruppi minor/patch; major di `postgres` ignorate (richiedono migrazione dei dati, mai un bump) | security updates senza cooldown; se l'alert non arriva o il cooldown blocca la PR raggruppata, `security-autofix.yml` |
 | Audit | `pnpm audit --prod` HIGH+, Trivy fs (lockfile, segreti, misconfig Dockerfile/compose), dependency-review su PR HIGH+ (dev e Actions compresi) | eccezioni solo motivate (vedi sotto) |
 | Runtime minimale | npm/npx/corepack rimossi dall'immagine di produzione; `apk/apt upgrade` invalidato una volta al giorno (`PKG_REFRESH`) | meno CVE trasportate |
 
@@ -218,8 +220,9 @@ runtime ──► non-root · cap_drop ALL · no-new-privileges · read_only + t
 
 ### Correzioni autonome (`security-autofix.yml`)
 
-Rete di sicurezza per le HIGH/CRITICAL con versione corretta, quando Dependabot non apre
-l'alert o il cooldown ferma la PR. Elementi da replicare:
+Rete di sicurezza per gli advisory con versione corretta, quando Dependabot non apre
+l'alert o il cooldown ferma la PR (dal 2026-12-15 anche LOW/MEDIUM, con versione pubblicata
+da 30 giorni, e anche le devDependencies). Elementi da replicare:
 - **Eccezione al cooldown, non abolizione**: la versione scelta è la più bassa che corregge,
   pubblicata da almeno **48 ore**, con **provenienza verificata** (firma del registry npm,
   attestazione SLSA o PEP 740 dallo **stesso repository** delle versioni precedenti). Il

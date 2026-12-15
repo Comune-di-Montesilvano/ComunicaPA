@@ -139,3 +139,20 @@ test('review: FixedVersion su più linee → range per linea, conservativo tra l
   const [f] = parseTrivy(json);
   assert.equal(f.vulnerableRange, '<4.2.17 || >=4.3.0 <5.0.10 || >=5.1.0 <5.1.4');
 });
+
+test('severities: tutte le gravità a richiesta, "moderate" di pnpm → MEDIUM', async () => {
+  const { ALL_SEVERITIES } = await import('../findings.mjs');
+  const all = parsePnpmAudit(load('pnpm-audit-main.json'), { ignoreGhsas: [], severities: ALL_SEVERITIES });
+  assert.ok(all.some((x) => x.severity === 'MEDIUM'));
+  assert.ok(all.some((x) => x.severity === 'LOW'));
+  assert.ok(!all.some((x) => x.severity === 'MODERATE'));
+  assert.ok(all.length > parsePnpmAudit(load('pnpm-audit-main.json'), { ignoreGhsas: [] }).length);
+});
+
+test('severities: trivy LOW/MEDIUM solo a richiesta', async () => {
+  const { ALL_SEVERITIES } = await import('../findings.mjs');
+  const json = { SchemaVersion: 2, Results: [{ Target: 'requirements.txt', Class: 'lang-pkgs', Type: 'pip', Vulnerabilities: [
+    { VulnerabilityID: 'CVE-1', PkgName: 'x', InstalledVersion: '1.0', FixedVersion: '1.1', Severity: 'LOW' }] }] };
+  assert.equal(parseTrivy(json).length, 0);
+  assert.equal(parseTrivy(json, { severities: ALL_SEVERITIES })[0].severity, 'LOW');
+});

@@ -2,12 +2,21 @@
 // Regole (docs/superpowers/specs/2026-11-02-security-autofix-design.md):
 //  - la più bassa versione > current che non cade in nessun range vulnerabile, prima nella
 //    stessa major poi nelle successive; mai prerelease;
-//  - età minima 48h dalla pubblicazione (forceVersion la salta, mai la provenienza);
+//  - età minima dalla pubblicazione: 48h per HIGH/CRITICAL, 30 giorni per LOW/MEDIUM
+//    (politica del repo per ogni aggiornamento non urgente; forceVersion la salta, mai la provenienza);
 //  - provenienza "mai un downgrade di fiducia": firma registry sempre; se una versione
 //    precedente aveva provenance, la scelta deve averla dallo stesso repository.
 import { compare, satisfies, isPrerelease, major } from './semver-lite.mjs';
+import { SEVERE } from './findings.mjs';
 
 export const MIN_AGE_HOURS = 48;
+/** LOW/MEDIUM: nessuna urgenza, stessa attesa di ogni aggiornamento (30 giorni). */
+export const MIN_AGE_HOURS_LOW = 30 * 24;
+
+/** Età minima della versione corretta secondo la gravità più alta del gruppo. */
+export function minAgeHoursFor(severity) {
+  return SEVERE.has(severity) ? MIN_AGE_HOURS : MIN_AGE_HOURS_LOW;
+}
 
 /** @typedef {{ version: string, publishedAt: Date|null, provenanceRepo: string|null, registrySigned: boolean }} Candidate */
 

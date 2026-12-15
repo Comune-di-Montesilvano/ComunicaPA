@@ -1,29 +1,33 @@
 // Normalizzazione dei risultati di `pnpm audit --json` e Trivy (JSON) in un formato unico,
 // e diff testa ↔ base per i gate differenziali (security.yml, release.yml) e l'autofix.
-// Solo HIGH/CRITICAL. Nessuna dipendenza: gira con il solo Node.
+// Di default solo HIGH/CRITICAL (i gate); l'autofix chiede tutte le gravita' (`severities`).
+// Nessuna dipendenza: gira con il solo Node.
 
 /**
  * @typedef {{ tool: 'pnpm'|'trivy', ecosystem: 'npm'|'pip'|'os'|'image-lang', pkg: string,
- *   version: string, id: string, aliases: string[], severity: 'HIGH'|'CRITICAL',
+ *   version: string, id: string, aliases: string[], severity: 'LOW'|'MEDIUM'|'HIGH'|'CRITICAL',
  *   vulnerableRange: string|null, fixedRange: string|null, fixedVersions: string[],
  *   target: string }} Finding
  */
 
-const SEVERE = new Set(['HIGH', 'CRITICAL']);
+export const SEVERE = new Set(['HIGH', 'CRITICAL']);
+export const ALL_SEVERITIES = new Set(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
+// pnpm audit usa "moderate" per MEDIUM.
+const normSeverity = (s) => { const u = String(s ?? '').toUpperCase(); return u === 'MODERATE' ? 'MEDIUM' : u; };
 
 /** Struttura minima attesa, altrimenti errore (mai "nessun finding" su un output rotto). */
 export class InvalidReportError extends Error {}
 
 /** @returns {Finding[]} */
-export function parsePnpmAudit(json, { ignoreGhsas = [] } = {}) {
+export function parsePnpmAudit(json, { ignoreGhsas = [], severities = SEVERE } = {}) {
   if (!json || typeof json !== 'object' || typeof json.advisories !== 'object' || json.advisories === null) {
     throw new InvalidReportError('pnpm audit: manca "advisories"');
   }
   const ignored = new Set(ignoreGhsas);
   const out = [];
   for (const adv of Object.values(json.advisories)) {
-    const severity = String(adv.severity ?? '').toUpperCase();
-    if (!SEVERE.has(severity)) continue;
+    const severity = normSeverity(adv.severity);
+    if (!severities.has(severity)) continue;
     const id = adv.github_advisory_id ?? String(adv.id);
     if (ignored.has(id)) continue;
     const aliases = Array.isArray(adv.cves) ? adv.cves.filter((c) => c !== id) : [];
@@ -53,7 +57,7 @@ function ecosystemOf(result) {
 }
 
 /** @returns {Finding[]} */
-export function parseTrivy(json) {
+export function parseTrivy(json, { severities = SEVERE } = {}) {
   if (!json || typeof json !== 'object' || !('SchemaVersion' in json)) {
     throw new InvalidReportError('trivy: manca "SchemaVersion"');
   }
@@ -61,13 +65,13 @@ export function parseTrivy(json) {
   for (const r of json.Results ?? []) {
     const ecosystem = ecosystemOf(r);
     for (const v of r.Vulnerabilities ?? []) {
-      if (!SEVERE.has(v.Severity) || !v.FixedVersion) continue;
+      if (!severities.has(normSeverity(v.Severity)) || !v.FixedVersion) continue;
       const fixedVersions = String(v.FixedVersion).split(',').map((s) => s.trim()).filter(Boolean);
       // Trivy non dà il range vulnerabile: approssimato con "< della più bassa versione corretta".
       const lowest = [...fixedVersions].sort(naturalCompare)[0];
       out.push({
         tool: 'trivy', ecosystem, pkg: v.PkgName, version: v.InstalledVersion, id: v.VulnerabilityID,
-        aliases: (v.VendorIDs ?? []).filter((a) => a !== v.VulnerabilityID), severity: v.Severity,
+        aliases: (v.VendorIDs ?? []).filter((a) => a !== v.VulnerabilityID), severity: normSeverity(v.Severity),
         vulnerableRange: lowest ? vulnerableFromFixed(fixedVersions) : null, fixedRange: null, fixedVersions, target: r.Target,
       });
     }

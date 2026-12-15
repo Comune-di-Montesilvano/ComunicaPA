@@ -3,8 +3,8 @@
 // sceglie la versione, verifica il tarball contro l'integrity del registry npm, riscrive i
 // file e scrive su $GITHUB_OUTPUT cosa ha fatto; branch, commit e PR li fa il workflow.
 // Regola come Dependabot: stessa major = auto-merge, major nuova = PR a revisione manuale;
-// solo versioni stabili pubblicate da almeno `cooldown` giorni.
-// Uso: node scripts/ci/toolchain-update.mjs --tool pnpm|corepack [--cooldown-days 7] [--root .]
+// solo versioni stabili pubblicate da almeno `cooldown` giorni (`major-cooldown` per una major nuova).
+// Uso: node scripts/ci/toolchain-update.mjs --tool pnpm|corepack [--cooldown-days 30] [--major-cooldown-days 60] [--root .]
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,13 +22,14 @@ export function cmpVersion(a, b) {
 /**
  * Versione da proporre: la più alta della stessa major (automerge), altrimenti la più alta in
  * assoluto (major nuova, revisione manuale). Solo stabili, più recenti del fissato, pubblicate
- * da almeno `cooldownDays`. null = niente da fare.
+ * da almeno `cooldownDays` (`majorCooldownDays` per una major diversa). null = niente da fare.
  */
-export function pickTarget({ pinned, versions, time, now, cooldownDays }) {
+export function pickTarget({ pinned, versions, time, now, cooldownDays, majorCooldownDays = cooldownDays }) {
   const major = pinned.split('.')[0];
+  const days = (v) => (v.split('.')[0] === major ? cooldownDays : majorCooldownDays);
   const ok = versions
     .filter((v) => STABLE.test(v) && cmpVersion(v, pinned) > 0)
-    .filter((v) => time[v] && now - Date.parse(time[v]) >= cooldownDays * 86400_000)
+    .filter((v) => time[v] && now - Date.parse(time[v]) >= days(v) * 86400_000)
     .sort(cmpVersion);
   const same = ok.filter((v) => v.split('.')[0] === major);
   if (same.length) return { target: same.at(-1), automerge: true };
@@ -150,7 +151,8 @@ export function applyUpdate({ tool, root, pinned, target: rawTarget, sha256, int
 
 async function main() {
   const { values: a } = parseArgs({ options: {
-    tool: { type: 'string' }, 'cooldown-days': { type: 'string', default: '7' }, root: { type: 'string', default: '.' },
+    tool: { type: 'string' }, 'cooldown-days': { type: 'string', default: '30' },
+    'major-cooldown-days': { type: 'string', default: '60' }, root: { type: 'string', default: '.' },
   } });
   if (!['pnpm', 'corepack'].includes(a.tool)) throw new Error('--tool pnpm|corepack');
   const root = a.root;
@@ -158,7 +160,7 @@ async function main() {
   const meta = await (await fetch(`https://registry.npmjs.org/${a.tool}`)).json();
   const pick = pickTarget({
     pinned: pin.pinned, versions: Object.keys(meta.versions ?? {}), time: meta.time ?? {},
-    now: Date.now(), cooldownDays: Number(a['cooldown-days']),
+    now: Date.now(), cooldownDays: Number(a['cooldown-days']), majorCooldownDays: Number(a['major-cooldown-days']),
   });
   const out = (k, v) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
   if (!pick) { console.log(`${a.tool} ${pin.pinned}: niente da aggiornare`); return; }
