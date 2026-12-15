@@ -26,10 +26,10 @@ updates:
       default-days: 30
       semver-major-days: 60
     open-pull-requests-limit: 10
-    # @playwright/test (e2e/package.json) va bumpato a mano INSIEME al tag/digest di PW_IMAGE
-    # in e2e/run.sh (shell, invisibile a Dependabot): una versione sfasata rompe il job e2e
-    # di release.yml e congela `latest`. Lo step "Versione Playwright allineata" di tests.yml
-    # fa fallire la PR se i due sono diversi.
+    # @playwright/test (e2e/package.json) va aggiornato INSIEME al tag/digest di PW_IMAGE in
+    # e2e/run.sh (shell, invisibile a Dependabot): lo fa toolchain-version-check.yml, con una
+    # PR senza auto-merge. Lo step "Versione Playwright allineata" di tests.yml fa fallire una
+    # PR con i due sfasati.
     ignore:
       - dependency-name: "@playwright/test"
     groups:
@@ -41,9 +41,13 @@ updates:
       prefix: "chore"
       include: "scope"
 
-  # services/pdf-extractor — FastAPI/PyMuPDF, requirements.txt separato
+  # services/pdf-extractor — FastAPI/PyMuPDF, requirements.txt separato; scripts/security —
+  # pip-tools dell'autofix (requirements-autofix.txt con hash). Ogni versione fissata deve
+  # avere chi la segnala (regola del repo), anche quelle dei tool di CI.
   - package-ecosystem: "pip"
-    directory: "/services/pdf-extractor"
+    directories:
+      - "/services/pdf-extractor"
+      - "/scripts/security"
     schedule:
       interval: "daily"
       time: "01:00"
@@ -84,10 +88,13 @@ updates:
       prefix: "chore"
       include: "scope"
 
-  # Immagini di terze parti nel compose di produzione (postgres, redis): digest
-  # fissato, aggiornato qui. Le major (postgres 17 -> 18) restano manuali.
+  # Immagini di terze parti nel compose di produzione (postgres, redis, cosign) e in quello
+  # degli e2e (mailpit, e2e/docker-compose.e2e.yml): digest fissato, aggiornato qui. Le major
+  # di postgres restano manuali: le segnala toolchain-version-check.yml con una issue.
   - package-ecosystem: "docker-compose"
-    directory: "/"
+    directories:
+      - "/"
+      - "/e2e"
     schedule:
       interval: "daily"
       time: "01:00"

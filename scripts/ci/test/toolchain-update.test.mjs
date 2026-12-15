@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pickTarget, integrityHex, verifyTarball, checkTrust, readPinned, applyUpdate, safe, tarballUrl } from '../toolchain-update.mjs';
+import { pickTarget, integrityHex, verifyTarball, checkTrust, readPinned, applyUpdate, safe, tarballUrl, newerPostgresMajor } from '../toolchain-update.mjs';
 
 const now = Date.parse('2026-12-15T00:00:00Z');
 const daysAgo = (d) => new Date(now - d * 86400_000).toISOString();
@@ -124,4 +124,37 @@ test('tarballUrl: solo l\'URL canonico del registry npm', () => {
 test('applyUpdate: target non stabile rifiutato prima di scrivere', () => {
   const root = repo();
   assert.throws(() => applyUpdate({ tool: 'pnpm', root, pinned: '12.23.0', target: '12.24.1"', integrity: 'sha512-AA==' }), /inatteso/);
+});
+
+const PW = (v, d = 'c'.repeat(64)) => `#!/usr/bin/env bash\nPW_IMAGE="mcr.microsoft.com/playwright:v${v}-noble@sha256:${d}"\necho ok\n`;
+function pwRepo(pkg = '1.65.0', img = '1.65.0') {
+  const root = mkdtempSync(join(tmpdir(), 'toolchain-pw-'));
+  mkdirSync(join(root, 'e2e'));
+  writeFileSync(join(root, 'e2e/package.json'), `{\n  "devDependencies": {\n    "@playwright/test": "${pkg}"\n  }\n}\n`);
+  writeFileSync(join(root, 'e2e/run.sh'), PW(img));
+  return root;
+}
+
+test('playwright: package.json e PW_IMAGE aggiornati insieme', () => {
+  const root = pwRepo();
+  assert.equal(readPinned('playwright', root).pinned, '1.65.0');
+  const D = 'd'.repeat(64);
+  assert.deepEqual(applyUpdate({ tool: 'playwright', root, pinned: '1.65.0', target: '1.65.1', imageDigest: D }), ['e2e/package.json', 'e2e/run.sh']);
+  assert.match(readFileSync(join(root, 'e2e/package.json'), 'utf8'), /"@playwright\/test": "1\.65\.1"/);
+  assert.equal(readFileSync(join(root, 'e2e/run.sh'), 'utf8'), PW('1.65.1', D));
+});
+
+test('playwright: versioni non allineate o digest non valido → errore', () => {
+  assert.throws(() => readPinned('playwright', pwRepo('1.65.0', '1.64.0')), /non allineati/);
+  assert.throws(() => applyUpdate({ tool: 'playwright', root: pwRepo(), pinned: '1.65.0', target: '1.65.1', imageDigest: 'zz' }), /inatteso/);
+});
+
+test('tarballUrl: pacchetto con scope (@playwright/test → test-X.Y.Z.tgz)', () => {
+  assert.equal(tarballUrl('@playwright/test', '1.65.1', 'https://registry.npmjs.org/@playwright/test/-/test-1.65.1.tgz'),
+    'https://registry.npmjs.org/@playwright/test/-/test-1.65.1.tgz');
+});
+
+test('postgres: major più nuova tra i tag <N>-alpine, ignorati gli altri', () => {
+  assert.equal(newerPostgresMajor('18', ['18-alpine', '19-alpine', '19.1-alpine3.22', 'alpine', '20beta1-alpine']), '19');
+  assert.equal(newerPostgresMajor('18', ['17-alpine', '18-alpine', '18.2-alpine']), null);
 });

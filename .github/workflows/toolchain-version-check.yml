@@ -1,7 +1,9 @@
 name: Toolchain version check
-# pnpm (campo packageManager di package.json, con hash) e corepack (ADD --checksum nei
-# Dockerfile di apps/*/) sono fissati a mano e Dependabot non li vede: questo job apre la PR di
-# aggiornamento (scripts/ci/toolchain-update.mjs), con le stesse regole di Dependabot:
+# Versioni fissate che Dependabot non vede (regola del repo: ognuna deve avere chi la segnala):
+# pnpm (packageManager di package.json, con hash), corepack (ADD --checksum nei Dockerfile di
+# apps/*/), Playwright (@playwright/test + PW_IMAGE di e2e/run.sh, PR sempre senza auto-merge:
+# gli e2e girano solo in release.yml) e la major di postgres (solo issue: serve una migrazione
+# dei dati). PR di aggiornamento da scripts/ci/toolchain-update.mjs, con le regole di Dependabot:
 # - solo versioni stabili pubblicate da almeno 30 giorni, 60 per una major nuova (politica del
 #   repo: una release compromessa e ritirata nel frattempo non arriva mai a una PR);
 # - tarball verificato contro dist.integrity del registry npm, mai un calo di fiducia
@@ -33,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [pnpm, corepack]
+        tool: [pnpm, corepack, playwright, postgres]
     steps:
       # Traffico in uscita registrato (audit, non bloccato): host contattati nel log del
       # post-step e nella pagina insights StepSecurity della run.
@@ -55,36 +57,64 @@ jobs:
       # packageManager, il lockfile va rigenerato con la versione nuova, altrimenti il frozen
       # install della CI fallisce (ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE, #536).
       # action-setup legge la versione nuova da packageManager appena riscritto.
+      # Playwright: e2e/package.json fa parte del workspace, stesso lockfile da rigenerare.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        if: (matrix.tool == 'pnpm' || matrix.tool == 'playwright') && steps.up.outputs.target != ''
 
       - name: Versione Node dall'immagine base
         id: node
-        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        if: (matrix.tool == 'pnpm' || matrix.tool == 'playwright') && steps.up.outputs.target != ''
         run: |
           major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' apps/backend/Dockerfile | head -n1)
           [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in apps/backend/Dockerfile"; exit 1; }
           echo "major=$major" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        if: (matrix.tool == 'pnpm' || matrix.tool == 'playwright') && steps.up.outputs.target != ''
         with:
           node-version: ${{ steps.node.outputs.major }}
 
-      - name: Lockfile con la versione nuova di pnpm
+      - name: Lockfile rigenerato
         id: lock
-        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        if: (matrix.tool == 'pnpm' || matrix.tool == 'playwright') && steps.up.outputs.target != ''
         env:
+          TOOL: ${{ matrix.tool }}
           TARGET: ${{ steps.up.outputs.target }}
         run: |
           set -euo pipefail
-          [ "$(pnpm --version)" = "$TARGET" ] || { echo "::error::pnpm $(pnpm --version), atteso $TARGET"; exit 1; }
+          if [ "$TOOL" = pnpm ] && [ "$(pnpm --version)" != "$TARGET" ]; then
+            echo "::error::pnpm $(pnpm --version), atteso $TARGET"; exit 1
+          fi
           pnpm install --lockfile-only --ignore-scripts
           echo "files=pnpm-lock.yaml" >> "$GITHUB_OUTPUT"
 
+      # Major postgres: solo issue (serve dump/restore dei dati, mai un semplice bump).
+      - name: Issue major postgres
+        if: steps.up.outputs.mode == 'issue'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PINNED: ${{ steps.up.outputs.pinned }}
+          TARGET: ${{ steps.up.outputs.target }}
+        run: |
+          set -euo pipefail
+          title="Nuova major postgres $TARGET disponibile (fissata $PINNED)"
+          existing=$(gh issue list -R "$REPO" --state open --search "in:title \"Nuova major postgres $TARGET\"" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then echo "Issue gia' aperta: #$existing"; exit 0; fi
+          gh issue create -R "$REPO" --title "$title" --body "$(cat <<EOF
+          Disponibile **postgres:$TARGET-alpine**; il compose usa **postgres:$PINNED-alpine** (Dependabot ignora le major di postgres).
+
+          Una major richiede la migrazione dei dati (dump/restore), mai il solo bump dell'immagine: ricetta in \`docs/claude/database-queue.md\` (upgrade 17→18, commit a248b6a). Attendere almeno 60 giorni dall'uscita (politica del repo) e la compatibilità di TypeORM/estensioni.
+
+          Release notes: https://www.postgresql.org/docs/release/
+
+          _Issue aperta da \`toolchain-version-check.yml\`._
+          EOF
+          )"
+
       - name: Token GitHub App
         id: app
-        if: steps.up.outputs.target != ''
+        if: steps.up.outputs.target != '' && steps.up.outputs.mode != 'issue'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.BOT_CLIENT_ID }}
@@ -94,7 +124,7 @@ jobs:
           permission-pull-requests: write
 
       - name: PR di aggiornamento
-        if: steps.up.outputs.target != ''
+        if: steps.up.outputs.target != '' && steps.up.outputs.mode != 'issue'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           ISSUES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -107,6 +137,10 @@ jobs:
           FILES: ${{ steps.up.outputs.files }} ${{ steps.lock.outputs.files }}
         run: |
           set -euo pipefail
+          case "$TOOL" in
+            playwright) CHANGELOG="https://github.com/microsoft/playwright/releases/tag/v$TARGET" ;;
+            *) CHANGELOG="https://www.npmjs.com/package/$TOOL?activeTab=versions" ;;
+          esac
           branch="toolchain-version/$TOOL-$TARGET"
           url=$(gh pr list -R "$REPO" --state open --head "$branch" --json url --jq '.[0].url // empty')
           if [ -n "$url" ]; then
@@ -117,7 +151,9 @@ jobs:
             for f in $FILES; do allow+=(--allow "$f"); done
             node scripts/security/gh-commit.mjs --repo "$REPO" --branch "$branch" --base "$(git rev-parse HEAD)" \
               --message "chore(deps): $TOOL $TARGET" "${allow[@]}"
-            if [ "$AUTOMERGE" = "true" ]; then
+            if [ "$TOOL" = playwright ]; then
+              merge_note='**Playwright: nessun auto-merge.** Gli e2e girano solo dopo il merge (job e2e di release.yml, che blocca `latest` se rossi): prima del merge `bash e2e/run.sh` in locale, oppure merge e subito `gh workflow run release.yml --ref main -f rebuild_latest=true`. Aggiorna insieme `@playwright/test` e `PW_IMAGE` (digest da MCR).'
+            elif [ "$AUTOMERGE" = "true" ]; then
               merge_note='Stessa major: auto-merge, la merge queue esegue test completi e build delle immagini con la versione nuova.'
             else
               merge_note='**Major nuova: nessun auto-merge.** Leggere il changelog (rotture, formato del lockfile) e mergiare a mano se i check sono verdi.'
@@ -129,7 +165,7 @@ jobs:
 
           $merge_note
 
-          Changelog: https://www.npmjs.com/package/$TOOL?activeTab=versions
+          Changelog: $CHANGELOG
 
           _PR aperta da \`toolchain-version-check.yml\`._
           EOF
