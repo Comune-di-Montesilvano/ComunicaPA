@@ -154,6 +154,13 @@ Pulizia branch locali: con lo squash `git branch -d` non li vede mergiati. Confr
 | Node di CI | major del `FROM node:<N>` di `apps/backend/Dockerfile` | Dependabot `docker` (con l'immagine) |
 | Immagini base, postgres/redis | tag + digest | Dependabot `docker` / `docker-compose` |
 | Actions | SHA | Dependabot `github-actions` |
+| Playwright | `@playwright/test` esatto in `e2e/package.json` + `PW_IMAGE` (tag + digest MCR) in `e2e/run.sh`, allineati | PR di `toolchain-version-check.yml`, sempre senza auto-merge (e2e solo in `release.yml`: provarli prima del merge) |
+| Major postgres | `postgres:<N>-alpine` in `docker-compose.yml` (major ignorate da Dependabot) | issue di `toolchain-version-check.yml`: migrazione dump/restore a mano |
+| mailpit e2e | `e2e/docker-compose.e2e.yml` | Dependabot `docker-compose` (directory `/e2e`) |
+| pip-tools dell'autofix | `scripts/security/requirements-autofix.txt` (hash) | Dependabot `pip` (directory `/scripts/security`) |
+| cosign di `verify-images.sh` | letto dal servizio `verify-images` di `docker-compose.yml` (override `COSIGN_IMAGE`) | Dependabot `docker-compose` |
+
+**Regola: ogni versione fissata deve avere una riga qui, con un aggiornamento automatico o almeno una segnalazione (PR o issue).** Un pin nuovo senza chi lo segnala va aggiunto a Dependabot o a `toolchain-version-check.yml` nella stessa PR.
 
 - **Rigenerare il lock Python** dopo aver cambiato `requirements*.in` (stessa immagine del Dockerfile):
   `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/w" -w /w/services/pdf-extractor python:3.14-slim sh -c "pip install -q pip-tools && pip-compile -q --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url -o requirements.txt requirements.in && pip-compile -q --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url -o requirements-dev.txt requirements-dev.in"`.

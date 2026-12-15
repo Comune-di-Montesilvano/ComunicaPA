@@ -1,10 +1,13 @@
-// Aggiornamento di pnpm (packageManager di package.json, con hash) e corepack (ADD --checksum
-// nei Dockerfile di apps/*/), che Dependabot non vede. Usato da toolchain-version-check.yml:
+// Aggiornamento delle versioni fissate che Dependabot non vede: pnpm (packageManager di
+// package.json, con hash), corepack (ADD --checksum nei Dockerfile di apps/*/), Playwright
+// (@playwright/test in e2e/package.json + PW_IMAGE in e2e/run.sh, tenuti allineati) e la major
+// di postgres (solo segnalazione: serve una migrazione dei dati, vedi --tool postgres). Usato da toolchain-version-check.yml:
 // sceglie la versione, verifica il tarball contro l'integrity del registry npm, riscrive i
 // file e scrive su $GITHUB_OUTPUT cosa ha fatto; branch, commit e PR li fa il workflow.
 // Regola come Dependabot: stessa major = auto-merge, major nuova = PR a revisione manuale;
 // solo versioni stabili pubblicate da almeno `cooldown` giorni (`major-cooldown` per una major nuova).
-// Uso: node scripts/ci/toolchain-update.mjs --tool pnpm|corepack [--cooldown-days 30] [--major-cooldown-days 60] [--root .]
+// Playwright: mai auto-merge (gli e2e girano solo in release.yml, dopo il merge).
+// Uso: node scripts/ci/toolchain-update.mjs --tool pnpm|corepack|playwright|postgres [--cooldown-days 30] [--major-cooldown-days 60] [--root .]
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,6 +48,7 @@ const SAFE = {
   version: STABLE,
   sha256: /^[0-9a-f]{64}$/,
   sha512hex: /^[0-9a-f]{128}$/,
+  major: /^\d{1,3}$/,
   published: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/,
 };
 export function safe(kind, value) {
@@ -54,8 +58,9 @@ export function safe(kind, value) {
 }
 
 /** Tarball solo dal registry npm (dist.tarball è un dato del registry stesso). */
-export function tarballUrl(tool, version, url) {
-  const expected = `https://registry.npmjs.org/${tool}/-/${tool}-${safe('version', version)}.tgz`;
+export function tarballUrl(pkg, version, url) {
+  const base = pkg.split('/').at(-1); // @playwright/test → test-X.Y.Z.tgz
+  const expected = `https://registry.npmjs.org/${pkg}/-/${base}-${safe('version', version)}.tgz`;
   if (url !== expected) throw new Error(`dist.tarball inatteso: ${url} (atteso ${expected})`);
   return expected;
 }
@@ -99,8 +104,25 @@ function dockerfiles(root) {
   return out.sort();
 }
 
+/** Pacchetto npm da cui leggere le versioni. */
+export const NPM_PACKAGE = { pnpm: 'pnpm', corepack: 'corepack', playwright: '@playwright/test' };
+
+const PW_IMAGE_RE = /^PW_IMAGE="mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}"$/m;
+
 /** Versione fissata (e file da riscrivere) per lo strumento. */
 export function readPinned(tool, root) {
+  if (tool === 'playwright') {
+    const pkg = JSON.parse(readFileSync(join(root, 'e2e/package.json'), 'utf8')).devDependencies?.['@playwright/test'] ?? '';
+    if (!STABLE.test(pkg)) throw new Error(`@playwright/test in e2e/package.json non è una versione esatta: ${pkg}`);
+    const img = PW_IMAGE_RE.exec(readFileSync(join(root, 'e2e/run.sh'), 'utf8'))?.[1];
+    if (img !== pkg) throw new Error(`@playwright/test (${pkg}) e PW_IMAGE (${img}) non allineati`);
+    return { pinned: pkg };
+  }
+  if (tool === 'postgres') {
+    const m = /image: postgres:(\d+)-alpine@sha256:/.exec(readFileSync(join(root, 'docker-compose.yml'), 'utf8'));
+    if (!m) throw new Error('docker-compose.yml: image postgres:<major>-alpine@sha256 non trovata');
+    return { pinned: m[1] };
+  }
   if (tool === 'pnpm') {
     const pm = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).packageManager ?? '';
     const m = /^pnpm@(\d+\.\d+\.\d+)(\+.*)?$/.exec(pm);
@@ -119,9 +141,26 @@ function replaceAll(text, from, to, file) {
   return text.split(from).join(to);
 }
 
+/** Major postgres più alta tra i tag `<N>-alpine` del registry (null se nessuna più nuova). */
+export function newerPostgresMajor(pinned, tags) {
+  const majors = tags.map((t) => /^(\d+)-alpine$/.exec(t)?.[1]).filter(Boolean).map(Number);
+  const top = Math.max(...majors, Number(pinned));
+  return top > Number(pinned) ? String(top) : null;
+}
+
 /** Riscrive i file; ritorna i percorsi toccati (per l'allowlist del commit). */
-export function applyUpdate({ tool, root, pinned, target: rawTarget, sha256, integrity, checksum, files }) {
+export function applyUpdate({ tool, root, pinned, target: rawTarget, sha256, integrity, checksum, files, imageDigest }) {
   const target = safe('version', rawTarget);
+  if (tool === 'playwright') {
+    const pj = join(root, 'e2e/package.json');
+    writeFileSync(pj, replaceAll(readFileSync(pj, 'utf8'), `"@playwright/test": "${pinned}"`, `"@playwright/test": "${target}"`, 'e2e/package.json'));
+    const sh = join(root, 'e2e/run.sh');
+    const text = readFileSync(sh, 'utf8');
+    if (!PW_IMAGE_RE.test(text)) throw new Error('e2e/run.sh: PW_IMAGE non trovato');
+    writeFileSync(sh, text.replace(PW_IMAGE_RE,
+      `PW_IMAGE="mcr.microsoft.com/playwright:v${target}-noble@sha256:${safe('sha256', imageDigest)}"`));
+    return ['e2e/package.json', 'e2e/run.sh'];
+  }
   if (tool === 'pnpm') {
     const p = join(root, 'package.json');
     const text = readFileSync(p, 'utf8');
@@ -154,26 +193,47 @@ async function main() {
     tool: { type: 'string' }, 'cooldown-days': { type: 'string', default: '30' },
     'major-cooldown-days': { type: 'string', default: '60' }, root: { type: 'string', default: '.' },
   } });
-  if (!['pnpm', 'corepack'].includes(a.tool)) throw new Error('--tool pnpm|corepack');
+  if (!['pnpm', 'corepack', 'playwright', 'postgres'].includes(a.tool)) throw new Error('--tool pnpm|corepack|playwright|postgres');
   const root = a.root;
   const pin = readPinned(a.tool, root);
-  const meta = await (await fetch(`https://registry.npmjs.org/${a.tool}`)).json();
+  const out = (k, v) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
+  if (a.tool === 'postgres') {
+    // Solo segnalazione (issue): una major di postgres richiede dump/restore, mai un bump.
+    const res = await fetch('https://hub.docker.com/v2/namespaces/library/repositories/postgres/tags?page_size=100&name=-alpine');
+    if (!res.ok) throw new Error(`Docker Hub: HTTP ${res.status}`);
+    const major = newerPostgresMajor(pin.pinned, ((await res.json()).results ?? []).map((t) => String(t.name)));
+    if (!major) { console.log(`postgres ${pin.pinned}: nessuna major più nuova`); return; }
+    console.log(`postgres ${pin.pinned} → ${major}: solo segnalazione`);
+    out('pinned', pin.pinned); out('target', safe('major', major)); out('mode', 'issue');
+    return;
+  }
+  const pkg = NPM_PACKAGE[a.tool];
+  const meta = await (await fetch(`https://registry.npmjs.org/${pkg}`)).json();
   const pick = pickTarget({
     pinned: pin.pinned, versions: Object.keys(meta.versions ?? {}), time: meta.time ?? {},
     now: Date.now(), cooldownDays: Number(a['cooldown-days']), majorCooldownDays: Number(a['major-cooldown-days']),
   });
-  const out = (k, v) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
   if (!pick) { console.log(`${a.tool} ${pin.pinned}: niente da aggiornare`); return; }
   const target = safe('version', pick.target);
-  const automerge = pick.automerge === true;
+  // Playwright: gli e2e girano solo dopo il merge (release.yml), quindi revisione manuale.
+  const automerge = pick.automerge === true && a.tool !== 'playwright';
   const published = safe('published', meta.time[target]);
   checkTrust(meta, pin.pinned, target);
   const dist = meta.versions[target].dist;
-  const url = tarballUrl(a.tool, target, dist.tarball);
+  const url = tarballUrl(pkg, target, dist.tarball);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`download ${url}: HTTP ${res.status}`);
   const sha256 = verifyTarball(Buffer.from(await res.arrayBuffer()), dist.integrity);
-  const touched = applyUpdate({ tool: a.tool, root, ...pin, target, sha256, integrity: dist.integrity });
+  let imageDigest;
+  if (a.tool === 'playwright') {
+    // Immagine ufficiale della stessa versione: digest dal registry MCR (manifest list).
+    const res = await fetch(`https://mcr.microsoft.com/v2/playwright/manifests/v${target}-noble`, { method: 'HEAD', headers: {
+      Accept: 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' } });
+    if (res.status === 404) { console.log(`playwright ${target}: immagine MCR v${target}-noble non ancora pubblicata, attendo`); return; }
+    if (!res.ok) throw new Error(`MCR: HTTP ${res.status}`);
+    imageDigest = safe('sha256', (res.headers.get('docker-content-digest') ?? '').replace(/^sha256:/, ''));
+  }
+  const touched = applyUpdate({ tool: a.tool, root, ...pin, target, sha256, integrity: dist.integrity, imageDigest });
   console.log(`${a.tool} ${pin.pinned} → ${target} (automerge=${automerge}): ${touched.join(' ')}`);
   out('pinned', pin.pinned); out('target', target); out('published', published);
   out('automerge', String(automerge)); out('files', touched.join(' '));
