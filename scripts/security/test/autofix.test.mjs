@@ -180,3 +180,10 @@ test('prFixMarkers: pkg@versione dai marker del body PR (bug reale: prendeva "au
   assert.deepEqual(prFixMarkers(''), []);
   assert.deepEqual(prFixMarkers(null), []);
 });
+
+test('groupFindings: gravità del gruppo = la più alta dei finding', () => {
+  const f = (severity, id) => ({ tool: 'pnpm', ecosystem: 'npm', pkg: 'x', version: '1.0.0', id, aliases: [], severity, vulnerableRange: '<1.0.1', fixedRange: null, fixedVersions: [], target: 'pnpm-lock.yaml' });
+  // Stesso id → stesso gruppo (findingKey = ecosystem:pkg:id).
+  assert.equal(groupFindings([f('LOW', 'GHSA-a'), f('HIGH', 'GHSA-a')])[0].severity, 'HIGH');
+  assert.equal(groupFindings([f('MEDIUM', 'GHSA-b'), f('LOW', 'GHSA-b')])[0].severity, 'MEDIUM');
+});

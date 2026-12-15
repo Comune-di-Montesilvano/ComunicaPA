@@ -1,7 +1,7 @@
 name: Trivy version check
 # Trivy e' fissato a una versione nei workflow (`version:` di trivy-action) e Dependabot non
 # lo aggiorna: questo job apre una PR di aggiornamento quando esce una release piu' nuova (dopo
-# 3 giorni, per non adottare subito una release potenzialmente compromessa). La PR NON ha
+# 30 giorni come ogni dipendenza, per non adottare subito una release potenzialmente compromessa). La PR NON ha
 # auto-merge: il cambio del binario dello scanner resta una decisione umana. Commit verificato
 # via GraphQL col token della GitHub App, cosi' la PR fa partire i check (con GITHUB_TOKEN
 # resterebbe senza check); nei check della PR `security.yml` gira gia' con la versione nuova.
@@ -37,7 +37,7 @@ jobs:
       - name: Confronta versione fissata con ultima release
         id: cmp
         env:
-          COOLDOWN_DAYS: "3"
+          COOLDOWN_DAYS: "30"
           WORKFLOWS: .github/workflows/release.yml .github/workflows/security.yml .github/workflows/security-autofix.yml
         run: |
           set -euo pipefail

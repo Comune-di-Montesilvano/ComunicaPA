@@ -145,3 +145,11 @@ test('minor: provenance comparsa tra current e la scelta vincola anche le succes
     previous: [c('1.0.0', '2026-01-01T00:00:00Z')], now });
   assert.deepEqual(r, { action: 'unfixable', reason: 'provenienza assente o diversa' });
 });
+
+test('minAgeHoursFor: 48h HIGH/CRITICAL, 30 giorni LOW/MEDIUM', async () => {
+  const { minAgeHoursFor } = await import('../choose-version.mjs');
+  assert.equal(minAgeHoursFor('CRITICAL'), 48);
+  assert.equal(minAgeHoursFor('HIGH'), 48);
+  assert.equal(minAgeHoursFor('MEDIUM'), 720);
+  assert.equal(minAgeHoursFor('LOW'), 720);
+});
