@@ -51,6 +51,37 @@ jobs:
           TOOL: ${{ matrix.tool }}
         run: node scripts/ci/toolchain-update.mjs --tool "$TOOL" --cooldown-days 7
 
+      # pnpm 12 registra se stesso nel lockfile (packageManagerDependencies): cambiato
+      # packageManager, il lockfile va rigenerato con la versione nuova, altrimenti il frozen
+      # install della CI fallisce (ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE, #536).
+      # action-setup legge la versione nuova da packageManager appena riscritto.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+
+      - name: Versione Node dall'immagine base
+        id: node
+        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' apps/backend/Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in apps/backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+
+      - name: Lockfile con la versione nuova di pnpm
+        id: lock
+        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        env:
+          TARGET: ${{ steps.up.outputs.target }}
+        run: |
+          set -euo pipefail
+          [ "$(pnpm --version)" = "$TARGET" ] || { echo "::error::pnpm $(pnpm --version), atteso $TARGET"; exit 1; }
+          pnpm install --lockfile-only --ignore-scripts
+          echo "files=pnpm-lock.yaml" >> "$GITHUB_OUTPUT"
+
       - name: Token GitHub App
         id: app
         if: steps.up.outputs.target != ''
@@ -73,7 +104,7 @@ jobs:
           TARGET: ${{ steps.up.outputs.target }}
           PUBLISHED: ${{ steps.up.outputs.published }}
           AUTOMERGE: ${{ steps.up.outputs.automerge }}
-          FILES: ${{ steps.up.outputs.files }}
+          FILES: ${{ steps.up.outputs.files }} ${{ steps.lock.outputs.files }}
         run: |
           set -euo pipefail
           branch="toolchain-version/$TOOL-$TARGET"

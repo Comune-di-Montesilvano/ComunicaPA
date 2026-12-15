@@ -6,7 +6,8 @@ name: Rimessa in coda PR verdi
 # verdi e mergeStateStatus CLEAN, mai accodata (nessun AddedToMergeQueueEvent) finche' non e'
 # stato disattivato e riattivato a mano.
 # Qui: ogni PR aperta con auto-merge attivo, check verdi, CLEAN e fuori coda viene accodata con
-# `gh pr merge` (logica condivisa: queueActions in scripts/security/autofix.mjs, max
+# disattivazione + riattivazione dell'auto-merge (`gh pr merge N` da solo con l'auto-merge gia'
+# attivo esce 0 senza accodare: visto sulla #535) (logica condivisa: queueActions in scripts/security/autofix.mjs, max
 # MAX_QUEUE_FAILURES uscite dalla coda per check falliti). PR senza auto-merge (es. major
 # Dependabot lasciate a revisione manuale) non vengono mai toccate.
 # Token GitHub App: un'accodata fatta con GITHUB_TOKEN non farebbe partire i workflow
@@ -90,7 +91,7 @@ jobs:
             console.log(`in coda: ${r.queued.join(", ") || "nessuna"}; da accodare: ${r.requeue.join(", ") || "nessuna"}`);
           '
           for n in $(jq -r '.requeue[]' "$W/actions.json"); do
-            if gh pr merge "$n" -R "$REPO"; then
+            if gh pr merge "$n" -R "$REPO" --disable-auto && gh pr merge "$n" -R "$REPO" --auto; then
               echo "::notice::#$n accodata nella merge queue (auto-merge attivo ma fuori coda)"
             else
               echo "::warning::#$n non accodata"

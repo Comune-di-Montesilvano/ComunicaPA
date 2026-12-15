@@ -164,7 +164,8 @@ jobs:
           for n in $(jq -r '.requeue[]' "$W/queue-actions.json"); do
             if [ "$DRY_RUN" = "true" ]; then
               echo "dry-run: #$n da rimettere in coda"
-            elif gh pr merge "$n" -R "$REPO"; then
+            # Con l'auto-merge gia' attivo `gh pr merge N` esce 0 senza accodare (#535): disattiva e riattiva.
+            elif gh pr merge "$n" -R "$REPO" --disable-auto && gh pr merge "$n" -R "$REPO" --auto; then
               queued=$(jq -c --argjson n "$n" '. + [$n]' <<< "$queued")
             else
               echo "::warning::#$n non rimessa in coda"
