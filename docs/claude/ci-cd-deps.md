@@ -146,8 +146,8 @@ Pulizia branch locali: con lo squash `git branch -d` non li vede mergiati. Confr
 | Python pdf-extractor (dirette + transitive, con hash) | `services/pdf-extractor/requirements.txt`, generato da `requirements.in` | Dependabot `pip` (riconosce l'header pip-compile e rigenera il lock) |
 | PyMuPDF | `services/pdf-extractor/requirements-pymupdf.txt` (versione + sha256 di tutti i file PyPI), fuori da pip-compile | Dependabot `pip` (file requirements semplice) o a mano |
 | Python di test | `requirements-dev.txt` da `requirements-dev.in` (`-c requirements.txt`) | idem |
-| pnpm | `packageManager` in `package.json`, con `+sha512.<hex>` verificato da corepack | a mano, su issue di `toolchain-version-check.yml` |
-| corepack | `ADD --checksum=sha256:… …/corepack-X.Y.Z.tgz` nei 6 Dockerfile di `apps/*/` (tutti uguali, il job lo controlla; sha256 calcolato sul tarball dopo averne confrontato lo sha512 con `dist.integrity` del registry) | a mano, su issue di `toolchain-version-check.yml` |
+| pnpm | `packageManager` in `package.json`, con `+sha512.<hex>` verificato da corepack | PR di `toolchain-version-check.yml` (auto-merge stessa major, major a mano) |
+| corepack | `ADD --checksum=sha256:… …/corepack-X.Y.Z.tgz` nei 6 Dockerfile di `apps/*/` (tutti uguali, il job lo controlla; sha256 calcolato sul tarball dopo averne confrontato lo sha512 con `dist.integrity` del registry) | PR di `toolchain-version-check.yml` (auto-merge stessa major, major a mano; aggiorna anche `corepack@X` in CLAUDE.md) |
 | Trivy | `version:` in `release.yml`/`security.yml`/`security-autofix.yml` | merge a mano della PR di `trivy-version-check.yml` |
 | Node di CI | major del `FROM node:<N>` di `apps/backend/Dockerfile` | Dependabot `docker` (con l'immagine) |
 | Immagini base, postgres/redis | tag + digest | Dependabot `docker` / `docker-compose` |
