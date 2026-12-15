@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, ExternalLink, Loader2, X } from 'lucide-react';
 import { KIND_LABELS } from './types';
+import { useBackdropClose } from '../../backdrop-close';
 import type { ApiFetch, ApplyReviewsResult, LegalAttentionItem, LegalAttentionSummaryItem } from './types';
 
 interface Props {
@@ -28,6 +29,7 @@ function tomorrowIsoDate(): string {
 }
 
 export function LegalAttentionPanel({ apiFetch, campaign, onClose, onOpenNotification, onOpenCampaign }: Props) {
+  const backdrop = useBackdropClose(onClose);
   const apiFetchRef = useRef(apiFetch);
   useEffect(() => { apiFetchRef.current = apiFetch; }, [apiFetch]);
   const [items, setItems] = useState<LegalAttentionItem[]>([]);
@@ -126,7 +128,7 @@ export function LegalAttentionPanel({ apiFetch, campaign, onClose, onOpenNotific
 
   return (
     <div className="modal fade show d-block" style={{ background: 'rgba(0,0,0,0.5)' }} tabIndex={-1}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      {...backdrop}>
       <div className="modal-dialog modal-xl modal-dialog-scrollable">
         <div className="modal-content">
           <div className="modal-header">
