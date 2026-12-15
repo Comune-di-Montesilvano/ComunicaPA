@@ -128,7 +128,8 @@ gh api repos/<owner>/<repo>/rulesets/<id> -q '{bypass_actors, rules}'
 - Niente `pull_request_target` con checkout del codice della PR.
 - Input non fidati (titoli PR, nomi branch) passati via `env:`, mai interpolati in `run:`.
 - Tool scaricati a versione fissa (es. Trivy `version: vX.Y.Z`), con un workflow che segnala
-  le versioni nuove: pnpm e corepack con una issue dopo 7 giorni (come il cooldown), Trivy con
+  le versioni nuove: pnpm e corepack con una PR dopo 7 giorni (come il cooldown; tarball
+  verificato contro l'integrity del registry, auto-merge solo nella stessa major), Trivy con
   una PR senza auto-merge dopo 3 giorni.
 - Controlli differenziali: lo script del gate si prende dal checkout della base quando esiste
   (`GATE=.base/scripts/security/diff-gate.mjs`, fallback sulla copia della PR solo se la base
@@ -189,7 +190,7 @@ runtime ──► non-root · cap_drop ALL · no-new-privileges · read_only + t
 | `ghcr-cleanup.yml` | settimanale | rimuove i digest orfani (build non pubblicati) e le loro firme |
 | `dependabot-automerge.yml` | PR Dependabot | auto-merge minor/patch via token GitHub App (la PR passa comunque dalla merge queue); major e cambi di runtime (es. tag `python` 3.14 → 3.15, che Dependabot classifica minor) restano manuali |
 | `requeue-green-prs.yml` | fine di Test Integrati/Sicurezza su PR, ogni ora, dispatch | accoda nella merge queue le PR con auto-merge attivo, check verdi, `CLEAN` ma fuori coda (GitHub a volte non accoda una PR se l'auto-merge è stato attivato prima dei check, es. #530 del bot lockfile); logica `queueActions` di `scripts/security/autofix.mjs`, al massimo una volta dopo un'uscita per check falliti; token GitHub App (un'accodata con `GITHUB_TOKEN` non farebbe partire `merge_group`), nessun checkout del codice della PR; PR senza auto-merge mai toccate |
-| `toolchain-version-check.yml` | settimanale (lunedì) | issue quando escono nuove versioni di pnpm/corepack |
+| `toolchain-version-check.yml` | settimanale (lunedì), dispatch | PR di aggiornamento di pnpm/corepack (`scripts/ci/toolchain-update.mjs`): versioni stabili oltre 7 giorni, tarball verificato contro `dist.integrity` del registry npm, attestazione di provenienza mai persa, hash dal tarball; commit verificato col token GitHub App; auto-merge nella stessa major, major nuova a revisione manuale |
 | `trivy-version-check.yml` | settimanale (lunedì) | PR di aggiornamento di Trivy (token GitHub App, permesso `workflows`), mai auto-merge |
 | `publiccode-validate.yml` | PR, push | validazione `publiccode.yml` |
 
