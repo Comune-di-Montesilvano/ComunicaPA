@@ -104,14 +104,17 @@ L'utente ha scelto A.
   - **Persona** altrimenti → `AnprService.getResidenza()` (C002). Esito:
     residenza (italiana o località estera), eventuale domicilio digitale da
     `infoSoggettoEnte`.
-  - **Esistenza in vita** (decisione di design): la chiave "Verifica esistenza
-    in vita" in `infoSoggettoEnte` di C002 **non è verificata dal vivo** (vista
-    solo nei massivi C007). Si legge se presente; se assente e C019 è
-    configurato → `AnprService.getEsistenzaInVita()`; se nessuno dei due → nessun
-    segnale di decesso (riga classificata sull'indirizzo). Verificare al primo
-    uso reale quale caso si verifica e annotarlo in `docs/claude/anpr-inad-registro.md`.
-  - Servizio non configurato (purpose ID/credenziali assenti) → riga
-    `not_checked` con motivo, job prosegue.
+  - **Esistenza in vita — C019 sempre** (decisione dell'utente): per ogni
+    persona si chiama anche `AnprService.getEsistenzaInVita()` (C019, che
+    restituisce anche la data decesso). Il campo vita di C002 non si usa (non
+    verificato dal vivo). Se la selezione contiene persone e
+    `anpr.c019.purposeId` (o C002) non è configurato, l'avvio del job è
+    **rifiutato** con messaggio chiaro (decisione di design: senza C019 un
+    deceduto finirebbe rinotificato con default "usa vecchio"); selezione di
+    sole imprese non richiede ANPR. Data decesso salvata in `outcome_detail` e
+    mostrata in maschera.
+  - Registro Imprese non configurato → righe impresa `not_checked` con motivo,
+    job prosegue (ANPR non configurato invece blocca l'avvio, vedi sopra).
   - Errore transitorio → retry con backoff (max 3); poi riga `error` con
     messaggio. Mai fermare l'intero job per una riga.
 - Concorrenza delle chiamate esterne bassa (1–2 in parallelo, configurabile):
@@ -145,7 +148,7 @@ Creazione bozza), utile se l'operatore sceglie PEC come canale.
 | `changed` | Indirizzo fisico diverso dal vecchio (o vecchio assente e nuovo trovato) |
 | `same` | Stesso indirizzo |
 | `not_found` | ANPR/Registro non trovano il soggetto |
-| `deceased` | Persona deceduta (C002 o C019, vedi Esistenza in vita) |
+| `deceased` | Persona deceduta (C019) |
 | `ceased` | Impresa cessata/cancellata |
 | `missing_document` | Allegato/i della riga non più presenti su disco (retention) |
 | `not_checked` | Servizio non configurato |
