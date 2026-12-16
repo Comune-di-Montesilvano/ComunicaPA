@@ -4,6 +4,7 @@ import type { JwtOperatorPayload } from '@comunicapa/shared-types';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { CampaignRequester } from '../campaigns/campaigns.service.js';
 import { ResendScanService } from './resend-scan.service.js';
+import { ResendDraftService } from './resend-draft.service.js';
 import { StartResendScanDto } from './dto/start-resend-scan.dto.js';
 import { RenameResendScanDto, SetResendDecisionDto, SetResendOutcomeDecisionDto } from './dto/resend-decision.dto.js';
 import type { ResendOutcome } from './resend-outcome.util.js';
@@ -19,7 +20,10 @@ const requesterOf = (req: OperatorRequest): CampaignRequester => ({ username: re
 @Controller('admin')
 @Roles('user', 'admin')
 export class ResendScanController {
-  constructor(private readonly service: ResendScanService) {}
+  constructor(
+    private readonly service: ResendScanService,
+    private readonly draft: ResendDraftService,
+  ) {}
 
   @Post('campaigns/:id/resend-scan')
   @HttpCode(HttpStatus.CREATED)
@@ -79,5 +83,17 @@ export class ResendScanController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async rename(@Param('jobId', ParseUUIDPipe) jobId: string, @Body() dto: RenameResendScanDto, @Req() req: OperatorRequest): Promise<void> {
     await this.service.rename(jobId, dto.newCampaignName, requesterOf(req));
+  }
+
+  @Post('resend-scan/jobs/:jobId/create-draft')
+  @HttpCode(HttpStatus.ACCEPTED)
+  createDraft(@Param('jobId', ParseUUIDPipe) jobId: string, @Req() req: OperatorRequest) {
+    return this.draft.requestDraft(jobId, requesterOf(req));
+  }
+
+  @Post('resend-scan/jobs/:jobId/conversion/reset')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async resetConversion(@Param('jobId', ParseUUIDPipe) jobId: string, @Req() req: OperatorRequest): Promise<void> {
+    await this.draft.resetStuckConversion(jobId, requesterOf(req));
   }
 }

@@ -3,8 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { In, IsNull, Repository } from 'typeorm';
-import * as fs from 'fs';
-import { join } from 'path';
 import { Campaign } from '../entities/campaign.entity.js';
 import { Recipient } from '../entities/recipient.entity.js';
 import { ResendScanJob } from '../entities/resend-scan-job.entity.js';
@@ -16,8 +14,7 @@ import type { SettingKey } from '../settings/settings.registry.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { isPartitaIva } from '../channels/tax-id.util.js';
 import type { PhysicalAddressConfig } from '../channels/payment-config.util.js';
-import { resolveAttachmentsConfig, resolveCustomAttachmentFilename } from '../attachments/attachment.service.js';
-import { getUploadsDir } from '../attachments/attachment-paths.js';
+import { resendAttachmentFiles } from './resend-attachments.util.js';
 import { addressFromRecipient } from './resend-address.util.js';
 import { RESEND_OUTCOMES, isDecisionAllowed, type ResendDecision, type ResendOutcome } from './resend-outcome.util.js';
 import type { ResendAddress } from './resend-address.util.js';
@@ -63,29 +60,6 @@ export interface ResendScanItemView {
 
 const STALE_AFTER_MS = 48 * 60 * 60 * 1000;
 const ITEM_CHUNK = 500;
-
-/**
- * Allegati della riga tutti presenti su disco? Stessa risoluzione dell'invio
- * (resolveCustomAttachmentFilename scarta i nomi con componenti di path).
- */
-function attachmentsAvailable(r: Recipient, source: Campaign): boolean {
-  const withCampaign = { ...r, campaign: source } as Recipient;
-  const configured = resolveAttachmentsConfig(source.channelConfig).length;
-  const dir = getUploadsDir(source.id);
-  if (configured === 0) {
-    // Campagne legacy senza configurazione: allegato facoltativo, ma se il
-    // tracciato ne nomina uno deve esistere.
-    const legacy = resolveCustomAttachmentFilename(withCampaign, 0);
-    const raw = Object.values(r.extraData ?? {}).some((v) => typeof v === 'string' && v.toLowerCase().endsWith('.pdf'));
-    if (!raw) return true;
-    return !!legacy && fs.existsSync(join(dir, legacy));
-  }
-  for (let i = 0; i < configured; i++) {
-    const name = resolveCustomAttachmentFilename(withCampaign, i);
-    if (!name || !fs.existsSync(join(dir, name))) return false;
-  }
-  return true;
-}
 
 @Injectable()
 export class ResendScanService {
@@ -139,7 +113,7 @@ export class ResendScanService {
     const addressCfg = source.channelConfig?.['physicalAddressConfig'] as PhysicalAddressConfig | undefined;
     const now = new Date();
     const drafts = recipients.map((r) => {
-      const missing = !attachmentsAvailable(r, source);
+      const missing = resendAttachmentFiles(r, source) === null;
       return {
         recipientId: r.id,
         subjectKind: (isPartitaIva(r.codiceFiscale) ? 'PG' : 'PF') as 'PF' | 'PG',
