@@ -106,8 +106,9 @@ L'utente ha scelto A.
     `infoSoggettoEnte`.
   - **Esistenza in vita — C019 sempre** (decisione dell'utente): per ogni
     persona si chiama anche `AnprService.getEsistenzaInVita()` (C019, che
-    restituisce anche la data decesso). Il campo vita di C002 non si usa (non
-    verificato dal vivo). Se la selezione contiene persone e
+    restituisce anche la data decesso). C002 il dato vita/decesso **non lo
+    restituisce** (ricordo dell'utente, coerente col commento su
+    `getEsistenzaInVita`), quindi C019 è l'unica fonte. Se la selezione contiene persone e
     `anpr.c019.purposeId` (o C002) non è configurato, l'avvio del job è
     **rifiutato** con messaggio chiaro (decisione di design: senza C019 un
     deceduto finirebbe rinotificato con default "usa vecchio"); selezione di
