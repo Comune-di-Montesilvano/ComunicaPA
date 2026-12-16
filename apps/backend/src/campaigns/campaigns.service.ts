@@ -67,7 +67,7 @@ import { OperatorDirectoryService } from '../operator-directory/operator-directo
 import { errorMessage } from '../common/error-message.js';
 import type { PaymentConfig, PhysicalAddressConfig } from '../channels/payment-config.util.js';
 import { failureReasonKey } from './failure-reason.util.js';
-import { RESEND_REF_KEY, RESENT_EXISTS_SQL } from './recipient-resent.util.js';
+import { RESEND_REF_INDEX_PREDICATE, RESEND_REF_KEY, RESENT_EXISTS_SQL } from './recipient-resent.util.js';
 
 const INAD_BULK_THRESHOLD = 100;
 // Sentinella filtro "Stato Consegna" per attempt SUCCESS senza send_status/postal_status
@@ -3552,7 +3552,7 @@ export class CampaignsService {
       // «Rimandato»: campagna di reinvio in cui la riga è partita davvero (la più recente).
       const resentRows = ((await this.recipientRepo.query(
         `SELECT DISTINCT ON (r.id) r.id AS "recipientId", rc.id AS id, rc.name AS name
-         FROM recipients r JOIN recipients rr ON rr.extra_data->>'${RESEND_REF_KEY}' = r.id::text
+         FROM recipients r JOIN recipients rr ON ${RESEND_REF_INDEX_PREDICATE('rr')} AND rr.extra_data->>'${RESEND_REF_KEY}' = r.id::text
          JOIN campaigns rc ON rc.id = rr.campaign_id
          WHERE r.id = ANY($1::uuid[]) AND rr.status = 'sent' AND rc.is_test = false
          ORDER BY r.id, rr.created_at DESC`,

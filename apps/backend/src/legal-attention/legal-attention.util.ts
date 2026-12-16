@@ -10,6 +10,7 @@ import { hasPostalArTracking } from '../campaigns/campaigns.service.js';
 import { postalLegalOutcomeCaseSql, type PostalLegalOutcomeResult } from '../campaigns/postal-legal-outcome.util.js';
 import { sendEntityLegalDateOf, sendLegalDateOf } from '../campaigns/send-legal-date.util.js';
 import { sendStatusLabel } from '../campaigns/send-status-labels.util.js';
+import { RESENT_EXISTS_SQL } from '../campaigns/recipient-resent.util.js';
 
 export type LegalAttentionKind = 'blocking' | 'stale';
 export type LegalAttentionAction = 'ack' | 'snooze';
@@ -154,7 +155,8 @@ function kindCaseSql(): string {
  */
 export function legalAttentionClassifiedSql(extraWhere = ''): string {
   const extra = extraWhere ? ` AND ${extraWhere}` : '';
-  const where = `${PERIMETER_SQL} AND r.status NOT IN ('cancelled', 'skipped')${extra}`;
+  // Rimandati (reinvio partito in un'altra campagna): la notifica ha già avuto seguito.
+  const where = `${PERIMETER_SQL} AND r.status NOT IN ('cancelled', 'skipped') AND NOT ${RESENT_EXISTS_SQL}${extra}`;
   // Filtro grezzo e veloce: il perimetro esatto (channel_config jsonb) lo applica il join esterno.
   const attemptsWhere = `c.is_test = false AND c.channel_type IN ('SEND', 'POSTAL')${extra}`;
   return `SELECT r.id AS recipient_id, r.campaign_id, la.first_at, ${kindCaseSql()} AS kind

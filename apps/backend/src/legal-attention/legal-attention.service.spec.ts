@@ -153,7 +153,9 @@ describe('LegalAttentionService', () => {
       await service.applyReviews({ recipientIds: ['r1'], action: 'ack' }, OPERATOR);
       await service.getSummary(OPERATOR);
       await service.getSummary(ADMIN);
-      expect(recipientRepo.query).toHaveBeenCalledTimes(4);
+      // Solo le query di riepilogo (l'ack ne fa una sua per i rimandati).
+      const summaryCalls = recipientRepo.query.mock.calls.filter(([sql]: [string]) => sql.includes('blocking_count'));
+      expect(summaryCalls).toHaveLength(4);
     });
   });
 
@@ -281,6 +283,16 @@ describe('LegalAttentionService', () => {
       reviewRepo.find.mockResolvedValueOnce([]);
       const res = await service.applyReviews({ recipientIds: ['r1'], action: 'ack' }, OPERATOR);
       expect(res.skipped).toEqual([{ recipientId: 'r1', reason: 'Non più segnalata' }]);
+    });
+
+    it('destinatario già rimandato (reinvio partito) → non più segnalato', async () => {
+      recipientRepo.find.mockResolvedValueOnce([recipient('r1')]);
+      attemptRepo.find.mockResolvedValueOnce([attempt('r1', { status: 'failed', sendStatus: null })]);
+      reviewRepo.find.mockResolvedValueOnce([]);
+      recipientRepo.query.mockResolvedValueOnce([{ id: 'r1' }]);
+      const res = await service.applyReviews({ recipientIds: ['r1'], action: 'ack' }, OPERATOR);
+      expect(res.skipped).toEqual([{ recipientId: 'r1', reason: 'Non più segnalata' }]);
+      expect(String(recipientRepo.query.mock.calls.at(-1)[0])).toContain('rif_reinvio');
     });
 
     it('POSTAL deceduto → bloccante col motivo GlobalCom', async () => {

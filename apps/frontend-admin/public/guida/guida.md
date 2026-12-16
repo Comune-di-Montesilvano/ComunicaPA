@@ -198,7 +198,7 @@ Una notifica inviata con più destinatari ha un solo IUN: la trovi con un'unica 
 
 ### Gestire le notifiche senza esito legale
 
-In **Dashboard** il riquadro **Notifiche senza esito legale** elenca, per campagna, le notifiche SEND senza perfezionamento per il destinatario e le raccomandate con ricevuta di ritorno (o atti giudiziari) senza data legale di notifica: quelle con esito bloccante non l'avranno mai, le altre sono ferme senza esito da almeno 45 giorni. Ogni operatore vede le campagne che ha creato; gli amministratori le vedono tutte.
+In **Dashboard** il riquadro **Notifiche senza esito legale** elenca, per campagna, le notifiche SEND senza perfezionamento per il destinatario e le raccomandate con ricevuta di ritorno (o atti giudiziari) senza data legale di notifica: quelle con esito bloccante non l'avranno mai, le altre sono ferme senza esito da almeno 45 giorni. Ogni operatore vede le campagne che ha creato; gli amministratori le vedono tutte. Le notifiche già **Rimandate** con una campagna di reinvio partita (vedi [Reinviare i non consegnati con indirizzi aggiornati](#reinviare-i-non-consegnati-con-indirizzi-aggiornati)) escono da sole dal riquadro; se il reinvio fallisce restano.
 
 Le notifiche segnalate sono di due tipi:
 
