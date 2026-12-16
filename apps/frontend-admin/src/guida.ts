@@ -44,6 +44,7 @@ export const GUIDA_PER_VISTA: Record<string, string> = {
   'template-dashboard': 'gestire-i-template',
   'arricchimento': 'convertire-un-tracciato-maggioli-in-csv',
   'impostazioni': 'impostazioni-solo-amministratori',
+  'reinvio-esito': 'reinviare-i-non-consegnati-con-indirizzi-aggiornati',
 };
 
 export const GUIDA_WIZARD_SINGOLO = 'inviare-una-comunicazione-a-pochi-destinatari';

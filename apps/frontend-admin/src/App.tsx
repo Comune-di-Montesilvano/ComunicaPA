@@ -8,6 +8,8 @@ import { sendDocumentLabel, type SendDocumentItem } from './components/notificat
 import type { SendTimelineEvent } from './components/notification-detail/send-timeline';
 import { SearchableSelect } from './components/SearchableSelect';
 import { SendIunLookupView } from './components/send-iun-lookup/SendIunLookupView';
+import { ResendScanView } from './components/resend-scan/ResendScanView';
+import { RESEND_JOB_STATUS_LABELS, buildResendFilters, splitResendJobs, type ResendScanJobView } from './resend-scan';
 import { StatisticsView } from './components/StatisticsView';
 import { DashboardView, type RecentCampaign } from './components/DashboardView';
 import { uploadFileInChunks } from './chunked-upload';
@@ -1636,7 +1638,7 @@ export function App(): React.JSX.Element {
   const [displayName, setDisplayName] = useState<string | null>(localStorage.getItem('comunicapa_display_name'));
   const [role, setRole] = useState<string | null>(localStorage.getItem('comunicapa_role'));
   const [canUsePostal, setCanUsePostal] = useState<boolean>(localStorage.getItem('comunicapa_can_use_postal') === 'true');
-  const [view, setView] = useState<'dashboard' | 'invio-massivo' | 'invio-massivo-wizard' | 'statistiche' | 'notifiche-ricerca' | 'cerca-domicilio' | 'verifica-domicili' | 'template-dashboard' | 'impostazioni' | 'campaign-detail' | 'audit-logs' | 'arricchimento' | 'guida' | 'ricerca-iun-send'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'invio-massivo' | 'invio-massivo-wizard' | 'statistiche' | 'notifiche-ricerca' | 'cerca-domicilio' | 'verifica-domicili' | 'template-dashboard' | 'impostazioni' | 'campaign-detail' | 'audit-logs' | 'arricchimento' | 'guida' | 'ricerca-iun-send' | 'reinvio-esito'>('dashboard');
 
   // Guida operatori (public/guida/guida.md): scaricata alla prima apertura
   // della vista, poi tenuta in memoria. guidaAnchor = sezione da mostrare
@@ -3652,6 +3654,83 @@ export function App(): React.JSX.Element {
     }
     return res;
   };
+
+  // Reinvio destinatari filtrati: verifica ANPR/Registro Imprese aperta nella
+  // vista "reinvio-esito" e ultima verifica della campagna aperta (avviso nel dettaglio).
+  const [resendJobId, setResendJobId] = useState<string | null>(null);
+  const [resendLatestJob, setResendLatestJob] = useState<ResendScanJobView | null>(null);
+  const [resendJobHistory, setResendJobHistory] = useState<ResendScanJobView[]>([]);
+  const [resendStarting, setResendStarting] = useState(false);
+
+  const fetchResendLatestJob = async (campaignId: string) => {
+    try {
+      const res = await apiFetch(`/resend-scan/campaigns/${campaignId}/jobs`);
+      if (!isCurrentCampaign(campaignId)) return;
+      if (!res.ok) { setResendLatestJob(null); setResendJobHistory([]); return; }
+      const jobs = (await res.json()) as ResendScanJobView[];
+      if (!isCurrentCampaign(campaignId)) return;
+      const { banner, history } = splitResendJobs(jobs);
+      setResendLatestJob(banner);
+      setResendJobHistory(history);
+    } catch {
+      /* avviso facoltativo: nessun errore a video */
+    }
+  };
+
+  const openResendJob = (jobId: string) => {
+    setResendJobId(jobId);
+    setView('reinvio-esito');
+  };
+
+  const handleStartResend = async () => {
+    if (!selectedCampaignId) return;
+    const total = recipientsPage?.total ?? 0;
+    if (total === 0) return;
+    if (!confirm(
+      `Riverificare ${total} destinatari su ANPR (persone) e Registro Imprese (imprese) per preparare il reinvio?\n\n`
+      + 'Non parte nessun invio: a verifica conclusa rivedi gli esiti, scegli riga per riga l\'indirizzo da usare e crei una bozza di campagna.',
+    )) return;
+    setResendStarting(true);
+    try {
+      const filters = buildResendFilters({
+        search: recipientsSearch,
+        status: recipientsStatusFilter,
+        deliveryStatus: recipientsDeliveryStatusFilter,
+        postalDeliveryStatus: recipientsPostalDeliveryStatusFilter,
+        tags: recipientsTagsFilter,
+        hasDownload: recipientsDownloadFilter,
+        downloadChannels: recipientsDownloadChannelFilter,
+      });
+      const res = await apiFetch(`/campaigns/${selectedCampaignId}/resend-scan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...filters, expectedTotal: total }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { jobId?: string; total?: number; expectedTotal?: number | null; message?: string | string[] };
+      if (!res.ok || !data.jobId) {
+        alert(Array.isArray(data.message) ? data.message.join(' ') : (data.message || 'Avvio della verifica non riuscito.'));
+        return;
+      }
+      if (data.expectedTotal != null && data.total !== data.expectedTotal) {
+        alert(`Nel frattempo i destinatari filtrati sono cambiati: la verifica riguarda ${data.total} destinatari invece di ${data.expectedTotal}.`);
+      }
+      openResendJob(data.jobId);
+    } catch (err) {
+      if (!(err instanceof ApiAuthError)) alert('Avvio della verifica non riuscito.');
+    } finally {
+      setResendStarting(false);
+    }
+  };
+
+  // Avviso nel dettaglio campagna: segue l'avanzamento di una verifica in corso.
+  useEffect(() => {
+    if (view !== 'campaign-detail' || !selectedCampaignId) return;
+    if (resendLatestJob?.status !== 'processing' && resendLatestJob?.conversionStatus !== 'processing') return;
+    const id = selectedCampaignId;
+    const t = setInterval(() => { void fetchResendLatestJob(id); }, 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, selectedCampaignId, resendLatestJob?.status, resendLatestJob?.conversionStatus]);
 
   // Ricerca IUN SEND: voce di menu solo con la apiKey PN di ricerca configurata
   // (Impostazioni → SEND). Riletto all'uscita dalle Impostazioni.
@@ -9388,6 +9467,9 @@ export function App(): React.JSX.Element {
     setSelectedCampaignId(id);
     setView('campaign-detail');
     setCampaign(null);
+    setResendLatestJob(null);
+    setResendJobHistory([]);
+    void fetchResendLatestJob(id);
     setFailureGroups([]);
     setRetryBulkJobId(null);
     setRetryBulkStatus(null);
@@ -10309,6 +10391,7 @@ export function App(): React.JSX.Element {
           {view === 'impostazioni' && 'Impostazioni di Sistema'}
           {view === 'audit-logs' && 'Registro Attività'}
           {view === 'guida' && 'Guida'}
+          {view === 'reinvio-esito' && 'Reinvio con indirizzi aggiornati'}
           {view === 'campaign-detail' && `Dettaglio Campagna / ${campaign?.name || '...'}`}
         </h2>
         {view !== 'guida' && guidaLink(
@@ -15032,6 +15115,16 @@ export function App(): React.JSX.Element {
             />
           )}
 
+          {view === 'reinvio-esito' && resendJobId && (
+            <ResendScanView
+              key={resendJobId}
+              apiFetch={apiFetch}
+              jobId={resendJobId}
+              onBackToCampaign={(id) => handleCampaignClick(id)}
+              onOpenDraft={(id) => { void handleResumeDraft(id); }}
+            />
+          )}
+
           {view === 'cerca-domicilio' && (
             <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
               <div className="d-flex align-items-center justify-content-between mb-3">
@@ -18820,6 +18913,35 @@ export function App(): React.JSX.Element {
                       </div>
                     )}
 
+                    {resendLatestJob && resendLatestJob.sourceCampaignId === campaign.id && (
+                      <div className={`alert ${resendLatestJob.status === 'failed' ? 'alert-danger' : 'alert-info'} d-flex align-items-center flex-wrap gap-2 py-2 mb-3`}>
+                        <RotateCcw size={16} className="flex-shrink-0" />
+                        <span className="small">
+                          {resendLatestJob.status === 'processing' && `Verifica per il reinvio in corso: ${resendLatestJob.done} di ${resendLatestJob.total} destinatari.`}
+                          {resendLatestJob.status === 'done' && (resendLatestJob.createdCampaignIds.length > 0
+                            ? `Reinvio preparato: bozza «${resendLatestJob.newCampaignName}» creata.`
+                            : `Verifica per il reinvio conclusa su ${resendLatestJob.total} destinatari: rivedi gli esiti e crea la bozza.`)}
+                          {resendLatestJob.status === 'failed' && (resendLatestJob.errorMessage ?? 'Verifica per il reinvio non riuscita.')}
+                        </span>
+                        <button type="button" className="btn btn-sm btn-outline-primary ms-auto" onClick={() => openResendJob(resendLatestJob.id)}>
+                          Apri verifica
+                        </button>
+                      </div>
+                    )}
+
+                    {resendJobHistory.length > 0 && resendJobHistory[0]!.sourceCampaignId === campaign.id && (
+                      <div className="small text-muted mb-3 d-flex flex-wrap align-items-center gap-2">
+                        <span>Verifiche di reinvio precedenti:</span>
+                        {resendJobHistory.map((j) => (
+                          <button key={j.id} type="button" className="btn btn-link btn-sm p-0" onClick={() => openResendJob(j.id)}>
+                            {new Date(j.createdAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}
+                            {' · '}{RESEND_JOB_STATUS_LABELS[j.status]}
+                            {j.createdCampaignIds.length > 0 && ` · ${j.createdCampaignIds.length === 1 ? '1 bozza' : `${j.createdCampaignIds.length} bozze`}`}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     <div className="card shadow-sm" id="cd-recipients">
                         <div className="card-header bg-white py-3 border-bottom">
                           <h3 className="h6 mb-3 fw-bold text-dark d-flex align-items-center">
@@ -18902,6 +19024,18 @@ export function App(): React.JSX.Element {
                                   </button>
                                 );
                               })()}
+                              {campaign.status !== 'draft' && campaign.canReadAttachments !== false && (recipientsPage?.total ?? 0) > 0 && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center text-nowrap"
+                                  disabled={resendStarting}
+                                  title="Riverifica su ANPR e Registro Imprese i destinatari filtrati e prepara una nuova campagna con gli indirizzi aggiornati e gli stessi documenti"
+                                  onClick={() => void handleStartResend()}
+                                >
+                                  {resendStarting ? <Loader2 className="me-1 icon-spin" size={14} /> : <RotateCcw className="me-1" size={14} />}
+                                  Reinvia filtrati ({recipientsPage?.total ?? 0})
+                                </button>
+                              )}
                             </div>
                             <div className="d-flex align-items-center flex-wrap gap-2">
                               {(campaign?.totalRecipients ?? 0) > 0 && campaign.channelType !== 'SEND' && campaign.channelType !== 'POSTAL' && (
@@ -19969,6 +20103,19 @@ export function App(): React.JSX.Element {
                             <div className="p-2 bg-light border rounded small" style={{ wordBreak: 'break-all' }}>
                               {campaign.channelConfig['subject']}
                             </div>
+                          </div>
+                        )}
+                        {typeof campaign.channelConfig?.['resendOfCampaignId'] === 'string' && (
+                          <div className="mb-3 small d-flex align-items-center gap-1">
+                            <RotateCcw size={14} className="text-muted" />
+                            Reinvio di una campagna precedente.
+                            <button
+                              type="button"
+                              className="btn btn-link btn-sm p-0"
+                              onClick={() => handleCampaignClick(campaign.channelConfig['resendOfCampaignId'] as string)}
+                            >
+                              Apri la campagna originale
+                            </button>
                           </div>
                         )}
                         {campaign.channelConfig?.['body'] ? (

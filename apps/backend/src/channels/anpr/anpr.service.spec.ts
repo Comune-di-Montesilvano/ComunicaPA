@@ -100,6 +100,15 @@ describe('AnprService.getResidenza', () => {
     expect(sentBody.datiRichiesta.motivoRichiesta).toBe('comunicapa-cerca-domicilio');
   });
 
+  it('invia il motivoRichiesta passato dal chiamante (reinvio campagna)', async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, text: () => Promise.resolve('{"listaSoggetti":{"datiSoggetto":[]}}') });
+
+    await service.getResidenza('RRANGL74M28R701V', 'mario.rossi', 'reinvio-1234abcd');
+
+    const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+    expect(sentBody.datiRichiesta.motivoRichiesta).toBe('reinvio-1234abcd');
+  });
+
   it('restituisce found:false quando ANPR risponde 404 (posizione non presente)', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 404, text: () => Promise.resolve('{"listaErrori":[]}') });
 

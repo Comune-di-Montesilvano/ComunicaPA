@@ -9,6 +9,8 @@ import { DownloadEvent } from '../entities/download-event.entity.js';
 import { AuditLog } from '../entities/audit-log.entity.js';
 import { PostalProviderConfig } from '../entities/postal-provider-config.entity.js';
 import { DomicileVerificationJob } from '../entities/domicile-verification-job.entity.js';
+import { ResendScanJob } from '../entities/resend-scan-job.entity.js';
+import { ResendScanItem } from '../entities/resend-scan-item.entity.js';
 import { EnrichmentJob } from '../entities/enrichment-job.entity.js';
 import { EnrichmentAddressOverride } from '../entities/enrichment-address-override.entity.js';
 import { OperatorDirectoryEntry } from '../entities/operator-directory-entry.entity.js';
@@ -85,6 +87,7 @@ import { AddDomicileVerificationCancelled1791300000000 } from './migrations/1791
 import { AddRecipientAttachmentFingerprint1791400000000 } from './migrations/1791400000000-AddRecipientAttachmentFingerprint.js';
 import { DropRecipientAttachmentFingerprint1791500000000 } from './migrations/1791500000000-DropRecipientAttachmentFingerprint.js';
 import { AddSendLastCheckedAt1791600000000 } from './migrations/1791600000000-AddSendLastCheckedAt.js';
+import { CreateResendScan1791700000000 } from './migrations/1791700000000-CreateResendScan.js';
 import { AddSendTimeline1790800000000 } from './migrations/1790800000000-AddSendTimeline.js';
 import { FixPosteMovementTimezone1790900000000 } from './migrations/1790900000000-FixPosteMovementTimezone.js';
 import { AddCampaignSigner1791000000000 } from './migrations/1791000000000-AddCampaignSigner.js';
@@ -106,6 +109,8 @@ export const ENTITIES: Function[] = [
   AuditLog,
   PostalProviderConfig,
   DomicileVerificationJob,
+  ResendScanJob,
+  ResendScanItem,
   EnrichmentJob,
   EnrichmentAddressOverride,
   OperatorDirectoryEntry,
@@ -191,4 +196,5 @@ export const MIGRATIONS: Function[] = [
   AddRecipientAttachmentFingerprint1791400000000,
   DropRecipientAttachmentFingerprint1791500000000,
   AddSendLastCheckedAt1791600000000,
+  CreateResendScan1791700000000,
 ];

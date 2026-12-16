@@ -341,3 +341,31 @@ di campagna va ripetuto nella sottoquery tentativi, altrimenti il dettaglio
 legge tutto) + cache riepilogo in memoria per utente 60s, svuotata da ogni
 review applicata, scavalcata da `?refresh=1` (pulsante Aggiorna) — valida a
 singola istanza backend, come l'SSE dell'arricchimento.
+
+## Reinvio campagna (`resend-scan/`) — verifica prima, bozza dopo
+
+Bottone "Reinvia filtrati" nel dettaglio campagna → `POST admin/campaigns/:id/resend-scan`
+con gli stessi filtri della tabella destinatari: il set viene da
+`CampaignsService.findRecipientIdsByFilter`, che condivide `applyRecipientFilters`
+con `getRecipientStats` (test di parità su Postgres reale
+`recipient-filter.parity.spec.ts`) — un filtro nuovo nella tabella va aggiunto
+lì, non in una copia. Coda BullMQ `resend-scan` (job `check` per riga, jobId
+`<jobId>__<recipientId>`, e `create-draft`, jobId `<jobId>__draft__<n>`: mai `:`),
+concurrency 1 + limiter 2/s verso ANPR/Registro. Persone: solo C002
+(`getResidenza` con `motivoRichiesta` `reinvio-<8 char campagna>`), mai C019;
+imprese: `dettaglioImpresa`. Tabelle `resend_scan_jobs`/`resend_scan_items`
+(migration `1791700000000-CreateResendScan`), retention `resendScan.retentionDays`
+(cron 03:40, mai `processing`), limite `resendScan.maxRecipients`.
+
+La bozza segue la regola "un solo percorso" come la conversione Arricchimento:
+`campaignsService.create` + `draft_recipients.csv` + allegati copiati in
+`getUploadsDir(nuovoId)` + `channelConfig.wizStep:1`/`wizCsvFilename`, poi il
+frontend apre il wizard con `handleResumeDraft`. Canale proposto SEND (la
+tassonomia la sceglie l'operatore al Passo 1); `channelConfig` copia solo
+`attachments`/`physicalAddressConfig`/`paymentConfig`, `csvMapping` riscritto sulle
+colonne standard, `resendOfCampaignId` per il link alla campagna originale,
+`resendDraftKey` (= jobId BullMQ della richiesta) per non duplicare la bozza se
+il job ripete dopo un crash (`processDraft` la ricerca prima di crearla). `done`
+della verifica è ricontato dalle righe (`checked_at IS NOT NULL`), mai `done + 1`.
+Accesso: `canViewCampaign` + `canReadCampaignAttachments` sulla campagna origine
+(404 altrimenti). Spec: `docs/superpowers/specs/2026-12-16-reinvio-campagna-design.md`.
