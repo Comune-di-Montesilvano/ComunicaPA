@@ -1,0 +1,459 @@
+// Vista "Esito verifica reinvio": avanzamento della riverifica ANPR/Registro
+// Imprese, revisione riga per riga e creazione della bozza di campagna.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, FilePlus2, Loader2, RotateCcw, User, XCircle } from 'lucide-react';
+import {
+  RESEND_DECISION_LABELS,
+  RESEND_OUTCOMES,
+  RESEND_OUTCOME_META,
+  formatResendAddress,
+  isResendDecisionAllowed,
+  type ResendDecision,
+  type ResendOutcome,
+  type ResendScanItemView,
+  type ResendScanJobView,
+} from '../../resend-scan';
+
+export type ApiFetch = (path: string, init?: RequestInit) => Promise<Response>;
+
+interface Props {
+  apiFetch: ApiFetch;
+  jobId: string;
+  onBackToCampaign: (campaignId: string) => void;
+  onOpenDraft: (campaignId: string) => void;
+}
+
+const PAGE_SIZE = 50;
+const POLL_MS = 3000;
+const STUCK_AFTER_MS = 30 * 60 * 1000;
+const DECISIONS: ResendDecision[] = ['new', 'old', 'exclude'];
+
+async function readError(res: Response, fallback: string): Promise<string> {
+  const data = await res.json().catch(() => ({}));
+  const msg = (data as { message?: unknown }).message;
+  return Array.isArray(msg) ? msg.join(' ') : typeof msg === 'string' && msg ? msg : fallback;
+}
+
+function OutcomeBadge({ outcome, detail }: { outcome: ResendOutcome | null; detail: string | null }) {
+  if (!outcome) return <span className="badge bg-light text-muted border">Da verificare</span>;
+  const m = RESEND_OUTCOME_META[outcome];
+  return (
+    <span className={`badge bg-${m.tone}${m.tone === 'warning' || m.tone === 'info' ? ' text-dark' : ''}`} title={detail ? `${m.hint} ${detail}` : m.hint}>
+      {m.label}
+    </span>
+  );
+}
+
+export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft }: Props) {
+  const [job, setJob] = useState<ResendScanJobView | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [items, setItems] = useState<{ total: number; items: ResendScanItemView[] } | null>(null);
+  const [outcomeFilter, setOutcomeFilter] = useState<ResendOutcome | ''>('');
+  const [page, setPage] = useState(1);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  // Ora corrente per "Sblocca": aggiornata dal polling, mai letta durante il render.
+  const [now, setNow] = useState(() => Date.now());
+  const awaitingDraft = useRef(false);
+  const lastStatus = useRef<string | null>(null);
+
+  const fetchJob = useCallback(async (): Promise<ResendScanJobView | null> => {
+    // Errore di rete (es. backend in riavvio): resta l'ultimo stato, il polling riprova.
+    const res = await apiFetch(`/resend-scan/jobs/${jobId}`).catch(() => null);
+    if (!res) return null;
+    if (!res.ok) {
+      setLoadError(res.status === 404 ? 'Verifica non trovata o non accessibile.' : await readError(res, 'Impossibile leggere la verifica.'));
+      return null;
+    }
+    const data = (await res.json()) as ResendScanJobView;
+    setJob(data);
+    return data;
+  }, [apiFetch, jobId]);
+
+  const fetchItems = useCallback(async (p: number, outcome: ResendOutcome | '') => {
+    const qs = new URLSearchParams({ page: String(p), pageSize: String(PAGE_SIZE) });
+    if (outcome) qs.set('outcome', outcome);
+    const res = await apiFetch(`/resend-scan/jobs/${jobId}/items?${qs.toString()}`).catch(() => null);
+    if (res?.ok) setItems(await res.json());
+  }, [apiFetch, jobId]);
+
+  // Caricamento iniziale e nome proposto.
+  useEffect(() => {
+    void fetchJob().then((j) => {
+      if (j) setName(j.newCampaignName);
+    });
+  }, [fetchJob]);
+
+  // Polling finché verifica o creazione bozza sono in corso.
+  const polling = job?.status === 'processing' || job?.conversionStatus === 'processing';
+  useEffect(() => {
+    if (!polling) return;
+    const t = setInterval(() => { setNow(Date.now()); void fetchJob(); }, POLL_MS);
+    return () => clearInterval(t);
+  }, [polling, fetchJob]);
+
+  // Righe: a verifica conclusa e a ogni cambio filtro/pagina.
+  useEffect(() => {
+    if (job?.status === 'done' && lastStatus.current !== 'done') void fetchItems(page, outcomeFilter);
+    lastStatus.current = job?.status ?? null;
+  }, [job?.status, fetchItems, page, outcomeFilter]);
+
+  // Bozza pronta → apre il wizard.
+  useEffect(() => {
+    if (!job || !awaitingDraft.current) return;
+    if (job.conversionStatus === 'done' && job.createdCampaignIds.length > 0) {
+      awaitingDraft.current = false;
+      onOpenDraft(job.createdCampaignIds[job.createdCampaignIds.length - 1]!);
+    } else if (job.conversionStatus === 'failed') {
+      awaitingDraft.current = false;
+    }
+  }, [job, onOpenDraft]);
+
+  const changeFilter = (o: ResendOutcome | '') => {
+    setOutcomeFilter(o);
+    setPage(1);
+    void fetchItems(1, o);
+  };
+
+  const changePage = (p: number) => {
+    setPage(p);
+    void fetchItems(p, outcomeFilter);
+  };
+
+  const setDecision = async (item: ResendScanItemView, decision: ResendDecision) => {
+    if (item.decision === decision) return;
+    const previous = item.decision;
+    setItems((cur) => cur && { ...cur, items: cur.items.map((i) => (i.id === item.id ? { ...i, decision } : i)) });
+    const res = await apiFetch(`/resend-scan/jobs/${jobId}/items/${item.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision }),
+    });
+    if (!res.ok) {
+      setItems((cur) => cur && { ...cur, items: cur.items.map((i) => (i.id === item.id ? { ...i, decision: previous } : i)) });
+      alert(await readError(res, 'Scelta non salvata.'));
+      return;
+    }
+    void fetchJob();
+  };
+
+  const setDecisionForOutcome = async (outcome: ResendOutcome, decision: ResendDecision) => {
+    setBusy('bulk');
+    try {
+      const res = await apiFetch(`/resend-scan/jobs/${jobId}/decisions`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outcome, decision }),
+      });
+      if (!res.ok) {
+        alert(await readError(res, 'Scelta non salvata.'));
+        return;
+      }
+      await Promise.all([fetchJob(), fetchItems(page, outcomeFilter)]);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveName = async (): Promise<boolean> => {
+    if (!job) return false;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      alert('Indica il nome della nuova campagna.');
+      setName(job.newCampaignName);
+      return false;
+    }
+    if (trimmed === job.newCampaignName) return true;
+    const res = await apiFetch(`/resend-scan/jobs/${jobId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newCampaignName: trimmed }),
+    });
+    if (!res.ok) {
+      alert(await readError(res, 'Nome non salvato.'));
+      return false;
+    }
+    setJob({ ...job, newCampaignName: trimmed });
+    return true;
+  };
+
+  const createDraft = async () => {
+    if (!job) return;
+    if (!(await saveName())) return;
+    setBusy('draft');
+    try {
+      const res = await apiFetch(`/resend-scan/jobs/${jobId}/create-draft`, { method: 'POST' });
+      if (!res.ok) {
+        alert(await readError(res, 'Impossibile creare la bozza.'));
+        return;
+      }
+      awaitingDraft.current = true;
+      await fetchJob();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cancelScan = async () => {
+    if (!confirm('Annullare la verifica? Le righe già verificate restano consultabili, ma non sarà possibile creare la bozza.')) return;
+    setBusy('cancel');
+    try {
+      const res = await apiFetch(`/resend-scan/jobs/${jobId}/cancel`, { method: 'POST' });
+      if (!res.ok) alert(await readError(res, 'Annullamento non riuscito.'));
+      await fetchJob();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const resetConversion = async () => {
+    const res = await apiFetch(`/resend-scan/jobs/${jobId}/conversion/reset`, { method: 'POST' });
+    if (!res.ok) alert(await readError(res, 'Sblocco non riuscito.'));
+    await fetchJob();
+  };
+
+  if (loadError) {
+    return <div className="alert alert-danger" style={{ maxWidth: 1200, margin: '0 auto' }}>{loadError}</div>;
+  }
+  if (!job) {
+    return (
+      <div className="d-flex align-items-center gap-2 text-muted" style={{ maxWidth: 1200, margin: '0 auto' }}>
+        <Loader2 size={16} className="icon-spin" /> Caricamento verifica…
+      </div>
+    );
+  }
+
+  const percent = job.total > 0 ? Math.round((job.done / job.total) * 100) : 0;
+  const pages = items ? Math.max(1, Math.ceil(items.total / PAGE_SIZE)) : 1;
+  const stuck = job.conversionStatus === 'processing' && job.conversionStartedAt != null
+    && now - new Date(job.conversionStartedAt).getTime() > STUCK_AFTER_MS;
+  const bulkDecisions = outcomeFilter ? DECISIONS.filter((d) => isResendDecisionAllowed(outcomeFilter, d)) : [];
+
+  return (
+    <div style={{ maxWidth: 1400, margin: '0 auto' }}>
+      <button type="button" className="btn btn-link btn-sm px-0 mb-2 d-inline-flex align-items-center" onClick={() => onBackToCampaign(job.sourceCampaignId)}>
+        <ArrowLeft size={14} className="me-1" />Torna alla campagna «{job.sourceCampaignName}»
+      </button>
+
+      <div className="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+          <h3 className="h5 fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+            <RotateCcw className="text-primary" size={20} />Reinvio con indirizzi aggiornati
+          </h3>
+          <p className="small text-muted mb-0">
+            {job.total} destinatari di «{job.sourceCampaignName}» riverificati su ANPR (persone) e Registro Imprese (imprese).
+            Scegli per ogni riga quale indirizzo usare, poi crea la bozza: diventa una campagna normale, con canale e impostazioni da completare nel wizard.
+          </p>
+        </div>
+      </div>
+
+      {job.status === 'processing' && (
+        <div className="card shadow-sm mb-3">
+          <div className="card-body">
+            <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+              <div className="fw-semibold d-flex align-items-center gap-2">
+                <Loader2 size={16} className="icon-spin text-primary" />
+                Verifica in corso: {job.done} di {job.total}
+              </div>
+              <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy === 'cancel'} onClick={() => void cancelScan()}>
+                Annulla verifica
+              </button>
+            </div>
+            <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} style={{ height: 8 }}>
+              <div className="progress-bar" style={{ width: `${percent}%` }} />
+            </div>
+            <p className="small text-muted mb-0 mt-2">
+              Puoi lasciare questa pagina: la verifica prosegue e la ritrovi dal dettaglio della campagna.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {job.status === 'failed' && <div className="alert alert-danger">{job.errorMessage ?? 'Verifica non riuscita.'}</div>}
+      {job.status === 'cancelled' && (
+        <div className="alert alert-secondary">Verifica annullata ({job.done} di {job.total} righe verificate). Per reinviare avviane una nuova dal dettaglio della campagna.</div>
+      )}
+
+      {job.status === 'done' && (
+        <>
+          <div className="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtra per esito">
+            <button
+              type="button"
+              className={`btn btn-sm ${outcomeFilter === '' ? 'btn-primary' : 'btn-outline-primary'}`}
+              aria-pressed={outcomeFilter === ''}
+              onClick={() => changeFilter('')}
+            >
+              Tutti <span className="ms-1 fw-semibold">{job.total}</span>
+            </button>
+            {RESEND_OUTCOMES.filter((o) => job.counts[o] > 0).map((o) => {
+              const m = RESEND_OUTCOME_META[o];
+              const active = outcomeFilter === o;
+              return (
+                <button
+                  key={o}
+                  type="button"
+                  className={`btn btn-sm ${active ? `btn-${m.tone === 'dark' ? 'secondary' : m.tone}` : `btn-outline-${m.tone}`}`}
+                  aria-pressed={active}
+                  title={m.hint}
+                  onClick={() => changeFilter(active ? '' : o)}
+                >
+                  {m.label} <span className="ms-1 fw-semibold">{job.counts[o]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {outcomeFilter && (
+            <div className="d-flex align-items-center flex-wrap gap-2 mb-2 small">
+              <span className="text-muted">{RESEND_OUTCOME_META[outcomeFilter].hint}</span>
+              {bulkDecisions.length > 1 && (
+                <>
+                  <span className="text-muted ms-2">Per tutte le {job.counts[outcomeFilter]} righe:</span>
+                  {bulkDecisions.map((d) => (
+                    <button key={d} type="button" className="btn btn-sm btn-outline-primary py-0" disabled={busy === 'bulk'} onClick={() => void setDecisionForOutcome(outcomeFilter, d)}>
+                      {RESEND_DECISION_LABELS[d]}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+
+          <div className="card shadow-sm mb-3">
+            <div className="table-responsive">
+              <table className="table table-sm align-middle mb-0" style={{ tableLayout: 'fixed', minWidth: 940 }}>
+                <colgroup>
+                  <col style={{ width: '16%' }} />
+                  <col style={{ width: '19%' }} />
+                  <col style={{ width: '19%' }} />
+                  <col style={{ width: '13%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: 236 }} />
+                </colgroup>
+                <thead className="table-light">
+                  <tr className="small text-uppercase text-muted">
+                    <th>Destinatario</th>
+                    <th>Indirizzo usato</th>
+                    <th>Indirizzo verificato</th>
+                    <th>PEC trovata</th>
+                    <th>Esito</th>
+                    <th>Nella nuova campagna</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items?.items.length === 0 && (
+                    <tr><td colSpan={6} className="text-center text-muted py-4">Nessuna riga.</td></tr>
+                  )}
+                  {items?.items.map((it) => {
+                    const changed = it.outcome === 'changed';
+                    return (
+                      <tr key={it.id} className={it.decision === 'exclude' ? 'opacity-75' : undefined}>
+                        <td className="text-break">
+                          <div className="fw-semibold d-flex align-items-center gap-1">
+                            {it.subjectKind === 'PG' ? <Building2 size={13} className="text-muted flex-shrink-0" /> : <User size={13} className="text-muted flex-shrink-0" />}
+                            {it.fullName || '—'}
+                          </div>
+                          <div className="small text-muted font-monospace">{it.codiceFiscale}</div>
+                        </td>
+                        <td className={`small text-break ${it.decision === 'old' ? '' : 'text-muted'}`}>{formatResendAddress(it.oldAddress) || '—'}</td>
+                        <td className={`small text-break ${changed ? 'fw-semibold text-success-emphasis' : ''} ${it.decision === 'new' ? '' : 'text-muted'}`}>
+                          {formatResendAddress(it.newAddress) || '—'}
+                        </td>
+                        <td className="small text-break">{it.newPec || '—'}</td>
+                        <td><OutcomeBadge outcome={it.outcome} detail={it.outcomeDetail} /></td>
+                        <td>
+                          <div className="btn-group btn-group-sm" role="group" aria-label={`Scelta per ${it.fullName ?? it.codiceFiscale}`}>
+                            {DECISIONS.map((d) => {
+                              const allowed = isResendDecisionAllowed(it.outcome, d);
+                              const active = it.decision === d;
+                              const cls = active
+                                ? (d === 'exclude' ? 'btn-secondary' : 'btn-primary')
+                                : 'btn-outline-secondary';
+                              return (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  className={`btn ${cls}`}
+                                  style={{ padding: '2px 10px', fontSize: '0.8rem' }}
+                                  disabled={!allowed}
+                                  aria-pressed={active}
+                                  title={allowed ? RESEND_DECISION_LABELS[d] : 'Non disponibile per questo esito'}
+                                  onClick={() => void setDecision(it, d)}
+                                >
+                                  {d === 'new' ? 'Nuovo' : d === 'old' ? 'Attuale' : 'Escludi'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {pages > 1 && (
+              <div className="card-footer bg-white d-flex justify-content-between align-items-center small">
+                <span className="text-muted">Pagina {page} di {pages} · {items?.total ?? 0} righe</span>
+                <div className="btn-group btn-group-sm">
+                  <button type="button" className="btn btn-outline-secondary" disabled={page <= 1} onClick={() => changePage(page - 1)}>‹ Precedente</button>
+                  <button type="button" className="btn btn-outline-secondary" disabled={page >= pages} onClick={() => changePage(page + 1)}>Successiva ›</button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="card shadow-sm border-primary-subtle" style={{ position: 'sticky', bottom: 12, zIndex: 5 }}>
+            <div className="card-body d-flex align-items-end flex-wrap gap-3">
+              <div style={{ flex: '1 1 320px' }}>
+                <label className="form-label small text-muted mb-1" htmlFor="resend-name">Nome della nuova campagna</label>
+                <input
+                  id="resend-name"
+                  className="form-control form-control-sm"
+                  maxLength={255}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() => void saveName()}
+                  disabled={job.conversionStatus === 'processing'}
+                />
+              </div>
+              <div className="small text-muted" style={{ flex: '1 1 260px' }}>
+                <strong className="text-dark">{job.included}</strong> di {job.total} destinatari entrano nella nuova campagna, con i loro documenti e i dati di pagamento.
+                La bozza si apre nel wizard con canale SEND, modificabile.
+              </div>
+              {job.conversionStatus === 'processing' ? (
+                <div className="d-flex align-items-center gap-2">
+                  <span className="small d-flex align-items-center gap-2"><Loader2 size={16} className="icon-spin text-primary" />Creazione bozza in corso…</span>
+                  {stuck && <button type="button" className="btn btn-sm btn-outline-warning" onClick={() => void resetConversion()}>Sblocca</button>}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary d-inline-flex align-items-center"
+                  disabled={job.included === 0 || busy === 'draft'}
+                  onClick={() => void createDraft()}
+                >
+                  <FilePlus2 size={16} className="me-2" />
+                  {job.createdCampaignIds.length > 0 ? 'Crea un\'altra bozza' : 'Crea bozza'} ({job.included})
+                </button>
+              )}
+            </div>
+            {job.conversionStatus === 'failed' && job.conversionMessage && (
+              <div className="alert alert-danger small mb-0 rounded-0 rounded-bottom d-flex align-items-center gap-2">
+                <XCircle size={16} />{job.conversionMessage}
+              </div>
+            )}
+            {job.conversionStatus === 'done' && job.createdCampaignIds.length > 0 && (
+              <div className="alert alert-success small mb-0 rounded-0 rounded-bottom d-flex align-items-center flex-wrap gap-2">
+                <CheckCircle2 size={16} />Bozza creata.{job.conversionMessage ? ` ${job.conversionMessage}` : ''}
+                <button type="button" className="btn btn-link btn-sm p-0 d-inline-flex align-items-center" onClick={() => onOpenDraft(job.createdCampaignIds[job.createdCampaignIds.length - 1]!)}>
+                  Apri la bozza<ArrowRight size={14} className="ms-1" />
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

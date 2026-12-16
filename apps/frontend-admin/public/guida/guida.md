@@ -1,6 +1,6 @@
 # ComunicaPA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-14_
+_Ultimo aggiornamento: 2026-12-16_
 
 ## Cos'è e chi lo usa
 
@@ -132,6 +132,24 @@ Se la campagna è stata caricata senza OCR, puoi aggiungerlo dopo:
 - **Dettaglio notifica**: sotto il nome del destinatario c'è l'**External ID**. Se manca, nelle notifiche SEND, PEC e Posta premi **+ Aggiungi External ID**, inseriscilo e salvalo. Una volta salvato non è più modificabile.
 5. Nelle campagne SEND non compaiono i dati sui documenti scaricati: il destinatario apre la notifica su SEND (app IO, sito di SEND o punto di ritiro), non da ComunicaPA. Per sapere se l'ha letta guarda lo stato SEND **Letta dal destinatario**.
 6. Con **Torna a Campagne** l'elenco riporta in vista la campagna appena consultata e la evidenzia per qualche secondo.
+
+### Reinviare i non consegnati con indirizzi aggiornati
+
+Serve a ripetere una notifica non andata a buon fine (ad esempio le raccomandate **Non consegnate** di una campagna Posta) con gli indirizzi aggiornati e gli stessi documenti, di norma su SEND. Prima di creare la nuova campagna ComunicaPA riverifica ogni destinatario: su ANPR le persone (residenza ed esistenza in vita), sul Registro Imprese le imprese (sede e stato dell'impresa).
+
+1. Apri il dettaglio della campagna e, in **Destinatari Caricati**, imposta i filtri sui destinatari da reinviare (ad esempio **Stato consegna** = Non consegnato).
+2. Premi **Reinvia filtrati (n)**: il numero è quello dei destinatari che vedi in tabella. Dopo la conferma parte la verifica; non parte nessun invio. Il bottone c'è solo per chi può aprire gli allegati della campagna (vedi [Chi vede allegati e bozze](#chi-vede-allegati-e-bozze)).
+3. La pagina **Reinvio con indirizzi aggiornati** mostra l'avanzamento. Puoi uscire: la verifica prosegue e la riapri da **Apri verifica** nel dettaglio della campagna.
+4. A verifica conclusa vedi, per ogni destinatario, l'indirizzo usato, quello verificato, l'eventuale PEC trovata e l'esito:
+   - **Indirizzo cambiato**: proposto il nuovo indirizzo.
+   - **Stesso indirizzo**, **Non trovato**, **Non verificato**, **Errore verifica**: proposto l'indirizzo attuale.
+   - **Deceduto**, **Impresa cessata**: proposta l'esclusione.
+   - **Documento mancante**: il documento della notifica non c'è più, la riga resta esclusa (vedi [Reinvio: righe «Documento mancante»](#reinvio-righe-documento-mancante)).
+5. Per ogni riga scegli **Nuovo**, **Attuale** o **Escludi**. Cliccando un esito filtri la tabella e puoi applicare la stessa scelta a tutte le righe con quell'esito.
+6. Controlla il **Nome della nuova campagna** (di base il nome originale seguito da «(Reinvio)») e premi **Crea bozza (n)**, dove n è il numero di destinatari inclusi.
+7. La bozza si apre nel wizard come una campagna normale: canale proposto SEND, modificabile, con documenti, dati di pagamento ed External ID (OCR) della campagna originale. La PEC trovata da ANPR o dal Registro Imprese è nella colonna PEC. Completa il wizard e avvia.
+
+La campagna originale non cambia: i documenti vengono copiati nella nuova. Dal dettaglio della nuova campagna **Apri la campagna originale** riporta a quella di partenza. Si possono verificare al massimo 5.000 destinatari per volta (valore modificabile dall'amministratore); le verifiche si cancellano dopo 30 giorni, le bozze create restano.
 
 ### Consultare le statistiche
 
@@ -582,6 +600,22 @@ Rimessi in coda, i loro vecchi errori escono dai **job falliti** dei motori di i
 **Soluzione:** genera l'OTP subito prima di premere **Firma**. Per il dominio chiedi all'amministratore di verificare **Impostazioni → Firma remota** con **Prova firma**.
 
 **Apri un ticket se:** la **Prova firma** fallisce con credenziali corrette.
+
+### Reinvio: «Verifica ANPR C002 non configurata»
+
+**Causa:** tra i destinatari filtrati ci sono persone fisiche, ma il servizio ANPR C002 (residenza) non è configurato. Senza di esso le persone non si possono riverificare e la verifica non parte.
+
+**Soluzione:** chiedi a un amministratore di configurare ANPR in **Impostazioni → ANPR**. Nel frattempo puoi reinviare solo le imprese, filtrando la tabella.
+
+**Apri un ticket se:** ANPR risulta configurato e funziona in **Verifica Anagrafica**, ma il messaggio compare comunque.
+
+### Reinvio: righe «Documento mancante»
+
+**Causa:** il documento della notifica (allegato o PDF personalizzato) non è più tra i file della campagna originale. Senza documento la riga non si può reinviare, quindi resta esclusa e la scelta non si può cambiare. Lo stesso accade se il file sparisce dopo la verifica: alla creazione della bozza la riga viene esclusa e il messaggio indica quante righe sono state tolte.
+
+**Soluzione:** per quei destinatari prepara una campagna a parte caricando di nuovo i documenti.
+
+**Apri un ticket se:** il documento risulta presente aprendolo dal dettaglio della notifica originale.
 
 ### Non riesco a modificare o eliminare una campagna
 
