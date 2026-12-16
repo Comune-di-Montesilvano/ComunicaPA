@@ -149,7 +149,7 @@ Serve a ripetere una notifica non andata a buon fine (ad esempio le raccomandate
 6. Controlla il **Nome della nuova campagna** (di base il nome originale seguito da «(Reinvio)») e premi **Crea bozza (n)**, dove n è il numero di destinatari inclusi.
 7. La bozza si apre nel wizard come una campagna normale: canale proposto SEND, modificabile, con documenti, dati di pagamento ed External ID (OCR) della campagna originale. La PEC trovata da ANPR o dal Registro Imprese è nella colonna PEC. Completa il wizard e avvia.
 
-La campagna originale non cambia: i documenti vengono copiati nella nuova. Dal dettaglio della nuova campagna **Apri la campagna originale** riporta a quella di partenza. Si possono verificare al massimo 5.000 destinatari per volta (valore modificabile dall'amministratore); le verifiche si cancellano dopo 30 giorni, le bozze create restano.
+La campagna originale non cambia: i documenti vengono copiati nella nuova. Dal dettaglio della nuova campagna **Apri la campagna originale** riporta a quella di partenza. Si possono verificare al massimo 5.000 destinatari per volta; le verifiche si cancellano dopo 30 giorni, le bozze create restano.
 
 ### Consultare le statistiche
 
