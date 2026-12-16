@@ -2,10 +2,11 @@ version: 2
 # Ogni ecosistema: minor+patch raggruppate in una sola PR, mergiata in automatico
 # (vedi dependabot-automerge.yml); le major restano PR singole, aperte come promemoria
 # per l'upgrade manuale.
-# Controllo giornaliero con cooldown di 7 giorni: una versione appena pubblicata, anche
-# compromessa (es. pacchetto npm dirottato e ritirato dopo qualche giorno), non entra in
-# automatico. Major a 14 giorni solo per npm/pip: docker, docker-compose e github-actions
-# non supportano semver-major-days (le loro major restano comunque manuali). Il cooldown
+# Controllo giornaliero con cooldown di 30 giorni (politica del repo dal 2026-12-15: ogni
+# versione non urgente si adotta dopo 30 giorni, le major dopo 60): una versione appena
+# pubblicata, anche compromessa (es. pacchetto npm dirottato e ritirato dopo qualche giorno),
+# non entra in automatico. Major a 60 giorni solo per npm/pip: docker, docker-compose e
+# github-actions non supportano semver-major-days (le loro major restano comunque manuali). Il cooldown
 # non si applica ai Dependabot security updates (attivi sul repo): le correzioni di
 # advisory arrivano subito. Se Dependabot non apre l'alert (succede: GHSA pubblicate e
 # nessun alert per giorni) le corregge security-autofix.yml, con versione pubblicata da
@@ -22,13 +23,13 @@ updates:
       time: "01:00"
       timezone: "Europe/Rome"
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 30
+      semver-major-days: 60
     open-pull-requests-limit: 10
-    # @playwright/test (e2e/package.json) va bumpato a mano INSIEME al tag/digest di PW_IMAGE
-    # in e2e/run.sh (shell, invisibile a Dependabot): una versione sfasata rompe il job e2e
-    # di release.yml e congela `latest`. Lo step "Versione Playwright allineata" di tests.yml
-    # fa fallire la PR se i due sono diversi.
+    # @playwright/test (e2e/package.json) va aggiornato INSIEME al tag/digest di PW_IMAGE in
+    # e2e/run.sh (shell, invisibile a Dependabot): lo fa toolchain-version-check.yml, con una
+    # PR senza auto-merge. Lo step "Versione Playwright allineata" di tests.yml fa fallire una
+    # PR con i due sfasati.
     ignore:
       - dependency-name: "@playwright/test"
     groups:
@@ -40,16 +41,20 @@ updates:
       prefix: "chore"
       include: "scope"
 
-  # services/pdf-extractor — FastAPI/PyMuPDF, requirements.txt separato
+  # services/pdf-extractor — FastAPI/PyMuPDF, requirements.txt separato; scripts/security —
+  # pip-tools dell'autofix (requirements-autofix.txt con hash). Ogni versione fissata deve
+  # avere chi la segnala (regola del repo), anche quelle dei tool di CI.
   - package-ecosystem: "pip"
-    directory: "/services/pdf-extractor"
+    directories:
+      - "/services/pdf-extractor"
+      - "/scripts/security"
     schedule:
       interval: "daily"
       time: "01:00"
       timezone: "Europe/Rome"
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 30
+      semver-major-days: 60
     open-pull-requests-limit: 10
     groups:
       pip-minor-patch:
@@ -73,7 +78,7 @@ updates:
       time: "01:00"
       timezone: "Europe/Rome"
     cooldown:
-      default-days: 7
+      default-days: 30
     groups:
       docker-minor-patch:
         update-types:
@@ -83,16 +88,19 @@ updates:
       prefix: "chore"
       include: "scope"
 
-  # Immagini di terze parti nel compose di produzione (postgres, redis): digest
-  # fissato, aggiornato qui. Le major (postgres 17 -> 18) restano manuali.
+  # Immagini di terze parti nel compose di produzione (postgres, redis, cosign) e in quello
+  # degli e2e (mailpit, e2e/docker-compose.e2e.yml): digest fissato, aggiornato qui. Le major
+  # di postgres restano manuali: le segnala toolchain-version-check.yml con una issue.
   - package-ecosystem: "docker-compose"
-    directory: "/"
+    directories:
+      - "/"
+      - "/e2e"
     schedule:
       interval: "daily"
       time: "01:00"
       timezone: "Europe/Rome"
     cooldown:
-      default-days: 7
+      default-days: 30
     groups:
       compose-minor-patch:
         update-types:
@@ -115,7 +123,7 @@ updates:
       time: "01:00"
       timezone: "Europe/Rome"
     cooldown:
-      default-days: 7
+      default-days: 30
     groups:
       actions-minor-patch:
         update-types:

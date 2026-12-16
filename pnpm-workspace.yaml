@@ -20,6 +20,9 @@ overrides:
   # minimatch 11 / glob 14, mai backport. Usati solo da tool dev/build (eslint, jest,
   # nest-cli, sentry bundler plugin, test-exclude). Rimuovere quando i padri passano a ^11/^14.
   'minimatch@<11.0.1': ^11.0.4
+  # GHSA-3924-r96c-gp9w (low, Dependabot #32): @nestjs/cli 12.0.15 fissa minimatch 11.0.9
+  # esatto. Rimuovere quando @nestjs/cli passa a >= 11.0.10.
+  'minimatch@11.0.9': 11.0.13
   'glob@>=9.0.0 <14.0.2': ^14.0.3
 # Advisory senza versione corretta, mitigati nel codice. Ognuno va rimosso appena esce
 # un fix upstream (Dependabot/audit lo segnalano di nuovo se la mitigazione non basta).

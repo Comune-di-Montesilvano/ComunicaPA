@@ -90,3 +90,8 @@ test('review: specifier workspace:/npm: → override', () => {
   const m = [{ path: 'apps/a/package.json', json: { name: 'a', dependencies: { x: 'workspace:*' } } }];
   assert.equal(planNpmFix(f('x', '1.0.0'), '1.0.1', m).kind, 'override');
 });
+
+test('directCommand: età minima della correzione (30 giorni per LOW/MEDIUM)', () => {
+  const d = { kind: 'direct', path: 'apps/backend/package.json', workspace: 'backend', pkg: 'x', depField: 'dependencies', from: '^1.0.0', to: '1.0.1', minAgeHours: 720 };
+  assert.ok(directCommand(d).includes('--config.minimum-release-age=43200'));
+});

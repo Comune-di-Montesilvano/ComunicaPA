@@ -56,6 +56,7 @@ import { errorMessage } from './error-message';
 import { sendTaxonomyLabel } from './send-taxonomy';
 import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scopedFiltersForChannel, type SearchFacets } from './notification-search-filters';
 import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from './send-recipient-status';
+import { useBackdropClose } from './backdrop-close';
 
 // ---------------------------------------------------------------------------
 // Definizione centralizzata delle voci di navigazione della pagina Impostazioni.
@@ -3217,6 +3218,8 @@ export function App(): React.JSX.Element {
   const [ocrImportCols, setOcrImportCols] = useState<{ cf: number; ocr: number }>({ cf: -1, ocr: -1 });
   const [ocrImportPreview, setOcrImportPreview] = useState<Record<string, number> | null>(null);
   const [ocrImportBusy, setOcrImportBusy] = useState(false);
+  const notifDetailBackdrop = useBackdropClose(() => setNotifDetail(null));
+  const ocrImportBackdrop = useBackdropClose(() => { if (!ocrImportBusy) setOcrImportOpen(false); });
   const [ocrImportDone, setOcrImportDone] = useState(false);
   const [ocrImportOverwrite, setOcrImportOverwrite] = useState(false);
   // External ID impostabile dal dettaglio notifica quando manca.
@@ -13978,11 +13981,7 @@ export function App(): React.JSX.Element {
               className="modal fade show d-block"
               style={{ background: 'rgba(0,0,0,0.5)' }}
               tabIndex={-1}
-              onClick={(e) => {
-                if (e.target === e.currentTarget) {
-                  setNotifDetail(null);
-                }
-              }}
+              {...notifDetailBackdrop}
             >
               <div className="modal-dialog modal-xl modal-dialog-scrollable">
                 <div className="modal-content">
@@ -15035,7 +15034,7 @@ export function App(): React.JSX.Element {
           )}
 
           {ocrImportOpen && campaign && (
-            <div className="modal d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} onClick={(e) => { if (e.target === e.currentTarget && !ocrImportBusy) setOcrImportOpen(false); }}>
+            <div className="modal d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} {...ocrImportBackdrop}>
               <div className="modal-dialog modal-lg">
                 <div className="modal-content">
                   <div className="modal-header">

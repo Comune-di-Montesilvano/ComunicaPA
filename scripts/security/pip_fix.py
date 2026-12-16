@@ -229,7 +229,7 @@ def _locked(dirpath, out, pkg):
     return next((m["ver"] for l in p.read_text(encoding="utf8").splitlines() if (m := _match(l.split(" \\")[0], pkg))), None)
 
 
-def apply(dirpath, pkg, version, ghsa, date):
+def apply(dirpath, pkg, version, ghsa, date, min_age_hours=MIN_AGE_HOURS):
     d = Path(dirpath)
     locked = _locked(d, "requirements.txt", pkg)
     if locked and _v(locked) and _v(locked) >= Version(version):
@@ -254,12 +254,12 @@ def apply(dirpath, pkg, version, ghsa, date):
         r = _compile(d, "requirements-dev.in", "requirements-dev.txt", upgrade=f"{pkg}=={version}")
         if r.returncode != 0:
             raise RuntimeError(f"requirements-dev.txt: {r.stderr.strip()[-500:]}")
-    # Anche i pin trascinati dalla risoluzione devono avere almeno 48h.
+    # Anche i pin trascinati dalla risoluzione devono avere l'età minima della correzione.
     now = datetime.now(timezone.utc)
     for name, before in lock_before.items():
-        young = young_pins(changed_pins(before, (d / name).read_text(encoding="utf8")), pkg, _published_at, now)
+        young = young_pins(changed_pins(before, (d / name).read_text(encoding="utf8")), pkg, _published_at, now, min_age_hours)
         if young:
-            raise RuntimeError(f"{name}: dipendenze trascinate pubblicate da meno di 48h: {', '.join(young)}")
+            raise RuntimeError(f"{name}: dipendenze trascinate pubblicate da meno di {min_age_hours}h: {', '.join(young)}")
     return kind
 
 
@@ -276,13 +276,15 @@ def main():
     for f in json.loads(Path(a.fixes).read_text(encoding="utf8")):
         try:
             cands, prev = fetch_candidates(f["pkg"], f["current"])
-            r = choose_version(f["current"], f["vulnerable_ranges"], cands, prev, now, force_version=f.get("force_version"),
+            r = choose_version(f["current"], f["vulnerable_ranges"], cands, prev, now,
+                               min_age_hours=f.get("min_age_hours", MIN_AGE_HOURS), force_version=f.get("force_version"),
                                skip_versions=f.get("skip_versions", []))
         except Exception as e:  # registry irraggiungibile: mai una versione senza verifica
             r = {"action": "unfixable", "reason": f"registry: {e}"}
         if r["action"] == "fix" and not a.dry_run:
             try:
-                r["kind"] = apply(a.dir, f["pkg"], r["version"], f.get("ghsa", []), date)
+                r["kind"] = apply(a.dir, f["pkg"], r["version"], f.get("ghsa", []), date,
+                                  f.get("min_age_hours", MIN_AGE_HOURS))
             except Exception as e:
                 r = {"action": "unfixable", "reason": str(e)}
         if "eta" in r:

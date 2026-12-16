@@ -112,8 +112,10 @@ jobs:
       - name: Scansioni
         run: |
           set -euo pipefail
-          pnpm audit --prod --json > "$W/audit.json" || true
-          trivy fs --quiet --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
+          # Tutte le gravità e anche le devDependencies: LOW/MEDIUM aspettano 30 giorni
+          # (choose-version.mjs), HIGH/CRITICAL 48h. Le immagini restano HIGH/CRITICAL.
+          pnpm audit --json > "$W/audit.json" || true
+          trivy fs --quiet --scanners vuln --severity CRITICAL,HIGH,MEDIUM,LOW --ignore-unfixed \
             --ignorefile .trivyignore.yaml --skip-dirs .cache --format json --output "$W/fs.json" .
           : > "$W/images.args"
           for app in backend frontend-admin frontend-citizen pdf-extractor; do
@@ -164,7 +166,8 @@ jobs:
           for n in $(jq -r '.requeue[]' "$W/queue-actions.json"); do
             if [ "$DRY_RUN" = "true" ]; then
               echo "dry-run: #$n da rimettere in coda"
-            elif gh pr merge "$n" -R "$REPO"; then
+            # Con l'auto-merge gia' attivo `gh pr merge N` esce 0 senza accodare (#535): disattiva e riattiva.
+            elif gh pr merge "$n" -R "$REPO" --disable-auto && gh pr merge "$n" -R "$REPO" --auto; then
               queued=$(jq -c --argjson n "$n" '. + [$n]' <<< "$queued")
             else
               echo "::warning::#$n non rimessa in coda"
