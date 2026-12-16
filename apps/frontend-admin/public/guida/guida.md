@@ -139,7 +139,7 @@ Serve a ripetere una notifica non andata a buon fine (ad esempio le raccomandate
 
 1. Apri il dettaglio della campagna e, in **Destinatari Caricati**, imposta i filtri sui destinatari da reinviare (ad esempio **Stato consegna** = Non consegnato).
 2. Premi **Reinvia filtrati (n)**: il numero è quello dei destinatari che vedi in tabella. Dopo la conferma parte la verifica; non parte nessun invio. Il bottone c'è solo per chi può aprire gli allegati della campagna (vedi [Chi vede allegati e bozze](#chi-vede-allegati-e-bozze)).
-3. La pagina **Reinvio con indirizzi aggiornati** mostra l'avanzamento. Puoi uscire: la verifica prosegue e la riapri da **Apri verifica** nel dettaglio della campagna.
+3. La pagina **Reinvio con indirizzi aggiornati** mostra l'avanzamento. Puoi uscire: la verifica prosegue e la riapri da **Apri verifica** nel dettaglio della campagna. Sotto l'avviso trovi anche le **Verifiche di reinvio precedenti** (comprese quelle annullate), consultabili in sola lettura se non concluse.
 4. A verifica conclusa vedi, per ogni destinatario, l'indirizzo usato, quello verificato, l'eventuale PEC trovata e l'esito:
    - **Indirizzo cambiato**: proposto il nuovo indirizzo.
    - **Stesso indirizzo**, **Non trovato**, **Non verificato**, **Errore verifica**: proposto l'indirizzo attuale.

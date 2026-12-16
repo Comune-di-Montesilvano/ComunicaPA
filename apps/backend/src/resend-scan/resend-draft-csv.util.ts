@@ -8,6 +8,11 @@ export interface ResendDraftInputRow {
   email: string | null;
   pec: string | null;
   newPec: string | null;
+  /**
+   * Impresa verificata sul Registro Imprese: la PEC trovata (o la sua assenza)
+   * sostituisce quella d'origine, che il Registro non dà più come utilizzabile.
+   */
+  pecFromCheck?: boolean;
   extraData: Record<string, unknown>;
   decision: 'new' | 'old';
   newAddress: ResendAddress | null;
@@ -71,7 +76,7 @@ export function buildResendDraftCsv(rows: ResendDraftInputRow[], addressCfg: Phy
     row['codice_fiscale'] = r.codiceFiscale;
     row['full_name'] = r.fullName ?? '';
     row['email'] = r.email ?? '';
-    row['pec'] = r.newPec ?? r.pec ?? '';
+    row['pec'] = r.pecFromCheck ? (r.newPec ?? '') : (r.newPec ?? r.pec ?? '');
     if (r.decision === 'new' && r.newAddress) {
       const a = r.newAddress;
       if (cfg.addressColumn) row[cfg.addressColumn] = a.address;
@@ -99,6 +104,8 @@ export function buildResendDraftChannelConfig(
   const sourceAddress = sourceCfg['physicalAddressConfig'] as PhysicalAddressConfig | undefined;
   const out: Record<string, unknown> = {};
   if (sourceCfg['attachments'] !== undefined) out['attachments'] = sourceCfg['attachments'];
+  // Campagne vecchie: allegato unico mappato con allegatoKey.
+  if (sourceCfg['allegatoKey'] !== undefined) out['allegatoKey'] = sourceCfg['allegatoKey'];
   out['physicalAddressConfig'] = resendAddressConfig(sourceAddress, rows);
   if (sourceCfg['paymentConfig'] !== undefined) out['paymentConfig'] = sourceCfg['paymentConfig'];
   out['csvMapping'] = { codice_fiscale: 'codice_fiscale', full_name: 'full_name', email: 'email', pec: 'pec' };

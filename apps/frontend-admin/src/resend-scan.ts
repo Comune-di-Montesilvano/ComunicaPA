@@ -121,3 +121,26 @@ export function resendItemsVisible(status: ResendScanJobView['status']): boolean
 export function resendDecisionsEditable(status: ResendScanJobView['status']): boolean {
   return status === 'done';
 }
+
+/** Numera le richieste: la risposta conta solo se è dell'ultima partita (paginazione rapida). */
+export function createLatestGate(): { next: () => number; isLatest: (n: number) => boolean } {
+  let last = 0;
+  return { next: () => ++last, isLatest: (n) => n === last };
+}
+
+/**
+ * Verifiche di una campagna (più recente prima): l'avviso mostra l'ultima non
+ * annullata, lo storico tutte le altre, così restano raggiungibili anche le
+ * verifiche precedenti con le loro bozze.
+ */
+export function splitResendJobs(jobs: ResendScanJobView[]): { banner: ResendScanJobView | null; history: ResendScanJobView[] } {
+  const banner = jobs.find((j) => j.status !== 'cancelled') ?? null;
+  return { banner, history: jobs.filter((j) => j !== banner) };
+}
+
+export const RESEND_JOB_STATUS_LABELS: Record<ResendScanJobView['status'], string> = {
+  processing: 'in corso',
+  done: 'conclusa',
+  failed: 'non riuscita',
+  cancelled: 'annullata',
+};

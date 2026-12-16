@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import resendViewSource from '../src/components/resend-scan/ResendScanView.tsx?raw';
 import {
   RESEND_OUTCOME_META,
   RESEND_OUTCOMES,
@@ -7,6 +8,10 @@ import {
   isResendDecisionAllowed,
   resendDecisionsEditable,
   resendItemsVisible,
+  createLatestGate,
+  splitResendJobs,
+  RESEND_JOB_STATUS_LABELS,
+  type ResendScanJobView,
 } from '../src/resend-scan';
 
 describe('buildResendFilters', () => {
@@ -62,5 +67,48 @@ describe('righe della verifica per stato', () => {
     expect(resendDecisionsEditable('done')).toBe(true);
     expect(resendDecisionsEditable('cancelled')).toBe(false);
     expect(resendDecisionsEditable('failed')).toBe(false);
+  });
+});
+
+describe('createLatestGate', () => {
+  it('solo l\'ultima richiesta partita è valida (risposte tardive scartate)', () => {
+    const gate = createLatestGate();
+    const page2 = gate.next();
+    const page3 = gate.next();
+    expect(gate.isLatest(page2)).toBe(false);
+    expect(gate.isLatest(page3)).toBe(true);
+  });
+});
+
+describe('splitResendJobs', () => {
+  const job = (id: string, status: ResendScanJobView['status'], createdCampaignIds: string[] = []) =>
+    ({ id, status, createdCampaignIds } as unknown as ResendScanJobView);
+
+  it('avviso = ultima verifica non annullata; le altre (anche annullate) nello storico', () => {
+    const jobs = [job('j3', 'cancelled'), job('j2', 'done', ['c1']), job('j1', 'done', ['c0'])];
+    const { banner, history } = splitResendJobs(jobs);
+    expect(banner?.id).toBe('j2');
+    expect(history.map((j) => j.id)).toEqual(['j3', 'j1']);
+  });
+
+  it('etichette di stato per lo storico', () => {
+    expect(RESEND_JOB_STATUS_LABELS).toEqual({ processing: 'in corso', done: 'conclusa', failed: 'non riuscita', cancelled: 'annullata' });
+  });
+
+  it('nessuna verifica → niente avviso né storico', () => {
+    expect(splitResendJobs([])).toEqual({ banner: null, history: [] });
+  });
+});
+
+describe('classi CSS della vista reinvio', () => {
+  it('le classi colore usate esistono nel CSS dell\'admin (niente Bootstrap)', async () => {
+    // Gli import .css sono svuotati da vitest: lettura diretta (tsconfig dei test senza tipi Node).
+    const fs = (await import('node:fs' as string)) as { readFileSync(p: URL, enc: 'utf8'): string; readdirSync(p: URL): string[] };
+    const cssDir = new URL('../src/assets/css/', import.meta.url);
+    const css = fs.readdirSync(cssDir).filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(new URL(f, cssDir), 'utf8')).join('\n');
+    const src = resendViewSource;
+    const used = new Set(src.match(/\b(?:alert-[a-z]+|[a-z]+-[a-z]+-(?:subtle|emphasis)|rounded(?:-[a-z0-9]+)?)\b/g) ?? []);
+    const missing = [...used].filter((c) => !new RegExp(`\\.${c}\\b`).test(css));
+    expect(missing).toEqual([]);
   });
 });

@@ -32,6 +32,8 @@ export class ResendScanRetentionService {
       .where('created_at < :cutoff', { cutoff })
       // mai cancellare una verifica in corso
       .andWhere("status != 'processing'")
+      // né a metà della creazione di una bozza
+      .andWhere("conversion_status != 'processing'")
       .execute();
     const removed = res.affected ?? 0;
     if (removed > 0) this.logger.log(`Retention verifiche reinvio: ${removed} eliminate`);

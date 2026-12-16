@@ -5,8 +5,8 @@ import { ResendScanService } from './resend-scan.service.js';
 const SOURCE = { id: 'src', name: 'TARI', status: 'completed', isTest: false, createdBy: 'rossi', signerUsername: null, channelConfig: {} };
 const admin = { username: 'boss', role: 'admin' as const };
 
-function setup(opts: { jobStatus?: string; item?: Record<string, unknown> } = {}) {
-  const job = { id: 'job-1', sourceCampaignId: 'src', status: opts.jobStatus ?? 'done', newCampaignName: 'TARI (Reinvio)' };
+function setup(opts: { jobStatus?: string; conversionStatus?: string; item?: Record<string, unknown> } = {}) {
+  const job = { id: 'job-1', sourceCampaignId: 'src', status: opts.jobStatus ?? 'done', conversionStatus: opts.conversionStatus ?? 'idle', newCampaignName: 'TARI (Reinvio)' };
   const item = { id: 'it1', jobId: 'job-1', outcome: 'changed', decision: 'new', ...opts.item };
   const qb: any = {
     leftJoin: () => qb, groupBy: () => qb, select: () => qb, addSelect: () => qb, where: () => qb, andWhere: vi.fn(() => qb), orderBy: () => qb, addOrderBy: () => qb,
@@ -47,6 +47,13 @@ describe('ResendScanService — revisione', () => {
     const { svc } = setup({ jobStatus: 'processing' });
     await expect(svc.setDecision('job-1', 'it1', 'old', admin)).rejects.toThrow('Verifica non ancora conclusa.');
     await expect(svc.setDecisionForOutcome('job-1', 'not_found', 'exclude', admin)).rejects.toThrow('Verifica non ancora conclusa.');
+  });
+
+  it('bozza in creazione → scelte e nome rifiutati (non entrerebbero nella bozza)', async () => {
+    const { svc } = setup({ conversionStatus: 'processing' });
+    await expect(svc.setDecision('job-1', 'it1', 'old', admin)).rejects.toThrow('Creazione bozza in corso');
+    await expect(svc.setDecisionForOutcome('job-1', 'changed', 'old', admin)).rejects.toThrow('Creazione bozza in corso');
+    await expect(svc.rename('job-1', 'Altro nome', admin)).rejects.toThrow('Creazione bozza in corso');
   });
 
   it('decisione massiva per esito → numero aggiornati', async () => {

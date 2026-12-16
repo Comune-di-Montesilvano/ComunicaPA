@@ -98,3 +98,22 @@ describe('reinvio verso indirizzo estero', () => {
     expect(buildResendDraftChannelConfig({ physicalAddressConfig: domestic }, 'src-id', rows)['physicalAddressConfig']).toEqual(domestic);
   });
 });
+
+describe('PEC e allegati legacy', () => {
+  it('impresa verificata sul Registro senza PEC utilizzabile → PEC d\'origine non riusata', () => {
+    const { csv } = buildResendDraftCsv([
+      row({ codiceFiscale: '01234567890', pecFromCheck: true, newPec: null }),
+      row({ codiceFiscale: '01234567891', pecFromCheck: true, newPec: 'acme@pec.it' }),
+      row({ newPec: null }),
+    ], cfg);
+    const [pg, pgNew, pf] = parse(csv);
+    expect(pg!['pec']).toBe('');
+    expect(pgNew!['pec']).toBe('acme@pec.it');
+    expect(pf!['pec']).toBe('old@pec.it');
+  });
+
+  it('origine con mappatura allegato legacy (allegatoKey) → copiata nella bozza', () => {
+    const out = buildResendDraftChannelConfig({ allegatoKey: 'allegato' }, 'src-id');
+    expect(out['allegatoKey']).toBe('allegato');
+  });
+});

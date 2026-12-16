@@ -6,6 +6,7 @@ import {
   RESEND_DECISION_LABELS,
   RESEND_OUTCOMES,
   RESEND_OUTCOME_META,
+  createLatestGate,
   formatResendAddress,
   isResendDecisionAllowed,
   resendDecisionsEditable,
@@ -29,6 +30,8 @@ const PAGE_SIZE = 50;
 const POLL_MS = 3000;
 const STUCK_AFTER_MS = 30 * 60 * 1000;
 const DECISIONS: ResendDecision[] = ['new', 'old', 'exclude'];
+/** Avviso attaccato al fondo della card: angoli solo in basso (niente utility rounded-* nell'admin). */
+const FOOTER_ALERT = { borderRadius: '0 0 6px 6px' } as const;
 
 async function readError(res: Response, fallback: string): Promise<string> {
   const data = await res.json().catch(() => ({}));
@@ -57,6 +60,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
   // Ora corrente per "Sblocca": aggiornata dal polling, mai letta durante il render.
   const [now, setNow] = useState(() => Date.now());
   const awaitingDraft = useRef(false);
+  const itemsGate = useRef(createLatestGate());
   const lastStatus = useRef<string | null>(null);
 
   const fetchJob = useCallback(async (): Promise<ResendScanJobView | null> => {
@@ -75,8 +79,12 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
   const fetchItems = useCallback(async (p: number, outcome: ResendOutcome | '') => {
     const qs = new URLSearchParams({ page: String(p), pageSize: String(PAGE_SIZE) });
     if (outcome) qs.set('outcome', outcome);
+    const seq = itemsGate.current.next();
     const res = await apiFetch(`/resend-scan/jobs/${jobId}/items?${qs.toString()}`).catch(() => null);
-    if (res?.ok) setItems(await res.json());
+    if (!res?.ok) return;
+    const data = await res.json();
+    // Pagina cambiata nel frattempo: questa risposta è vecchia.
+    if (itemsGate.current.isLatest(seq)) setItems(data);
   }, [apiFetch, jobId]);
 
   // Caricamento iniziale e nome proposto.
@@ -277,7 +285,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
 
       {job.status === 'failed' && <div className="alert alert-danger">{job.errorMessage ?? 'Verifica non riuscita.'}</div>}
       {job.status === 'cancelled' && (
-        <div className="alert alert-secondary">Verifica annullata ({job.done} di {job.total} righe verificate). Per reinviare avviane una nuova dal dettaglio della campagna.</div>
+        <div className="alert alert-warning">Verifica annullata ({job.done} di {job.total} righe verificate). Per reinviare avviane una nuova dal dettaglio della campagna.</div>
       )}
 
       {resendItemsVisible(job.status) && (
@@ -362,7 +370,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                           <div className="small text-muted font-monospace">{it.codiceFiscale}</div>
                         </td>
                         <td className={`small text-break ${it.decision === 'old' ? '' : 'text-muted'}`}>{formatResendAddress(it.oldAddress) || '—'}</td>
-                        <td className={`small text-break ${changed ? 'fw-semibold text-success-emphasis' : ''} ${it.decision === 'new' ? '' : 'text-muted'}`}>
+                        <td className={`small text-break ${changed ? 'fw-semibold text-success' : ''} ${it.decision === 'new' ? '' : 'text-muted'}`}>
                           {formatResendAddress(it.newAddress) || '—'}
                         </td>
                         <td className="small text-break">{it.newPec || '—'}</td>
@@ -410,7 +418,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
           </div>
 
           {editable && (
-          <div className="card shadow-sm border-primary-subtle" style={{ position: 'sticky', bottom: 12, zIndex: 5 }}>
+          <div className="card shadow-sm border-primary" style={{ position: 'sticky', bottom: 12, zIndex: 5 }}>
             <div className="card-body d-flex align-items-end flex-wrap gap-3">
               <div style={{ flex: '1 1 320px' }}>
                 <label className="form-label small text-muted mb-1" htmlFor="resend-name">Nome della nuova campagna</label>
@@ -446,12 +454,12 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
               )}
             </div>
             {job.conversionStatus === 'failed' && job.conversionMessage && (
-              <div className="alert alert-danger small mb-0 rounded-0 rounded-bottom d-flex align-items-center gap-2">
+              <div className="alert alert-danger small mb-0 d-flex align-items-center gap-2" style={FOOTER_ALERT}>
                 <XCircle size={16} />{job.conversionMessage}
               </div>
             )}
             {job.conversionStatus === 'done' && job.createdCampaignIds.length > 0 && (
-              <div className="alert alert-success small mb-0 rounded-0 rounded-bottom d-flex align-items-center flex-wrap gap-2">
+              <div className="alert alert-success small mb-0 d-flex align-items-center flex-wrap gap-2" style={FOOTER_ALERT}>
                 <CheckCircle2 size={16} />Bozza creata.{job.conversionMessage ? ` ${job.conversionMessage}` : ''}
                 <button type="button" className="btn btn-link btn-sm p-0 d-inline-flex align-items-center" onClick={() => onOpenDraft(job.createdCampaignIds[job.createdCampaignIds.length - 1]!)}>
                   Apri la bozza<ArrowRight size={14} className="ms-1" />

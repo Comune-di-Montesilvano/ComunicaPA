@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -130,24 +130,31 @@ export class ResendScanService {
     });
     const missingCount = drafts.filter((d) => d.outcome).length;
 
-    const job = await this.jobRepo.save(this.jobRepo.create({
-      sourceCampaignId: source.id,
-      createdBy: requester.username,
-      status: missingCount === drafts.length ? 'done' : 'processing',
-      filters,
-      total: drafts.length,
-      done: missingCount,
-      newCampaignName: `${source.name} (Reinvio)`.slice(0, 255),
-      conversionStatus: 'idle',
-      createdCampaignIds: [],
-    }));
+    // Job e righe insieme: un crash a metà non lascia un job "in corso" senza
+    // righe. I job BullMQ si accodano solo dopo il commit.
+    const { job, toQueue } = await this.jobRepo.manager.transaction(async (m) => {
+      const jobs = m.getRepository(ResendScanJob);
+      const items = m.getRepository(ResendScanItem);
+      const job = await jobs.save(jobs.create({
+        sourceCampaignId: source.id,
+        createdBy: requester.username,
+        status: missingCount === drafts.length ? 'done' : 'processing',
+        filters,
+        total: drafts.length,
+        done: missingCount,
+        newCampaignName: `${source.name} (Reinvio)`.slice(0, 255),
+        conversionStatus: 'idle',
+        createdCampaignIds: [],
+      }));
 
-    const toQueue: Array<{ itemId: string; recipientId: string }> = [];
-    for (let i = 0; i < drafts.length; i += ITEM_CHUNK) {
-      const chunk = drafts.slice(i, i + ITEM_CHUNK).map((d) => this.itemRepo.create({ ...d, jobId: job.id }));
-      const saved = await this.itemRepo.save(chunk);
-      for (const it of saved) if (!it.outcome) toQueue.push({ itemId: it.id, recipientId: it.recipientId });
-    }
+      const toQueue: Array<{ itemId: string; recipientId: string }> = [];
+      for (let i = 0; i < drafts.length; i += ITEM_CHUNK) {
+        const chunk = drafts.slice(i, i + ITEM_CHUNK).map((d) => items.create({ ...d, jobId: job.id }));
+        const saved = await items.save(chunk);
+        for (const it of saved) if (!it.outcome) toQueue.push({ itemId: it.id, recipientId: it.recipientId });
+      }
+      return { job, toQueue };
+    });
     if (toQueue.length > 0) {
       await this.queue.addBulk(toQueue.map((q) => ({
         name: RESEND_CHECK_JOB,
@@ -282,11 +289,20 @@ export class ResendScanService {
     const { job } = await this.loadAuthorizedJob(jobId, requester);
     const trimmed = (name ?? '').trim();
     if (!trimmed || trimmed.length > 255) throw new BadRequestException('Il nome deve avere da 1 a 255 caratteri.');
+    this.assertNotConverting(job);
     await this.jobRepo.update({ id: job.id }, { newCampaignName: trimmed });
   }
 
   private assertReviewable(job: ResendScanJob): void {
     if (job.status !== 'done') throw new BadRequestException('Verifica non ancora conclusa.');
+    this.assertNotConverting(job);
+  }
+
+  /** Durante la creazione della bozza una modifica sarebbe accettata ma non entrerebbe nella bozza. */
+  private assertNotConverting(job: ResendScanJob): void {
+    if (job.conversionStatus === 'processing') {
+      throw new ConflictException('Creazione bozza in corso: attendi che finisca prima di modificare.');
+    }
   }
 
   private async markStale(job: ResendScanJob): Promise<ResendScanJob> {

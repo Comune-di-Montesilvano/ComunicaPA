@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger } from '@nes
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { In, Not, Repository } from 'typeorm';
+import { In, Not, Raw, Repository } from 'typeorm';
 import * as fs from 'fs';
 import { join } from 'path';
 import { Campaign } from '../entities/campaign.entity.js';
@@ -75,7 +75,10 @@ export class ResendDraftService {
 
   async processDraft(data: ResendDraftJobData): Promise<void> {
     const job = await this.jobRepo.findOneBy({ id: data.scanJobId });
-    if (!job) return;
+    // Replay di un job già concluso (o annullato con "Sblocca"): niente da fare.
+    if (!job || job.conversionStatus !== 'processing') return;
+    // Stessa chiave del jobId BullMQ: identifica la richiesta anche dopo un crash.
+    const draftKey = resendDraftJobId(job.id, (job.createdCampaignIds?.length ?? 0) + 1);
     try {
       const source = await this.campaignRepo.findOneBy({ id: job.sourceCampaignId });
       if (!source) throw new Error('Campagna d\'origine non più disponibile');
@@ -107,6 +110,7 @@ export class ResendDraftService {
           email: r.email,
           pec: r.pec,
           newPec: it.newPec,
+          pecFromCheck: it.subjectKind === 'PG' && (it.outcome === 'changed' || it.outcome === 'same' || it.outcome === 'ceased'),
           extraData: r.extraData ?? {},
           decision: it.decision === 'new' ? 'new' : 'old',
           newAddress: it.newAddress,
@@ -115,11 +119,17 @@ export class ResendDraftService {
       if (rows.length === 0) throw new Error('Nessun destinatario incluso ha ancora i documenti disponibili');
 
       const { csv } = buildResendDraftCsv(rows, source.channelConfig?.['physicalAddressConfig'] as PhysicalAddressConfig | undefined);
-      const campaign = await this.campaignsService.create(
+      // Crash tra la creazione della campagna e la registrazione nel job: il
+      // replay ritrova la bozza dalla chiave invece di crearne una seconda.
+      const existing = await this.campaignRepo.findOne({
+        where: { channelConfig: Raw((alias) => `${alias} ->> 'resendDraftKey' = :draftKey`, { draftKey }) },
+        select: { id: true },
+      });
+      const campaign = existing ?? await this.campaignsService.create(
         {
           name: job.newCampaignName,
           channelType: 'SEND',
-          channelConfig: buildResendDraftChannelConfig(source.channelConfig ?? {}, source.id, rows),
+          channelConfig: { ...buildResendDraftChannelConfig(source.channelConfig ?? {}, source.id, rows), resendDraftKey: draftKey },
         } as Parameters<CampaignsService['create']>[0],
         data.requestedBy,
       );

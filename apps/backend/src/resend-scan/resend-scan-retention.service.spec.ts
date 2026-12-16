@@ -24,6 +24,8 @@ describe('ResendScanRetentionService.cleanup', () => {
     expect(cutoff).toBeGreaterThanOrEqual(before - thirty);
     expect(cutoff).toBeLessThanOrEqual(after - thirty);
     expect(qb.andWhere).toHaveBeenCalledWith("status != 'processing'");
+    // mai a metà della creazione di una bozza
+    expect(qb.andWhere).toHaveBeenCalledWith("conversion_status != 'processing'");
   });
 
   it('retentionDays non valido → nessuna eliminazione', async () => {

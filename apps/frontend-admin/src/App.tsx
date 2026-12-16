@@ -9,7 +9,7 @@ import type { SendTimelineEvent } from './components/notification-detail/send-ti
 import { SearchableSelect } from './components/SearchableSelect';
 import { SendIunLookupView } from './components/send-iun-lookup/SendIunLookupView';
 import { ResendScanView } from './components/resend-scan/ResendScanView';
-import { buildResendFilters, type ResendScanJobView } from './resend-scan';
+import { RESEND_JOB_STATUS_LABELS, buildResendFilters, splitResendJobs, type ResendScanJobView } from './resend-scan';
 import { StatisticsView } from './components/StatisticsView';
 import { DashboardView, type RecentCampaign } from './components/DashboardView';
 import { uploadFileInChunks } from './chunked-upload';
@@ -3656,16 +3656,19 @@ export function App(): React.JSX.Element {
   // vista "reinvio-esito" e ultima verifica della campagna aperta (avviso nel dettaglio).
   const [resendJobId, setResendJobId] = useState<string | null>(null);
   const [resendLatestJob, setResendLatestJob] = useState<ResendScanJobView | null>(null);
+  const [resendJobHistory, setResendJobHistory] = useState<ResendScanJobView[]>([]);
   const [resendStarting, setResendStarting] = useState(false);
 
   const fetchResendLatestJob = async (campaignId: string) => {
     try {
       const res = await apiFetch(`/resend-scan/campaigns/${campaignId}/jobs`);
       if (!isCurrentCampaign(campaignId)) return;
-      if (!res.ok) { setResendLatestJob(null); return; }
+      if (!res.ok) { setResendLatestJob(null); setResendJobHistory([]); return; }
       const jobs = (await res.json()) as ResendScanJobView[];
       if (!isCurrentCampaign(campaignId)) return;
-      setResendLatestJob(jobs[0] ?? null);
+      const { banner, history } = splitResendJobs(jobs);
+      setResendLatestJob(banner);
+      setResendJobHistory(history);
     } catch {
       /* avviso facoltativo: nessun errore a video */
     }
@@ -9462,6 +9465,7 @@ export function App(): React.JSX.Element {
     setView('campaign-detail');
     setCampaign(null);
     setResendLatestJob(null);
+    setResendJobHistory([]);
     void fetchResendLatestJob(id);
     setFailureGroups([]);
     setRetryBulkJobId(null);
@@ -18910,7 +18914,7 @@ export function App(): React.JSX.Element {
                       </div>
                     )}
 
-                    {resendLatestJob && resendLatestJob.sourceCampaignId === campaign.id && resendLatestJob.status !== 'cancelled' && (
+                    {resendLatestJob && resendLatestJob.sourceCampaignId === campaign.id && (
                       <div className={`alert ${resendLatestJob.status === 'failed' ? 'alert-danger' : 'alert-info'} d-flex align-items-center flex-wrap gap-2 py-2 mb-3`}>
                         <RotateCcw size={16} className="flex-shrink-0" />
                         <span className="small">
@@ -18923,6 +18927,19 @@ export function App(): React.JSX.Element {
                         <button type="button" className="btn btn-sm btn-outline-primary ms-auto" onClick={() => openResendJob(resendLatestJob.id)}>
                           Apri verifica
                         </button>
+                      </div>
+                    )}
+
+                    {resendJobHistory.length > 0 && resendJobHistory[0]!.sourceCampaignId === campaign.id && (
+                      <div className="small text-muted mb-3 d-flex flex-wrap align-items-center gap-2">
+                        <span>Verifiche di reinvio precedenti:</span>
+                        {resendJobHistory.map((j) => (
+                          <button key={j.id} type="button" className="btn btn-link btn-sm p-0" onClick={() => openResendJob(j.id)}>
+                            {new Date(j.createdAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}
+                            {' · '}{RESEND_JOB_STATUS_LABELS[j.status]}
+                            {j.createdCampaignIds.length > 0 && ` · ${j.createdCampaignIds.length === 1 ? '1 bozza' : `${j.createdCampaignIds.length} bozze`}`}
+                          </button>
+                        ))}
                       </div>
                     )}
 

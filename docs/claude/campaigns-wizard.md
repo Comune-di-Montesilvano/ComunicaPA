@@ -363,6 +363,9 @@ La bozza segue la regola "un solo percorso" come la conversione Arricchimento:
 frontend apre il wizard con `handleResumeDraft`. Canale proposto SEND (la
 tassonomia la sceglie l'operatore al Passo 1); `channelConfig` copia solo
 `attachments`/`physicalAddressConfig`/`paymentConfig`, `csvMapping` riscritto sulle
-colonne standard, `resendOfCampaignId` per il link alla campagna originale.
+colonne standard, `resendOfCampaignId` per il link alla campagna originale,
+`resendDraftKey` (= jobId BullMQ della richiesta) per non duplicare la bozza se
+il job ripete dopo un crash (`processDraft` la ricerca prima di crearla). `done`
+della verifica è ricontato dalle righe (`checked_at IS NOT NULL`), mai `done + 1`.
 Accesso: `canViewCampaign` + `canReadCampaignAttachments` sulla campagna origine
 (404 altrimenti). Spec: `docs/superpowers/specs/2026-12-16-reinvio-campagna-design.md`.

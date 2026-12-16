@@ -27,7 +27,7 @@ function file(campaignId: string, name: string) {
 }
 
 let newIdSeq = 0;
-function setup(opts: { items?: any[]; recipients?: any[]; job?: Record<string, unknown>; includedCount?: number; createFails?: boolean } = {}) {
+function setup(opts: { items?: any[]; recipients?: any[]; job?: Record<string, unknown>; includedCount?: number; createFails?: boolean; existing?: { id: string } } = {}) {
   const job = { id: 'job-1', sourceCampaignId: SRC, status: 'done', conversionStatus: 'idle', newCampaignName: 'TARI (Reinvio)', createdCampaignIds: [] as string[], ...opts.job };
   const items = opts.items ?? [
     { id: 'i1', recipientId: 'r1', decision: 'new', newAddress: { address: 'VIA FIRENZE 2', zip: '', municipality: 'PESCARA', province: 'PE', country: '' }, newPec: null },
@@ -40,7 +40,7 @@ function setup(opts: { items?: any[]; recipients?: any[]; job?: Record<string, u
   const jobRepo = { findOneBy: vi.fn(async () => job), update: vi.fn(async (_where: unknown, _patch: any) => ({ affected: 1 })) };
   const itemRepo = { find: vi.fn(async () => items), count: vi.fn(async () => opts.includedCount ?? items.length) };
   const recipientRepo = { find: vi.fn(async () => recipients) };
-  const campaignRepo = { findOneBy: vi.fn(async () => source) };
+  const campaignRepo = { findOneBy: vi.fn(async () => source), findOne: vi.fn(async () => opts.existing ?? null) };
   const campaigns = {
     create: vi.fn(async (dto: any, _createdBy?: string) => { if (opts.createFails) throw new Error('DB giù'); return { id: `new-${++newIdSeq}`, ...dto }; }),
   };
@@ -48,8 +48,11 @@ function setup(opts: { items?: any[]; recipients?: any[]; job?: Record<string, u
   const audit = { log: vi.fn() };
   const scan = { loadAuthorizedJob: vi.fn(async () => ({ job, source })) };
   const svc = new ResendDraftService(jobRepo as never, itemRepo as never, recipientRepo as never, campaignRepo as never, campaigns as never, queue as never, audit as never, scan as never);
-  return { svc, jobRepo, campaigns, queue, audit, job };
+  return { svc, jobRepo, campaigns, queue, audit, job, campaignRepo };
 }
+
+/** processDraft lavora solo su un job già messo in creazione da requestDraft. */
+const setupProc = (opts: Parameters<typeof setup>[0] = {}) => setup({ ...opts, job: { conversionStatus: 'processing', ...opts.job } });
 
 const admin = { username: 'boss', role: 'admin' as const };
 
@@ -83,7 +86,7 @@ describe('ResendDraftService.processDraft', () => {
   });
 
   it('crea la bozza SEND con CSV e tutti gli allegati copiati', async () => {
-    const { svc, campaigns, jobRepo, audit } = setup();
+    const { svc, campaigns, jobRepo, audit } = setupProc();
     await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
     const dto = campaigns.create.mock.calls[0][0];
     expect(dto).toMatchObject({ name: 'TARI (Reinvio)', channelType: 'SEND' });
@@ -101,28 +104,49 @@ describe('ResendDraftService.processDraft', () => {
 
   it('allegato sparito o nome con path → riga esclusa e segnalata', async () => {
     fs.rmSync(join(uploadsRoot, SRC, 'b2.pdf'));
-    const { svc, jobRepo, campaigns } = setup();
+    const { svc, jobRepo, campaigns } = setupProc();
     await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
     const newId = (await campaigns.create.mock.results[0]!.value).id as string;
     const rows = parseEnrichedCsv(fs.readFileSync(join(uploadsRoot, newId, 'draft_recipients.csv'), 'utf8')).rows;
     expect(rows).toHaveLength(1);
     expect(jobRepo.update.mock.calls.at(-1)![1]).toMatchObject({ conversionStatus: 'done', conversionMessage: '1 righe escluse: documento non più disponibile.' });
 
-    const t2 = setup({ recipients: [{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', fullName: null, email: null, pec: null, extraData: { allegato: '../a1.pdf', allegato2: 'b1.pdf' } }], items: [{ id: 'i1', recipientId: 'r1', decision: 'old', newAddress: null, newPec: null }] });
+    const t2 = setupProc({ recipients: [{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', fullName: null, email: null, pec: null, extraData: { allegato: '../a1.pdf', allegato2: 'b1.pdf' } }], items: [{ id: 'i1', recipientId: 'r1', decision: 'old', newAddress: null, newPec: null }] });
     await t2.svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
     expect(t2.campaigns.create).not.toHaveBeenCalled();
     expect(t2.jobRepo.update.mock.calls.at(-1)![1]).toMatchObject({ conversionStatus: 'failed' });
   });
 
   it('errore a metà → failed con messaggio, mai processing', async () => {
-    const { svc, jobRepo } = setup({ createFails: true });
+    const { svc, jobRepo } = setupProc({ createFails: true });
     await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
     expect(jobRepo.update.mock.calls.at(-1)![1]).toMatchObject({ conversionStatus: 'failed', conversionMessage: expect.stringContaining('DB giù') });
   });
 
   it('seconda bozza dallo stesso job → si aggiunge alla lista', async () => {
-    const { svc, jobRepo } = setup({ job: { createdCampaignIds: ['old-1'] } });
+    const { svc, jobRepo } = setupProc({ job: { createdCampaignIds: ['old-1'] } });
     await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
     expect(jobRepo.update.mock.calls.at(-1)![1].createdCampaignIds).toHaveLength(2);
+  });
+
+  it('job non più in creazione (replay dopo la fine) → nessuna nuova bozza', async () => {
+    const { svc, campaigns, jobRepo } = setup({ job: { conversionStatus: 'done', createdCampaignIds: ['new-x'] } });
+    await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
+    expect(campaigns.create).not.toHaveBeenCalled();
+    expect(jobRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('replay dopo crash con bozza già creata → riusata, non duplicata', async () => {
+    const { svc, campaigns, jobRepo } = setupProc({ existing: { id: 'existing-1' } });
+    await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
+    expect(campaigns.create).not.toHaveBeenCalled();
+    expect(fs.existsSync(join(uploadsRoot, 'existing-1', 'draft_recipients.csv'))).toBe(true);
+    expect(jobRepo.update.mock.calls.at(-1)![1]).toMatchObject({ conversionStatus: 'done', createdCampaignIds: ['existing-1'] });
+  });
+
+  it('bozza nuova marcata con la chiave della richiesta', async () => {
+    const { svc, campaigns } = setupProc();
+    await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
+    expect(campaigns.create.mock.calls[0][0].channelConfig.resendDraftKey).toBe('job-1__draft__1');
   });
 });
