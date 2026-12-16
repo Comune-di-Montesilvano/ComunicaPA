@@ -9,7 +9,7 @@ function setup(opts: { jobStatus?: string; item?: Record<string, unknown> } = {}
   const job = { id: 'job-1', sourceCampaignId: 'src', status: opts.jobStatus ?? 'done', newCampaignName: 'TARI (Reinvio)' };
   const item = { id: 'it1', jobId: 'job-1', outcome: 'changed', decision: 'new', ...opts.item };
   const qb: any = {
-    leftJoin: () => qb, select: () => qb, addSelect: () => qb, where: () => qb, andWhere: vi.fn(() => qb), orderBy: () => qb, addOrderBy: () => qb,
+    leftJoin: () => qb, groupBy: () => qb, select: () => qb, addSelect: () => qb, where: () => qb, andWhere: vi.fn(() => qb), orderBy: () => qb, addOrderBy: () => qb,
     offset: () => qb, limit: () => qb, getRawMany: vi.fn(async () => []), getCount: vi.fn(async () => 0),
     update: () => qb, set: () => qb, execute: vi.fn(async () => ({ affected: 3 })),
   };
@@ -65,6 +65,16 @@ describe('ResendScanService — revisione', () => {
     await expect(svc.listItems('job-1', { page: 1, pageSize: 500 }, admin)).rejects.toBeInstanceOf(BadRequestException);
     await svc.listItems('job-1', { page: 1, pageSize: 50, outcome: 'same' }, admin);
     expect(qb.andWhere).toHaveBeenCalledWith('i.outcome = :outcome', { outcome: 'same' });
+  });
+
+  it('vista job: inclusi = righe con scelta nuovo o vecchio', async () => {
+    const { svc, qb } = setup();
+    qb.getRawMany
+      .mockResolvedValueOnce([{ outcome: 'changed', n: '2' }, { outcome: 'not_found', n: '1' }])
+      .mockResolvedValueOnce([{ decision: 'new', n: '2' }, { decision: 'old', n: '1' }, { decision: 'exclude', n: '4' }]);
+    const view = await svc.getJob('job-1', admin);
+    expect(view.counts.changed).toBe(2);
+    expect(view.included).toBe(3);
   });
 
   it('rinomina: trim e lunghezza', async () => {

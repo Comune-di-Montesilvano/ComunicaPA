@@ -35,6 +35,8 @@ export interface ResendScanJobView {
   total: number;
   done: number;
   counts: Record<ResendOutcome, number>;
+  /** Righe che entrano nella bozza (scelta "usa nuovo" o "usa vecchio"). */
+  included: number;
   newCampaignName: string;
   conversionStatus: ResendScanJob['conversionStatus'];
   conversionMessage: string | null;
@@ -306,6 +308,14 @@ export class ResendScanService {
       .getRawMany();
     const counts = Object.fromEntries(RESEND_OUTCOMES.map((o) => [o, 0])) as Record<ResendOutcome, number>;
     for (const r of rows) counts[r.outcome] = Number(r.n);
+    const decisions: Array<{ decision: string; n: string }> = await this.itemRepo
+      .createQueryBuilder('i')
+      .select('i.decision', 'decision')
+      .addSelect('COUNT(*)', 'n')
+      .where('i.jobId = :id AND i.decision IS NOT NULL', { id: job.id })
+      .groupBy('i.decision')
+      .getRawMany();
+    const included = decisions.filter((d) => d.decision === 'new' || d.decision === 'old').reduce((s, d) => s + Number(d.n), 0);
     return {
       id: job.id,
       sourceCampaignId: job.sourceCampaignId,
@@ -314,6 +324,7 @@ export class ResendScanService {
       total: job.total,
       done: job.done,
       counts,
+      included,
       newCampaignName: job.newCampaignName,
       conversionStatus: job.conversionStatus,
       conversionMessage: job.conversionMessage,
