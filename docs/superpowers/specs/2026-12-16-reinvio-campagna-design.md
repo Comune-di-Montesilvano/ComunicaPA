@@ -104,16 +104,18 @@ L'utente ha scelto A.
   - **Persona** altrimenti → `AnprService.getResidenza()` (C002). Esito:
     residenza (italiana o località estera), eventuale domicilio digitale da
     `infoSoggettoEnte`.
-  - **Esistenza in vita — C019 sempre** (decisione dell'utente): per ogni
-    persona si chiama anche `AnprService.getEsistenzaInVita()` (C019, che
-    restituisce anche la data decesso). C002 il dato vita/decesso **non lo
-    restituisce** (ricordo dell'utente, coerente col commento su
-    `getEsistenzaInVita`), quindi C019 è l'unica fonte. Se la selezione contiene persone e
-    `anpr.c019.purposeId` (o C002) non è configurato, l'avvio del job è
-    **rifiutato** con messaggio chiaro (decisione di design: senza C019 un
+  - **Esistenza in vita — solo C002, niente C019** (decisione dell'utente):
+    C002 restituisce in `infoSoggettoEnte` la voce
+    `{chiave:"Verifica esistenza in vita", id:"1003", valore:"S"|"N"}`
+    (verificato dal vivo il 2026-12-16 su stack locale con chiavi PDND reali;
+    lettura come in `DomicilioService.cercaDomicilio`: chiave che contiene
+    "vita", `valore === 'N'` → deceduto). La data decesso (solo C019) non serve
+    a questo scopo: C019 non si chiama. Se la selezione contiene persone e
+    C002 non è configurato (`anpr.c002.purposeId` vuoto), l'avvio del job è
+    **rifiutato** con messaggio chiaro (decisione di design: senza ANPR un
     deceduto finirebbe rinotificato con default "usa vecchio"); selezione di
-    sole imprese non richiede ANPR. Data decesso salvata in `outcome_detail` e
-    mostrata in maschera.
+    sole imprese non richiede ANPR. Voce vita assente nella risposta → nessun
+    segnale di decesso, riga classificata sull'indirizzo.
   - Registro Imprese non configurato → righe impresa `not_checked` con motivo,
     job prosegue (ANPR non configurato invece blocca l'avvio, vedi sopra).
   - Errore transitorio → retry con backoff (max 3); poi riga `error` con
@@ -149,7 +151,7 @@ Creazione bozza), utile se l'operatore sceglie PEC come canale.
 | `changed` | Indirizzo fisico diverso dal vecchio (o vecchio assente e nuovo trovato) |
 | `same` | Stesso indirizzo |
 | `not_found` | ANPR/Registro non trovano il soggetto |
-| `deceased` | Persona deceduta (C019) |
+| `deceased` | Persona deceduta (C002, esistenza in vita = N) |
 | `ceased` | Impresa cessata/cancellata |
 | `missing_document` | Allegato/i della riga non più presenti su disco (retention) |
 | `not_checked` | Servizio non configurato |
