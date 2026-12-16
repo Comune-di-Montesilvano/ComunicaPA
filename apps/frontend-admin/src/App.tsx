@@ -3156,7 +3156,7 @@ export function App(): React.JSX.Element {
   // in uso per gli altri pannelli di dettaglio campagna.
   const [pendingPecReview, setPendingPecReview] = useState<Array<{ recipientId: string; fullName: string | null; codiceFiscale: string; pecOriginale: string | null; pecTrovata: string | null }>>([]);
   const [pecReviewResolving, setPecReviewResolving] = useState<string | null>(null);
-  const [recipientsPage, setRecipientsPage] = useState<{ page: number; pageSize: number; total: number; items: Array<{ id: string; fullName: string | null; codiceFiscale: string; email: string | null; pec: string | null; status: string; downloadCount: number; costCents?: number | null; iun?: string | null; sendStatus?: string | null; sendStatusUpdatedAt?: string | null; sendStatusSince?: string | null; sendLastCheckedAt?: string | null; sendLegalAt?: string | null; sendEntityLegalAt?: string | null; postalStatus?: string | null; postalStatusUpdatedAt?: string | null; postalDeliveryStatus?: string | null; postalDeliveryCode?: number | null; postalDeliveryDate?: string | null; postalAcceptanceId?: string | null; posteVerificationStatus?: string | null; posteDeliveredAt?: string | null; legalOutcome?: string | null; legalOutcomeReason?: string | null; legalOutcomeAt?: string | null; sentAt?: string | null; firstReadAt?: string | null; attemptsCount?: number; lastError?: string | null; protocolNumber?: number | null; protocolYear?: number | null; inadCheck?: { found: boolean; diverted: boolean } | null; signatureCheck?: { valid: boolean; reason: string | null } | null }> } | null>(null);
+  const [recipientsPage, setRecipientsPage] = useState<{ page: number; pageSize: number; total: number; items: Array<{ id: string; fullName: string | null; codiceFiscale: string; email: string | null; pec: string | null; status: string; downloadCount: number; costCents?: number | null; iun?: string | null; sendStatus?: string | null; sendStatusUpdatedAt?: string | null; sendStatusSince?: string | null; sendLastCheckedAt?: string | null; sendLegalAt?: string | null; sendEntityLegalAt?: string | null; postalStatus?: string | null; postalStatusUpdatedAt?: string | null; postalDeliveryStatus?: string | null; postalDeliveryCode?: number | null; postalDeliveryDate?: string | null; postalAcceptanceId?: string | null; posteVerificationStatus?: string | null; posteDeliveredAt?: string | null; legalOutcome?: string | null; legalOutcomeReason?: string | null; legalOutcomeAt?: string | null; sentAt?: string | null; firstReadAt?: string | null; attemptsCount?: number; lastError?: string | null; protocolNumber?: number | null; protocolYear?: number | null; resentCampaign?: { id: string; name: string } | null; inadCheck?: { found: boolean; diverted: boolean } | null; signatureCheck?: { valid: boolean; reason: string | null } | null }> } | null>(null);
   const [recipientsSearch, setRecipientsSearch] = useState('');
   const [recipientsPageNum, setRecipientsPageNum] = useState(1);
   const [recipientsStatusFilter, setRecipientsStatusFilter] = useState('');
@@ -3190,6 +3190,8 @@ export function App(): React.JSX.Element {
   }, [recipientsTagsMenuOpen]);
   const [recipientsDownloadFilter, setRecipientsDownloadFilter] = useState('');
   const [recipientsDownloadChannelFilter, setRecipientsDownloadChannelFilter] = useState('');
+  // '' | 'yes' (solo rimandati) | 'no' (esclusi i rimandati), vedi recipient-resent.util.ts
+  const [recipientsResentFilter, setRecipientsResentFilter] = useState('');
   const [recipientsFiltersPanelOpen, setRecipientsFiltersPanelOpen] = useState(false);
   useEffect(() => {
     if (!recipientsFiltersPanelOpen) return;
@@ -3204,7 +3206,7 @@ export function App(): React.JSX.Element {
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [recipientsFiltersPanelOpen]);
-  const [recipientsFilterOptions, setRecipientsFilterOptions] = useState<{ statuses: Array<string | { value: string; count: number }>; deliveryStatuses: Array<string | { value: string; count: number }>; postalDeliveryStatuses?: Array<string | { value: string; count: number }>; posteCheckedCount?: number; downloadChannelCombos?: Array<{ value: string; count: number }> } | null>(null);
+  const [recipientsFilterOptions, setRecipientsFilterOptions] = useState<{ statuses: Array<string | { value: string; count: number }>; deliveryStatuses: Array<string | { value: string; count: number }>; postalDeliveryStatuses?: Array<string | { value: string; count: number }>; posteCheckedCount?: number; resentCount?: number; downloadChannelCombos?: Array<{ value: string; count: number }> } | null>(null);
   const [channelBreakdown, setChannelBreakdown] = useState<{ primaryOnly: number; both: number; appIoOnly: number; appIoDespitePrimaryFail: number; neither: number; inadDiverted: number; appIoMode: 'none' | 'parallel' | 'exclusive'; inadCheckRan: boolean } | null>(null);
   const [resendingOutcome, setResendingOutcome] = useState<string | null>(null);
   const [effectiveChannelBreakdown, setEffectiveChannelBreakdown] = useState<Record<string, number> | null>(null);
@@ -3419,7 +3421,7 @@ export function App(): React.JSX.Element {
     const timer = setInterval(poll, 5000);
     return () => clearInterval(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
-  }, [selectedCampaignId, view, recipientsPageNum, recipientsSearch, recipientsStatusFilter, recipientsDeliveryStatusFilter, recipientsTagsFilter, recipientsDownloadFilter, recipientsDownloadChannelFilter, recipientsPostalDeliveryStatusFilter, recipientsSortBy, recipientsSortDir]);
+  }, [selectedCampaignId, view, recipientsPageNum, recipientsSearch, recipientsStatusFilter, recipientsDeliveryStatusFilter, recipientsTagsFilter, recipientsDownloadFilter, recipientsDownloadChannelFilter, recipientsResentFilter, recipientsPostalDeliveryStatusFilter, recipientsSortBy, recipientsSortDir]);
 
   useEffect(() => {
     if (token) {
@@ -3700,6 +3702,7 @@ export function App(): React.JSX.Element {
         tags: recipientsTagsFilter,
         hasDownload: recipientsDownloadFilter,
         downloadChannels: recipientsDownloadChannelFilter,
+        resent: recipientsResentFilter,
       });
       const res = await apiFetch(`/campaigns/${selectedCampaignId}/resend-scan`, {
         method: 'POST',
@@ -7065,6 +7068,7 @@ export function App(): React.JSX.Element {
     recipientsPostalDeliveryStatusFilter,
     recipientsDownloadFilter,
     recipientsDownloadChannelFilter,
+    recipientsResentFilter,
   ].filter(Boolean).length + (recipientsTagsFilter.length > 0 ? 1 : 0);
 
   const handleResetRecipientFilters = () => {
@@ -7074,6 +7078,7 @@ export function App(): React.JSX.Element {
     setRecipientsTagsFilter([]);
     setRecipientsDownloadFilter('');
     setRecipientsDownloadChannelFilter('');
+    setRecipientsResentFilter('');
     setRecipientsPageNum(1);
     if (selectedCampaignId) {
       fetchRecipientsPage(selectedCampaignId, 1, recipientsSearch, '', '', [], '', '', recipientsSortBy, recipientsSortDir, '');
@@ -9500,6 +9505,7 @@ export function App(): React.JSX.Element {
     setRecipientsTagsFilter([]);
     setRecipientsDownloadFilter('');
     setRecipientsDownloadChannelFilter('');
+    setRecipientsResentFilter('');
     setRecipientsSortBy('alphabetical');
     setRecipientsSortDir('ASC');
     setRecipientsFilterOptions(null);
@@ -9819,6 +9825,7 @@ export function App(): React.JSX.Element {
     sortBy: string = recipientsSortBy,
     sortDir: string = recipientsSortDir,
     downloadChannelFilter: string = recipientsDownloadChannelFilter,
+    resentFilter: string = recipientsResentFilter,
   ) => {
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(RECIPIENTS_PAGE_SIZE) });
@@ -9829,6 +9836,7 @@ export function App(): React.JSX.Element {
       if (tagsFilter.length > 0) params.set('tags', tagsFilter.join(','));
       if (downloadFilter) params.set('hasDownload', downloadFilter);
       if (downloadChannelFilter) params.set('downloadChannels', downloadChannelFilter);
+      if (resentFilter) params.set('resent', resentFilter);
       if (sortBy) params.set('sortBy', sortBy);
       if (sortDir) params.set('sortDir', sortDir);
       const res = await apiFetch(`/campaigns/${campaignId}/stats/recipients?${params.toString()}`);
@@ -19024,6 +19032,37 @@ export function App(): React.JSX.Element {
                                   </button>
                                 );
                               })()}
+                              {(() => {
+                                // Rimandati = reinvio partito davvero in un'altra campagna (non bozza, non prova).
+                                const count = recipientsFilterOptions?.resentCount ?? 0;
+                                if (count === 0 && !recipientsResentFilter) return null;
+                                const toggle = (v: 'yes' | 'no') => {
+                                  setRecipientsResentFilter((prev) => (prev === v ? '' : v));
+                                  setRecipientsPageNum(1);
+                                };
+                                return (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className={`btn btn-sm d-inline-flex align-items-center text-nowrap ${recipientsResentFilter === 'yes' ? 'btn-primary' : 'btn-outline-primary'}`}
+                                      aria-pressed={recipientsResentFilter === 'yes'}
+                                      title="Mostra solo i destinatari già rimandati con una campagna di reinvio partita"
+                                      onClick={() => toggle('yes')}
+                                    >
+                                      <RotateCcw className="me-1" size={14} />Rimandati ({count})
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`btn btn-sm d-inline-flex align-items-center text-nowrap ${recipientsResentFilter === 'no' ? 'btn-secondary' : 'btn-outline-secondary'}`}
+                                      aria-pressed={recipientsResentFilter === 'no'}
+                                      title="Nasconde i destinatari già rimandati"
+                                      onClick={() => toggle('no')}
+                                    >
+                                      Escludi rimandati
+                                    </button>
+                                  </>
+                                );
+                              })()}
                               {campaign.status !== 'draft' && campaign.canReadAttachments !== false && (recipientsPage?.total ?? 0) > 0 && (
                                 <button
                                   type="button"
@@ -19644,6 +19683,17 @@ export function App(): React.JSX.Element {
                                           <span className="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" title={r.signatureCheck.reason ?? ''}>
                                             Firma non valida
                                           </span>
+                                        )}
+                                        {r.resentCampaign && (
+                                          <button
+                                            type="button"
+                                            className="badge bg-primary border-0 ms-1"
+                                            style={{ cursor: 'pointer' }}
+                                            title={`Rimandato nella campagna «${r.resentCampaign.name}»: clic per aprirla`}
+                                            onClick={(e) => { e.stopPropagation(); handleCampaignClick(r.resentCampaign!.id); }}
+                                          >
+                                            <RotateCcw className="me-1" size={12} aria-hidden="true" />Rimandato
+                                          </button>
                                         )}
                                       </td>
                                       {['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) && (

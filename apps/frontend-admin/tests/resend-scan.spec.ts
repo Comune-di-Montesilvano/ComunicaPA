@@ -10,6 +10,8 @@ import {
   resendItemsVisible,
   createLatestGate,
   splitResendJobs,
+  resendExportCsvPath,
+  resendOutcomeBadgeClass,
   RESEND_JOB_STATUS_LABELS,
   type ResendScanJobView,
 } from '../src/resend-scan';
@@ -17,14 +19,14 @@ import {
 describe('buildResendFilters', () => {
   it('omette i campi vuoti e fa il trim della ricerca', () => {
     expect(
-      buildResendFilters({ search: '  rossi ', status: '', deliveryStatus: 'NonConsegnato', postalDeliveryStatus: '', tags: [], hasDownload: '', downloadChannels: '' }),
+      buildResendFilters({ search: '  rossi ', status: '', deliveryStatus: 'NonConsegnato', postalDeliveryStatus: '', tags: [], hasDownload: '', downloadChannels: '', resent: '' }),
     ).toEqual({ search: 'rossi', deliveryStatus: 'NonConsegnato' });
   });
 
   it('tiene i tag non vuoti', () => {
     expect(
-      buildResendFilters({ search: '', status: 'failed', deliveryStatus: '', postalDeliveryStatus: 'X', tags: ['posteChecked', ''], hasDownload: 'no', downloadChannels: 'PEC' }),
-    ).toEqual({ status: 'failed', postalDeliveryStatus: 'X', tags: ['posteChecked'], hasDownload: 'no', downloadChannels: 'PEC' });
+      buildResendFilters({ search: '', status: 'failed', deliveryStatus: '', postalDeliveryStatus: 'X', tags: ['posteChecked', ''], hasDownload: 'no', downloadChannels: 'PEC', resent: 'no' }),
+    ).toEqual({ status: 'failed', postalDeliveryStatus: 'X', tags: ['posteChecked'], hasDownload: 'no', downloadChannels: 'PEC', resent: 'no' });
   });
 });
 
@@ -110,5 +112,20 @@ describe('classi CSS della vista reinvio', () => {
     const used = new Set(src.match(/\b(?:alert-[a-z]+|[a-z]+-[a-z]+-(?:subtle|emphasis)|rounded(?:-[a-z0-9]+)?)\b/g) ?? []);
     const missing = [...used].filter((c) => !new RegExp(`\\.${c}\\b`).test(css));
     expect(missing).toEqual([]);
+  });
+});
+
+describe('export CSV e badge esito', () => {
+  it('percorso export: filtro esito come la vista, nessuno = tutte', () => {
+    expect(resendExportCsvPath('job-1', '')).toBe('/resend-scan/jobs/job-1/items.csv');
+    expect(resendExportCsvPath('job-1', 'deceased')).toBe('/resend-scan/jobs/job-1/items.csv?outcome=deceased');
+  });
+
+  it('badge su fondo scuro → testo bianco; giallo/azzurro → testo scuro', () => {
+    expect(resendOutcomeBadgeClass('deceased')).toBe('badge bg-dark text-white');
+    expect(resendOutcomeBadgeClass('ceased')).toBe('badge bg-dark text-white');
+    expect(resendOutcomeBadgeClass('not_found')).toBe('badge bg-warning text-dark');
+    expect(resendOutcomeBadgeClass('not_checked')).toBe('badge bg-info text-dark');
+    expect(resendOutcomeBadgeClass('changed')).toBe('badge bg-success');
   });
 });

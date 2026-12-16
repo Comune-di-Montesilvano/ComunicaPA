@@ -67,6 +67,7 @@ import { OperatorDirectoryService } from '../operator-directory/operator-directo
 import { errorMessage } from '../common/error-message.js';
 import type { PaymentConfig, PhysicalAddressConfig } from '../channels/payment-config.util.js';
 import { failureReasonKey } from './failure-reason.util.js';
+import { RESEND_REF_KEY, RESENT_EXISTS_SQL } from './recipient-resent.util.js';
 
 const INAD_BULK_THRESHOLD = 100;
 // Sentinella filtro "Stato Consegna" per attempt SUCCESS senza send_status/postal_status
@@ -106,6 +107,8 @@ export interface RecipientListFilters {
   hasDownload?: string;
   postalDeliveryStatus?: string;
   downloadChannels?: string;
+  /** 'yes' = rimandati (reinvio partito, vedi recipient-resent.util.ts), 'no' = non rimandati. */
+  resent?: string;
 }
 
 export interface CampaignRequester {
@@ -3169,6 +3172,8 @@ export class CampaignsService {
 
   private applyRecipientFilters(qb: SelectQueryBuilder<Recipient>, campaign: Campaign, f: RecipientListFilters): void {
     const { search, status, deliveryStatus, tags, hasDownload, postalDeliveryStatus, downloadChannels } = f;
+    if (f.resent === 'yes') qb.andWhere(RESENT_EXISTS_SQL);
+    else if (f.resent === 'no') qb.andWhere(`NOT ${RESENT_EXISTS_SQL}`);
     if (search && search.trim()) {
       // Anche OCR / External ID e numero raccomandata.
       qb.andWhere(`(r.fullName ILIKE :search OR r.codiceFiscale ILIKE :search OR ${identifierSearchSql('r', 'CAST(:searchExtCol AS text)', 'search')})`, {
@@ -3343,6 +3348,7 @@ export class CampaignsService {
     sortBy?: string,
     sortDir?: string,
     downloadChannels?: string,
+    resent?: string,
   ): Promise<RecipientStatsPageDto> {
     const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
@@ -3356,7 +3362,7 @@ export class CampaignsService {
       ])
       .where('r.campaignId = :campaignId', { campaignId });
 
-    this.applyRecipientFilters(qb, campaign, { search, status, deliveryStatus, tags, hasDownload, postalDeliveryStatus, downloadChannels });
+    this.applyRecipientFilters(qb, campaign, { search, status, deliveryStatus, tags, hasDownload, postalDeliveryStatus, downloadChannels, resent });
     const isPostal = campaign.channelType === 'POSTAL';
 
     const dir = sortDir?.toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
@@ -3542,6 +3548,18 @@ export class CampaignsService {
           }
         }
       }
+
+      // «Rimandato»: campagna di reinvio in cui la riga è partita davvero (la più recente).
+      const resentRows = ((await this.recipientRepo.query(
+        `SELECT DISTINCT ON (r.id) r.id AS "recipientId", rc.id AS id, rc.name AS name
+         FROM recipients r JOIN recipients rr ON rr.extra_data->>'${RESEND_REF_KEY}' = r.id::text
+         JOIN campaigns rc ON rc.id = rr.campaign_id
+         WHERE r.id = ANY($1::uuid[]) AND rr.status = 'sent' AND rc.is_test = false
+         ORDER BY r.id, rr.created_at DESC`,
+        [recipientIds],
+      )) as Array<{ recipientId: string; id: string; name: string }> | undefined) ?? [];
+      const resentBy = new Map(resentRows.map((row) => [row.recipientId, { id: row.id, name: row.name }]));
+      for (const item of items) item.resentCampaign = resentBy.get(item.id) ?? null;
     }
 
     return { campaignId, page, pageSize, total, items };
@@ -3558,6 +3576,8 @@ export class CampaignsService {
     postalDeliveryStatuses: Array<{ value: string; count: number }>;
     /** Destinatari con almeno una risposta valida del tracking Poste (tag posteChecked). */
     posteCheckedCount: number;
+    /** Destinatari rimandati (reinvio partito): il filtro «Reinvio» compare solo se > 0. */
+    resentCount: number;
     downloadChannelCombos: Array<{ value: string; count: number }>;
   }> {
     const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
@@ -3723,6 +3743,12 @@ export class CampaignsService {
       )) as Array<{ value: string; count: number }> | undefined) ?? []
       : null;
 
+    // Dopo la query esito legale: le spec ne mockano i risultati in sequenza.
+    const resentCount = Number(((await this.recipientRepo.query(
+      `SELECT COUNT(*)::int AS n FROM recipients r WHERE r.campaign_id = $1 AND ${RESENT_EXISTS_SQL}`,
+      [campaignId],
+    )) as Array<{ n: number }> | undefined)?.[0]?.n ?? 0);
+
     return {
       statuses: statusRows.map((r) => ({ value: r.value, count: Number(r.count) })),
       deliveryStatuses: legalOutcomeRows
@@ -3740,6 +3766,7 @@ export class CampaignsService {
         ...(divertedCount > 0 ? [{ value: 'DirottatoAPec', count: divertedCount }] : []),
       ],
       posteCheckedCount,
+      resentCount,
       downloadChannelCombos: [
         ...(notDownloadedCount > 0 ? [{ value: DOWNLOAD_NONE_SENTINEL, count: notDownloadedCount }] : []),
         ...downloadComboRows.map((r) => ({ value: r.value, count: Number(r.count) })),

@@ -88,6 +88,7 @@ import { AddRecipientAttachmentFingerprint1791400000000 } from './migrations/179
 import { DropRecipientAttachmentFingerprint1791500000000 } from './migrations/1791500000000-DropRecipientAttachmentFingerprint.js';
 import { AddSendLastCheckedAt1791600000000 } from './migrations/1791600000000-AddSendLastCheckedAt.js';
 import { CreateResendScan1791700000000 } from './migrations/1791700000000-CreateResendScan.js';
+import { AddRecipientResendRefIndex1791800000000 } from './migrations/1791800000000-AddRecipientResendRefIndex.js';
 import { AddSendTimeline1790800000000 } from './migrations/1790800000000-AddSendTimeline.js';
 import { FixPosteMovementTimezone1790900000000 } from './migrations/1790900000000-FixPosteMovementTimezone.js';
 import { AddCampaignSigner1791000000000 } from './migrations/1791000000000-AddCampaignSigner.js';
@@ -197,4 +198,5 @@ export const MIGRATIONS: Function[] = [
   DropRecipientAttachmentFingerprint1791500000000,
   AddSendLastCheckedAt1791600000000,
   CreateResendScan1791700000000,
+  AddRecipientResendRefIndex1791800000000,
 ];

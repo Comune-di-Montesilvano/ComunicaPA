@@ -105,6 +105,7 @@ export class ResendDraftService {
         }
         attached.forEach((f) => files.add(f));
         rows.push({
+          sourceRecipientId: it.recipientId,
           codiceFiscale: r.codiceFiscale,
           fullName: r.fullName,
           email: r.email,

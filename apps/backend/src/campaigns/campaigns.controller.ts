@@ -921,6 +921,7 @@ export class CampaignsController {
     @Query('sortBy') sortBy?: string,
     @Query('sortDir') sortDir?: string,
     @Query('downloadChannels') downloadChannels?: string,
+    @Query('resent') resent?: string,
   ) {
     const parsedPage = parseInt(page ?? '1', 10);
     const parsedPageSize = parseInt(pageSize ?? '50', 10);
@@ -933,7 +934,7 @@ export class CampaignsController {
     }
 
     const parsedTags = tags ? tags.split(',').map((t) => t.trim()).filter(Boolean) : undefined;
-    return this.campaignsService.getRecipientStats(id, parsedPage, parsedPageSize, search, status, deliveryStatus, parsedTags, hasDownload, postalDeliveryStatus, sortBy, sortDir, downloadChannels);
+    return this.campaignsService.getRecipientStats(id, parsedPage, parsedPageSize, search, status, deliveryStatus, parsedTags, hasDownload, postalDeliveryStatus, sortBy, sortDir, downloadChannels, resent);
   }
 
   @Get(':id/stats/recipients/filter-options')

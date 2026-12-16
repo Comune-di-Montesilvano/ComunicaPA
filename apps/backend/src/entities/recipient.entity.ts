@@ -27,6 +27,9 @@ export enum RecipientStatus {
 @Index('idx_recipients_campaign_id', ['campaignId'])
 @Index('idx_recipients_status', ['status'])
 @Index('idx_recipients_codice_fiscale', ['codiceFiscale']) // AddRecipientAttachmentFingerprint
+// Espressione parziale su extra_data->>'rif_reinvio' (AddRecipientResendRefIndex):
+// @Index non sa dichiararla, synchronize: false = mai creato in dev.
+@Index('idx_recipients_rif_reinvio', { synchronize: false })
 export class Recipient {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
