@@ -14,6 +14,7 @@ import { ResendScanService } from './resend-scan.service.js';
 import { ResendScanProcessor } from './resend-scan.processor.js';
 import { ResendDraftService } from './resend-draft.service.js';
 import { ResendScanController } from './resend-scan.controller.js';
+import { ResendScanRetentionService } from './resend-scan-retention.service.js';
 
 @Module({
   imports: [
@@ -25,6 +26,6 @@ import { ResendScanController } from './resend-scan.controller.js';
     RegistroImpreseModule,
   ],
   controllers: [ResendScanController],
-  providers: [ResendScanService, ResendScanProcessor, ResendDraftService],
+  providers: [ResendScanService, ResendScanProcessor, ResendDraftService, ResendScanRetentionService],
 })
 export class ResendScanModule {}
