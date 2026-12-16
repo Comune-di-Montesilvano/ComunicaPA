@@ -97,6 +97,7 @@ describe('ResendDraftService.processDraft', () => {
     for (const f of ['a1.pdf', 'b1.pdf', 'a2.pdf', 'b2.pdf']) expect(fs.existsSync(join(uploadsRoot, newId, f)), f).toBe(true);
     const rows = parseEnrichedCsv(fs.readFileSync(join(uploadsRoot, newId, 'draft_recipients.csv'), 'utf8')).rows;
     expect(rows.map((r) => r['via'])).toEqual(['VIA FIRENZE 2', 'VIA PO 3']);
+    expect(rows.map((r) => r['rif_reinvio'])).toEqual(['r1', 'r2']);
     const last = jobRepo.update.mock.calls.at(-1)!;
     expect(last[1]).toMatchObject({ conversionStatus: 'done', createdCampaignIds: [newId], conversionMessage: null });
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'RESEND_DRAFT_CREATE', details: { jobId: 'job-1', newCampaignId: newId, count: 2 } }));

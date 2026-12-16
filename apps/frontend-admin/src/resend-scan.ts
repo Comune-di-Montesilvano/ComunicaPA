@@ -24,6 +24,8 @@ export interface RecipientListFilters {
   hasDownload?: string;
   postalDeliveryStatus?: string;
   downloadChannels?: string;
+  /** 'yes' = solo rimandati (reinvio partito), 'no' = esclusi i rimandati. */
+  resent?: string;
 }
 
 export interface ResendScanJobView {
@@ -96,6 +98,7 @@ export function buildResendFilters(s: {
   tags: string[];
   hasDownload: string;
   downloadChannels: string;
+  resent: string;
 }): RecipientListFilters {
   const out: RecipientListFilters = {};
   if (s.search.trim()) out.search = s.search.trim();
@@ -106,6 +109,7 @@ export function buildResendFilters(s: {
   if (tags.length > 0) out.tags = tags;
   if (s.hasDownload) out.hasDownload = s.hasDownload;
   if (s.downloadChannels) out.downloadChannels = s.downloadChannels;
+  if (s.resent) out.resent = s.resent;
   return out;
 }
 

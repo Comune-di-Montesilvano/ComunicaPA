@@ -364,6 +364,10 @@ frontend apre il wizard con `handleResumeDraft`. Canale proposto SEND (la
 tassonomia la sceglie l'operatore al Passo 1); `channelConfig` copia solo
 `attachments`/`physicalAddressConfig`/`paymentConfig`, `csvMapping` riscritto sulle
 colonne standard, `resendOfCampaignId` per il link alla campagna originale,
+colonna `rif_reinvio` nel CSV (id del destinatario originale → `recipients.extra_data`,
+indice parziale `idx_recipients_rif_reinvio`, `synchronize: false`): stato «Rimandato»
+calcolato in lettura (`campaigns/recipient-resent.util.ts`: riga `sent` in campagna non
+`is_test`), filtro `resent=yes|no` condiviso con la selezione del reinvio,
 `resendDraftKey` (= jobId BullMQ della richiesta) per non duplicare la bozza se
 il job ripete dopo un crash (`processDraft` la ricerca prima di crearla). `done`
 della verifica è ricontato dalle righe (`checked_at IS NOT NULL`), mai `done + 1`.

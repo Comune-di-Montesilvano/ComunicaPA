@@ -19,14 +19,14 @@ import {
 describe('buildResendFilters', () => {
   it('omette i campi vuoti e fa il trim della ricerca', () => {
     expect(
-      buildResendFilters({ search: '  rossi ', status: '', deliveryStatus: 'NonConsegnato', postalDeliveryStatus: '', tags: [], hasDownload: '', downloadChannels: '' }),
+      buildResendFilters({ search: '  rossi ', status: '', deliveryStatus: 'NonConsegnato', postalDeliveryStatus: '', tags: [], hasDownload: '', downloadChannels: '', resent: '' }),
     ).toEqual({ search: 'rossi', deliveryStatus: 'NonConsegnato' });
   });
 
   it('tiene i tag non vuoti', () => {
     expect(
-      buildResendFilters({ search: '', status: 'failed', deliveryStatus: '', postalDeliveryStatus: 'X', tags: ['posteChecked', ''], hasDownload: 'no', downloadChannels: 'PEC' }),
-    ).toEqual({ status: 'failed', postalDeliveryStatus: 'X', tags: ['posteChecked'], hasDownload: 'no', downloadChannels: 'PEC' });
+      buildResendFilters({ search: '', status: 'failed', deliveryStatus: '', postalDeliveryStatus: 'X', tags: ['posteChecked', ''], hasDownload: 'no', downloadChannels: 'PEC', resent: 'no' }),
+    ).toEqual({ status: 'failed', postalDeliveryStatus: 'X', tags: ['posteChecked'], hasDownload: 'no', downloadChannels: 'PEC', resent: 'no' });
   });
 });
 

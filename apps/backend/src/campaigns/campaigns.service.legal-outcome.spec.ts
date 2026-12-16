@@ -160,7 +160,8 @@ describe('CampaignsService - esito legale POSTAL', () => {
     campaignRepo.findOneBy.mockResolvedValue({ id: 'c1', channelType: 'SEND', channelConfig: {} });
     recipientRepo.createQueryBuilder.mockImplementation(() => makeQb({ raw: [{ value: 'DELIVERED', count: '4' }] }));
     const res = await service.getRecipientFilterOptions('c1');
-    expect(recipientRepo.query).not.toHaveBeenCalled();
+    // Solo il conteggio dei rimandati, mai la query esito legale.
+    for (const [sql] of recipientRepo.query.mock.calls) expect(String(sql)).not.toContain('GROUP BY 1');
     expect(res.deliveryStatuses).toContainEqual({ value: 'DELIVERED', count: 4 });
   });
 

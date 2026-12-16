@@ -20,6 +20,8 @@ export interface RecipientStatDto {
   firstDownloadedAt: Date | null;
   lastDownloadedAt: Date | null;
   attachmentDeletedAt: Date | null;
+  /** Campagna in cui il destinatario è stato rimandato (reinvio partito), se c'è. */
+  resentCampaign?: { id: string; name: string } | null;
   /** Presenti solo per campagne SEND o POSTAL (join su ultimo NotificationAttempt). */
   iun?: string | null;
   sendStatus?: string | null;

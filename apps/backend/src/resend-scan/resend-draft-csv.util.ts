@@ -1,8 +1,11 @@
 import type { PhysicalAddressConfig } from '../channels/payment-config.util.js';
 import { buildEnrichedCsv, type EnrichedRow } from '../enrichment/enriched-csv.util.js';
 import type { ResendAddress } from './resend-address.util.js';
+import { RESEND_REF_KEY } from '../campaigns/recipient-resent.util.js';
 
 export interface ResendDraftInputRow {
+  /** Destinatario originale: va nella colonna rif_reinvio (stato «Rimandato» all'invio). */
+  sourceRecipientId: string;
   codiceFiscale: string;
   fullName: string | null;
   email: string | null;
@@ -53,6 +56,7 @@ export function buildResendDraftCsv(rows: ResendDraftInputRow[], addressCfg: Phy
   const cfg = resendAddressConfig(addressCfg, rows);
   const reserved = new Set<string>(STANDARD);
   const headers: string[] = [...STANDARD];
+  reserved.add(RESEND_REF_KEY);
   for (const r of rows) {
     for (const k of Object.keys(r.extraData ?? {})) {
       if (!reserved.has(k)) {
@@ -69,6 +73,7 @@ export function buildResendDraftCsv(rows: ResendDraftInputRow[], addressCfg: Phy
       headers.push(c);
     }
   }
+  headers.push(RESEND_REF_KEY);
 
   const out: EnrichedRow[] = rows.map((r) => {
     const row: EnrichedRow = {};
@@ -77,6 +82,8 @@ export function buildResendDraftCsv(rows: ResendDraftInputRow[], addressCfg: Phy
     row['full_name'] = r.fullName ?? '';
     row['email'] = r.email ?? '';
     row['pec'] = r.pecFromCheck ? (r.newPec ?? '') : (r.newPec ?? r.pec ?? '');
+    // Sovrascrive un rif_reinvio ereditato: si punta sempre alla campagna da cui si reinvia.
+    row[RESEND_REF_KEY] = r.sourceRecipientId;
     if (r.decision === 'new' && r.newAddress) {
       const a = r.newAddress;
       if (cfg.addressColumn) row[cfg.addressColumn] = a.address;

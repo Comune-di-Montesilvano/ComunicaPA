@@ -7,7 +7,7 @@ const cfg = { enabled: true, addressColumn: 'via', zipColumn: 'cap', municipalit
 
 function row(over: Partial<ResendDraftInputRow> = {}): ResendDraftInputRow {
   return {
-    codiceFiscale: 'RSSMRA80A01H501U', fullName: 'ROSSI MARIO', email: null, pec: 'old@pec.it', newPec: null,
+    sourceRecipientId: 'src-1', codiceFiscale: 'RSSMRA80A01H501U', fullName: 'ROSSI MARIO', email: null, pec: 'old@pec.it', newPec: null,
     extraData: { via: 'VIA ROMA 1', cap: '65015', comune: 'MONTESILVANO', prov: 'PE', numero_avviso: '301000000000000001', external_id: 'OCR123', allegato: 'a.pdf' },
     decision: 'old', newAddress: null,
     ...over,
@@ -20,7 +20,15 @@ describe('buildResendDraftCsv', () => {
   it('colonne standard + unione chiavi extraData in ordine di prima apparizione', () => {
     const { headers } = buildResendDraftCsv([row(), row({ extraData: { via: 'X', extra2: 'y' } })], cfg);
     expect(headers.slice(0, 4)).toEqual(['codice_fiscale', 'full_name', 'email', 'pec']);
-    expect(headers.slice(4)).toEqual(['via', 'cap', 'comune', 'prov', 'numero_avviso', 'external_id', 'allegato', 'extra2', 'stato']);
+    expect(headers.slice(4)).toEqual(['via', 'cap', 'comune', 'prov', 'numero_avviso', 'external_id', 'allegato', 'extra2', 'stato', 'rif_reinvio']);
+  });
+
+  it('rif_reinvio = id del destinatario originale, anche se l\'origine era già un reinvio', () => {
+    const { csv } = buildResendDraftCsv([
+      row({ sourceRecipientId: 'src-1' }),
+      row({ sourceRecipientId: 'src-2', extraData: { via: 'X', rif_reinvio: 'nonno' } }),
+    ], cfg);
+    expect(parse(csv).map((r) => r['rif_reinvio'])).toEqual(['src-1', 'src-2']);
   });
 
   it('usa nuovo → sovrascrive le colonne mappate; usa vecchio → valori originali; pagamenti e OCR invariati', () => {
