@@ -70,6 +70,18 @@ export const RESEND_OUTCOME_META: Record<ResendOutcome, { label: string; tone: '
   error: { label: 'Errore verifica', tone: 'danger', hint: 'La verifica non è riuscita dopo più tentativi.' },
 };
 
+/** Classi del badge esito: su fondo scuro il testo va bianco (bg-dark non lo imposta), su giallo/azzurro scuro. */
+export function resendOutcomeBadgeClass(outcome: ResendOutcome): string {
+  const tone = RESEND_OUTCOME_META[outcome].tone;
+  const text = tone === 'dark' ? ' text-white' : tone === 'warning' || tone === 'info' ? ' text-dark' : '';
+  return `badge bg-${tone}${text}`;
+}
+
+/** Export CSV con lo stesso filtro esito della vista (tutte le pagine). */
+export function resendExportCsvPath(jobId: string, outcome: ResendOutcome | ''): string {
+  return `/resend-scan/jobs/${jobId}/items.csv${outcome ? `?outcome=${outcome}` : ''}`;
+}
+
 export const RESEND_DECISION_LABELS: Record<ResendDecision, string> = {
   new: 'Nuovo indirizzo',
   old: 'Indirizzo attuale',

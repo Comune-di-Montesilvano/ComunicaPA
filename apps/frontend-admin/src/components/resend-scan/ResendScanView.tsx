@@ -1,7 +1,7 @@
 // Vista "Esito verifica reinvio": avanzamento della riverifica ANPR/Registro
 // Imprese, revisione riga per riga e creazione della bozza di campagna.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Building2, CheckCircle2, FilePlus2, Loader2, RotateCcw, User, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Download, FilePlus2, Loader2, RotateCcw, User, XCircle } from 'lucide-react';
 import {
   RESEND_DECISION_LABELS,
   RESEND_OUTCOMES,
@@ -11,6 +11,8 @@ import {
   isResendDecisionAllowed,
   resendDecisionsEditable,
   resendItemsVisible,
+  resendExportCsvPath,
+  resendOutcomeBadgeClass,
   type ResendDecision,
   type ResendOutcome,
   type ResendScanItemView,
@@ -43,7 +45,7 @@ function OutcomeBadge({ outcome, detail }: { outcome: ResendOutcome | null; deta
   if (!outcome) return <span className="badge bg-light text-muted border">Da verificare</span>;
   const m = RESEND_OUTCOME_META[outcome];
   return (
-    <span className={`badge bg-${m.tone}${m.tone === 'warning' || m.tone === 'info' ? ' text-dark' : ''}`} title={detail ? `${m.hint} ${detail}` : m.hint}>
+    <span className={resendOutcomeBadgeClass(outcome)} title={detail ? `${m.hint} ${detail}` : m.hint}>
       {m.label}
     </span>
   );
@@ -86,6 +88,20 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
     // Pagina cambiata nel frattempo: questa risposta è vecchia.
     if (itemsGate.current.isLatest(seq)) setItems(data);
   }, [apiFetch, jobId]);
+
+  const exportCsv = async () => {
+    setBusy('export');
+    const res = await apiFetch(resendExportCsvPath(jobId, outcomeFilter)).catch(() => null);
+    setBusy(null);
+    if (!res) return;
+    if (!res.ok) { alert(await readError(res, 'Impossibile esportare il CSV.')); return; }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reinvio_${outcomeFilter || 'tutti'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Caricamento iniziale e nome proposto.
   useEffect(() => {
@@ -315,6 +331,9 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                 </button>
               );
             })}
+            <button type="button" className="btn btn-sm btn-outline-secondary ms-auto" disabled={busy === 'export'} onClick={() => void exportCsv()} title="Scarica le righe del filtro scelto (tutte le pagine)">
+              <Download size={14} className="me-1" aria-hidden="true" />Esporta CSV
+            </button>
           </div>
 
           {outcomeFilter && (

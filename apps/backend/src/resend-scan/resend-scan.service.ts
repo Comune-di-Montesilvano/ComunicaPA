@@ -18,6 +18,7 @@ import { resendAttachmentFiles } from './resend-attachments.util.js';
 import { addressFromRecipient } from './resend-address.util.js';
 import { RESEND_OUTCOMES, isDecisionAllowed, type ResendDecision, type ResendOutcome } from './resend-outcome.util.js';
 import type { ResendAddress } from './resend-address.util.js';
+import { buildResendExportCsv } from './resend-export-csv.util.js';
 import {
   RESEND_ANPR_NOT_CONFIGURED,
   RESEND_CHECK_ATTEMPTS,
@@ -232,8 +233,24 @@ export class ResendScanService {
     const { job } = await this.loadAuthorizedJob(jobId, requester);
     if (!Number.isInteger(q.page) || q.page < 1) throw new BadRequestException('page non valido');
     if (!Number.isInteger(q.pageSize) || q.pageSize < 1 || q.pageSize > 200) throw new BadRequestException('pageSize deve essere tra 1 e 200');
-    if (q.outcome !== undefined && !RESEND_OUTCOMES.includes(q.outcome)) throw new BadRequestException('Esito non valido');
+    const qb = this.itemsQuery(job.id, q.outcome);
+    const total = await qb.getCount();
+    const items: ResendScanItemView[] = await qb
+      .offset((q.page - 1) * q.pageSize)
+      .limit(q.pageSize)
+      .getRawMany();
+    return { page: q.page, pageSize: q.pageSize, total, items };
+  }
 
+  /** Tutte le righe del filtro esito della vista (nessuna paginazione: max `resendScan.maxRecipients`). */
+  async exportItemsCsv(jobId: string, q: { outcome?: ResendOutcome }, requester: CampaignRequester): Promise<string> {
+    const { job } = await this.loadAuthorizedJob(jobId, requester);
+    const items: ResendScanItemView[] = await this.itemsQuery(job.id, q.outcome).getRawMany();
+    return buildResendExportCsv(items);
+  }
+
+  private itemsQuery(jobId: string, outcome: ResendOutcome | undefined) {
+    if (outcome !== undefined && !RESEND_OUTCOMES.includes(outcome)) throw new BadRequestException('Esito non valido');
     const qb = this.itemRepo
       .createQueryBuilder('i')
       .leftJoin(Recipient, 'r', 'r.id = i.recipient_id')
@@ -242,16 +259,11 @@ export class ResendScanService {
         'i.subject_kind AS "subjectKind"', 'i.old_address AS "oldAddress"', 'i.new_address AS "newAddress"', 'i.new_pec AS "newPec"',
         'i.outcome AS outcome', 'i.outcome_detail AS "outcomeDetail"', 'i.decision AS decision',
       ])
-      .where('i.job_id = :jobId', { jobId: job.id });
-    if (q.outcome) qb.andWhere('i.outcome = :outcome', { outcome: q.outcome });
-    const total = await qb.getCount();
-    const items: ResendScanItemView[] = await qb
+      .where('i.job_id = :jobId', { jobId });
+    if (outcome) qb.andWhere('i.outcome = :outcome', { outcome });
+    return qb
       .orderBy("COALESCE(NULLIF(TRIM(r.full_name), ''), r.codice_fiscale)", 'ASC')
-      .addOrderBy('i.id', 'ASC')
-      .offset((q.page - 1) * q.pageSize)
-      .limit(q.pageSize)
-      .getRawMany();
-    return { page: q.page, pageSize: q.pageSize, total, items };
+      .addOrderBy('i.id', 'ASC');
   }
 
   async setDecision(jobId: string, itemId: string, decision: ResendDecision, requester: CampaignRequester): Promise<void> {

@@ -10,7 +10,7 @@ function setup(opts: { jobStatus?: string; conversionStatus?: string; item?: Rec
   const item = { id: 'it1', jobId: 'job-1', outcome: 'changed', decision: 'new', ...opts.item };
   const qb: any = {
     leftJoin: () => qb, groupBy: () => qb, select: () => qb, addSelect: () => qb, where: () => qb, andWhere: vi.fn(() => qb), orderBy: () => qb, addOrderBy: () => qb,
-    offset: () => qb, limit: () => qb, getRawMany: vi.fn(async () => []), getCount: vi.fn(async () => 0),
+    offset: vi.fn(() => qb), limit: vi.fn(() => qb), getRawMany: vi.fn(async () => []), getCount: vi.fn(async () => 0),
     update: () => qb, set: () => qb, execute: vi.fn(async () => ({ affected: 3 })),
   };
   const jobRepo = { findOneBy: vi.fn(async () => job), update: vi.fn() };
@@ -72,6 +72,22 @@ describe('ResendScanService — revisione', () => {
     await expect(svc.listItems('job-1', { page: 1, pageSize: 500 }, admin)).rejects.toBeInstanceOf(BadRequestException);
     await svc.listItems('job-1', { page: 1, pageSize: 50, outcome: 'same' }, admin);
     expect(qb.andWhere).toHaveBeenCalledWith('i.outcome = :outcome', { outcome: 'same' });
+  });
+
+  it('export CSV: tutte le righe del filtro esito, senza paginazione, solo a chi vede la campagna', async () => {
+    const { svc, qb } = setup();
+    await expect(svc.exportItemsCsv('job-1', {}, { username: 'bianchi', role: 'user' })).rejects.toBeInstanceOf(NotFoundException);
+    qb.getRawMany.mockResolvedValueOnce([{
+      id: 'it1', recipientId: 'r1', fullName: 'ROSSI MARIO', codiceFiscale: 'RSSMRA80A01H501U', subjectKind: 'PF',
+      oldAddress: null, newAddress: null, newPec: null, outcome: 'deceased', outcomeDetail: null, decision: 'exclude',
+    }]);
+    const csv = await svc.exportItemsCsv('job-1', { outcome: 'deceased' }, admin);
+    expect(qb.andWhere).toHaveBeenCalledWith('i.outcome = :outcome', { outcome: 'deceased' });
+    expect(qb.offset).not.toHaveBeenCalled();
+    expect(qb.limit).not.toHaveBeenCalled();
+    expect(csv.split('\n')).toHaveLength(2);
+    expect(csv).toContain('"Deceduto"');
+    await expect(svc.exportItemsCsv('job-1', { outcome: 'boh' as never }, admin)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('vista job: inclusi = righe con scelta nuovo o vecchio', async () => {

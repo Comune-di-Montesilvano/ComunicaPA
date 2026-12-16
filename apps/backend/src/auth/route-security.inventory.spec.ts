@@ -280,6 +280,7 @@ describe('Inventario sicurezza route', () => {
       POST /admin/resend-scan/jobs/:jobId/create-draft | auth | roles=user,admin | guards=-
       PATCH /admin/resend-scan/jobs/:jobId/decisions | auth | roles=user,admin | guards=-
       GET /admin/resend-scan/jobs/:jobId/items | auth | roles=user,admin | guards=-
+      GET /admin/resend-scan/jobs/:jobId/items.csv | auth | roles=user,admin | guards=-
       PATCH /admin/resend-scan/jobs/:jobId/items/:itemId | auth | roles=user,admin | guards=-
       GET /admin/send-iun-lookup | auth | roles=user,admin | guards=-
       GET /admin/send-iun-lookup/notifications/:iun | auth | roles=user,admin | guards=-

@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import type { JwtOperatorPayload } from '@comunicapa/shared-types';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { CampaignRequester } from '../campaigns/campaigns.service.js';
@@ -61,6 +61,20 @@ export class ResendScanController {
       { page: parseInt(page ?? '1', 10), pageSize: parseInt(pageSize ?? '50', 10), outcome: (outcome || undefined) as ResendOutcome | undefined },
       requesterOf(req),
     );
+  }
+
+  /** CSV delle righe con lo stesso filtro esito della vista (tutte le pagine). */
+  @Get('resend-scan/jobs/:jobId/items.csv')
+  async exportItems(
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+    @Req() req: OperatorRequest,
+    @Res() res: Response,
+    @Query('outcome') outcome?: string,
+  ): Promise<void> {
+    const csv = await this.service.exportItemsCsv(jobId, { outcome: (outcome || undefined) as ResendOutcome | undefined }, requesterOf(req));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="reinvio_${outcome || 'tutti'}_${jobId.slice(0, 8)}.csv"`);
+    res.send('\uFEFF' + csv);
   }
 
   @Patch('resend-scan/jobs/:jobId/items/:itemId')

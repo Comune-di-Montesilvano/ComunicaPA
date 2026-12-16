@@ -145,7 +145,7 @@ Serve a ripetere una notifica non andata a buon fine (ad esempio le raccomandate
    - **Stesso indirizzo**, **Non trovato**, **Non verificato**, **Errore verifica**: proposto l'indirizzo attuale.
    - **Deceduto**, **Impresa cessata**: proposta l'esclusione.
    - **Documento mancante**: il documento della notifica non c'è più, la riga resta esclusa (vedi [Reinvio: righe «Documento mancante»](#reinvio-righe-documento-mancante)).
-5. Per ogni riga scegli **Nuovo**, **Attuale** o **Escludi**. Cliccando un esito filtri la tabella e puoi applicare la stessa scelta a tutte le righe con quell'esito.
+5. Per ogni riga scegli **Nuovo**, **Attuale** o **Escludi**. Cliccando un esito filtri la tabella e puoi applicare la stessa scelta a tutte le righe con quell'esito. **Esporta CSV** scarica le righe del filtro scelto (tutte le pagine, oppure tutte le righe se nessun esito è selezionato) con indirizzi, PEC, esito e scelta, ad esempio per inviare all'Ufficio Tributi l'elenco dei deceduti.
 6. Controlla il **Nome della nuova campagna** (di base il nome originale seguito da «(Reinvio)») e premi **Crea bozza (n)**, dove n è il numero di destinatari inclusi.
 7. La bozza si apre nel wizard come una campagna normale: canale proposto SEND, modificabile, con documenti, dati di pagamento ed External ID (OCR) della campagna originale. La PEC trovata da ANPR o dal Registro Imprese è nella colonna PEC. Completa il wizard e avvia.
 
