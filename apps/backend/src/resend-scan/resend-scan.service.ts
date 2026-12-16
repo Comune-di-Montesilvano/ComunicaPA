@@ -19,7 +19,8 @@ import type { PhysicalAddressConfig } from '../channels/payment-config.util.js';
 import { resolveAttachmentsConfig, resolveCustomAttachmentFilename } from '../attachments/attachment.service.js';
 import { getUploadsDir } from '../attachments/attachment-paths.js';
 import { addressFromRecipient } from './resend-address.util.js';
-import { RESEND_OUTCOMES, type ResendOutcome } from './resend-outcome.util.js';
+import { RESEND_OUTCOMES, isDecisionAllowed, type ResendDecision, type ResendOutcome } from './resend-outcome.util.js';
+import type { ResendAddress } from './resend-address.util.js';
 import {
   RESEND_ANPR_NOT_CONFIGURED,
   RESEND_CHECK_ATTEMPTS,
@@ -44,6 +45,20 @@ export interface ResendScanJobView {
   createdCampaignIds: string[];
   errorMessage: string | null;
   createdAt: Date;
+}
+
+export interface ResendScanItemView {
+  id: string;
+  recipientId: string;
+  fullName: string | null;
+  codiceFiscale: string;
+  subjectKind: 'PF' | 'PG';
+  oldAddress: ResendAddress | null;
+  newAddress: ResendAddress | null;
+  newPec: string | null;
+  outcome: ResendOutcome | null;
+  outcomeDetail: string | null;
+  decision: ResendDecision | null;
 }
 
 const STALE_AFTER_MS = 48 * 60 * 60 * 1000;
@@ -224,6 +239,78 @@ export class ResendScanService {
         }
       }
     }
+  }
+
+  async listItems(
+    jobId: string,
+    q: { page: number; pageSize: number; outcome?: ResendOutcome },
+    requester: CampaignRequester,
+  ): Promise<{ page: number; pageSize: number; total: number; items: ResendScanItemView[] }> {
+    const { job } = await this.loadAuthorizedJob(jobId, requester);
+    if (!Number.isInteger(q.page) || q.page < 1) throw new BadRequestException('page non valido');
+    if (!Number.isInteger(q.pageSize) || q.pageSize < 1 || q.pageSize > 200) throw new BadRequestException('pageSize deve essere tra 1 e 200');
+    if (q.outcome !== undefined && !RESEND_OUTCOMES.includes(q.outcome)) throw new BadRequestException('Esito non valido');
+
+    const qb = this.itemRepo
+      .createQueryBuilder('i')
+      .leftJoin(Recipient, 'r', 'r.id = i.recipient_id')
+      .select([
+        'i.id AS id', 'i.recipient_id AS "recipientId"', 'r.full_name AS "fullName"', 'r.codice_fiscale AS "codiceFiscale"',
+        'i.subject_kind AS "subjectKind"', 'i.old_address AS "oldAddress"', 'i.new_address AS "newAddress"', 'i.new_pec AS "newPec"',
+        'i.outcome AS outcome', 'i.outcome_detail AS "outcomeDetail"', 'i.decision AS decision',
+      ])
+      .where('i.job_id = :jobId', { jobId: job.id });
+    if (q.outcome) qb.andWhere('i.outcome = :outcome', { outcome: q.outcome });
+    const total = await qb.getCount();
+    const items: ResendScanItemView[] = await qb
+      .orderBy("COALESCE(NULLIF(TRIM(r.full_name), ''), r.codice_fiscale)", 'ASC')
+      .addOrderBy('i.id', 'ASC')
+      .offset((q.page - 1) * q.pageSize)
+      .limit(q.pageSize)
+      .getRawMany();
+    return { page: q.page, pageSize: q.pageSize, total, items };
+  }
+
+  async setDecision(jobId: string, itemId: string, decision: ResendDecision, requester: CampaignRequester): Promise<void> {
+    const { job } = await this.loadAuthorizedJob(jobId, requester);
+    this.assertReviewable(job);
+    const item = await this.itemRepo.findOneBy({ id: itemId });
+    if (!item || item.jobId !== job.id) throw new NotFoundException('Riga non trovata');
+    if (!item.outcome || !isDecisionAllowed(item.outcome, decision)) {
+      throw new BadRequestException('Scelta non ammessa per questo esito.');
+    }
+    await this.itemRepo.update({ id: item.id, jobId: job.id }, { decision });
+  }
+
+  async setDecisionForOutcome(
+    jobId: string,
+    outcome: ResendOutcome,
+    decision: ResendDecision,
+    requester: CampaignRequester,
+  ): Promise<{ updated: number }> {
+    const { job } = await this.loadAuthorizedJob(jobId, requester);
+    this.assertReviewable(job);
+    if (!RESEND_OUTCOMES.includes(outcome) || !isDecisionAllowed(outcome, decision)) {
+      throw new BadRequestException('Scelta non ammessa per questo esito.');
+    }
+    const res = await this.itemRepo
+      .createQueryBuilder()
+      .update(ResendScanItem)
+      .set({ decision })
+      .where('job_id = :jobId AND outcome = :outcome', { jobId: job.id, outcome })
+      .execute();
+    return { updated: res.affected ?? 0 };
+  }
+
+  async rename(jobId: string, name: string, requester: CampaignRequester): Promise<void> {
+    const { job } = await this.loadAuthorizedJob(jobId, requester);
+    const trimmed = (name ?? '').trim();
+    if (!trimmed || trimmed.length > 255) throw new BadRequestException('Il nome deve avere da 1 a 255 caratteri.');
+    await this.jobRepo.update({ id: job.id }, { newCampaignName: trimmed });
+  }
+
+  private assertReviewable(job: ResendScanJob): void {
+    if (job.status !== 'done') throw new BadRequestException('Verifica non ancora conclusa.');
   }
 
   private async markStale(job: ResendScanJob): Promise<ResendScanJob> {
