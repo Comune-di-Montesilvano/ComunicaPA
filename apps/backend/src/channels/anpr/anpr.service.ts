@@ -83,8 +83,12 @@ export class AnprService {
     private readonly pdndAuth: PdndAuthService,
   ) {}
 
-  async getResidenza(codiceFiscale: string, operatorUsername: string): Promise<AnprResidenzaResult> {
-    return this.queryC002({ codiceFiscale }, operatorUsername, 'comunicapa-cerca-domicilio');
+  async getResidenza(
+    codiceFiscale: string,
+    operatorUsername: string,
+    motivoRichiesta = 'comunicapa-cerca-domicilio',
+  ): Promise<AnprResidenzaResult> {
+    return this.queryC002({ codiceFiscale }, operatorUsername, motivoRichiesta);
   }
 
   /**
