@@ -81,11 +81,21 @@ describe('ResendScanProcessor — verifica riga', () => {
     expect(t.updates[0]).toMatchObject({ outcome: 'error', decision: 'old', outcomeDetail: 'HTTP 503' });
   });
 
-  it('riga già verificata (job ripetuto dopo riavvio) → non incrementa done', async () => {
-    const t = setup({ item: { checkedAt: new Date() } });
+  it('riga già verificata (job ripetuto dopo riavvio) → nessuna nuova verifica, avanzamento ricontato dalle righe', async () => {
+    // Crash tra l'aggiornamento della riga e quello del contatore: il replay deve chiudere il job.
+    const t = setup({ item: { checkedAt: new Date() }, total: 2, doneAfter: 2 });
     await t.run();
     expect(t.anpr.getResidenza).not.toHaveBeenCalled();
-    expect(t.jobRepo.query).not.toHaveBeenCalled();
+    const [sql] = t.jobRepo.query.mock.calls[0] as unknown as [string];
+    expect(sql).toMatch(/count\(\*\)/i);
+    expect(sql).not.toMatch(/done \+ 1/);
+    expect(t.jobRepo.update).toHaveBeenCalledWith({ id: 'job-1', status: 'processing' }, { status: 'done' });
+  });
+
+  it('domicilio digitale ANPR che non è un indirizzo email → ignorato', async () => {
+    const t = setup({ anpr: { found: true, data: { residenza: residenza('ROMA'), infoSoggettoEnte: [{ chiave: 'Domicilio digitale', valore: 'S' }] } } });
+    await t.run();
+    expect(t.updates[0]).toMatchObject({ newPec: null });
   });
 
   it('ultima riga → job done', async () => {

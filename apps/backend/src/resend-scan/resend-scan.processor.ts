@@ -27,6 +27,8 @@ interface CheckResult {
 }
 
 /** Errore di configurazione (purposeId/credenziali PDND assenti): non si riprova. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const isConfigError = (e: unknown): boolean => e instanceof Error && /^Configurazione /.test(e.message);
 
 /**
@@ -57,7 +59,10 @@ export class ResendScanProcessor extends WorkerHost {
   private async check(job: Job<ResendCheckJobData>): Promise<void> {
     const { scanJobId, itemId } = job.data;
     const item = await this.itemRepo.findOneBy({ id: itemId });
-    if (!item || item.checkedAt) return;
+    if (!item) return;
+    // Job ripetuto dopo un riavvio: la riga è già verificata, ma il contatore
+    // potrebbe non esserlo (crash tra i due UPDATE). Ricontare chiude il job.
+    if (item.checkedAt) return this.refreshProgress(scanJobId);
     const scan = await this.jobRepo.findOneBy({ id: scanJobId });
     if (!scan || scan.status !== 'processing') return;
     const recipient = await this.recipientRepo.findOne({ where: { id: item.recipientId }, select: { id: true, codiceFiscale: true } });
@@ -92,9 +97,17 @@ export class ResendScanProcessor extends WorkerHost {
       .andWhere({ checkedAt: IsNull() })
       .execute();
     if (!res.affected) return;
+    await this.refreshProgress(scanJobId);
+  }
 
+  /** `done` = righe verificate, ricontate a ogni passo: idempotente e autoriparante. */
+  private async refreshProgress(scanJobId: string): Promise<void> {
     const raw = await this.jobRepo.query(
-      'UPDATE resend_scan_jobs SET done = done + 1, updated_at = now() WHERE id = $1 RETURNING done, total',
+      `UPDATE resend_scan_jobs
+          SET done = (SELECT count(*) FROM resend_scan_items WHERE job_id = $1 AND checked_at IS NOT NULL),
+              updated_at = now()
+        WHERE id = $1
+        RETURNING done, total`,
       [scanJobId],
     );
     const rows = (Array.isArray(raw[0]) ? raw[0] : raw) as Array<{ done: number; total: number }>;
@@ -110,7 +123,9 @@ export class ResendScanProcessor extends WorkerHost {
     const newAddress = res.found ? addressFromAnpr(res.data?.residenza) : null;
     const domicilio = res.data?.infoSoggettoEnte?.find((i) => (i.chiave ?? '').toLowerCase().includes('domicilio digitale'));
     const outcome = classifyOutcome({ found: res.found, deceased: isDeceasedFromInfo(res.data?.infoSoggettoEnte), oldAddress, newAddress });
-    return { outcome, newAddress, newPec: domicilio?.valore?.trim() || null, outcomeDetail: null };
+    // Formato del valore non documentato nello yaml C002: si usa solo se è un indirizzo email.
+    const pec = domicilio?.valore?.trim() ?? '';
+    return { outcome, newAddress, newPec: EMAIL_RE.test(pec) ? pec : null, outcomeDetail: null };
   }
 
   private async checkCompany(piva: string, oldAddress: ResendAddress | null): Promise<CheckResult> {

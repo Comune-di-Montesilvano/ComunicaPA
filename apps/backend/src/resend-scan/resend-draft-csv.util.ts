@@ -24,6 +24,18 @@ const STANDARD_ADDRESS: PhysicalAddressConfig = {
   countryColumn: 'nazione',
 };
 
+/**
+ * Mappatura indirizzo della bozza: quella d'origine (o le colonne standard se
+ * non ne aveva). Se l'origine non mappa la nazione ma qualche riga passa a un
+ * indirizzo estero (residenza ANPR all'estero), si aggiunge la colonna
+ * `nazione`: senza, l'indirizzo verrebbe trattato come italiano.
+ */
+export function resendAddressConfig(sourceAddress: PhysicalAddressConfig | undefined, rows: ResendDraftInputRow[]): PhysicalAddressConfig {
+  if (!sourceAddress?.addressColumn) return STANDARD_ADDRESS;
+  const foreign = rows.some((r) => r.decision === 'new' && !!r.newAddress?.country?.trim());
+  return foreign && !sourceAddress.countryColumn ? { ...sourceAddress, countryColumn: 'nazione' } : sourceAddress;
+}
+
 const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
 
 /**
@@ -33,8 +45,7 @@ const str = (v: unknown): string => (v === null || v === undefined ? '' : String
  * puntano ancora alle colonne giuste.
  */
 export function buildResendDraftCsv(rows: ResendDraftInputRow[], addressCfg: PhysicalAddressConfig | undefined): { headers: string[]; csv: string } {
-  const hasSourceAddress = !!addressCfg?.addressColumn;
-  const cfg = hasSourceAddress ? addressCfg! : STANDARD_ADDRESS;
+  const cfg = resendAddressConfig(addressCfg, rows);
   const reserved = new Set<string>(STANDARD);
   const headers: string[] = [...STANDARD];
   for (const r of rows) {
@@ -80,11 +91,15 @@ export function buildResendDraftCsv(rows: ResendDraftInputRow[], addressCfg: Phy
  * indirizzo, pagamento) — niente template né impostazioni di canale, la
  * bozza non ha un canale fisso e l'operatore la configura nel wizard.
  */
-export function buildResendDraftChannelConfig(sourceCfg: Record<string, unknown>, sourceCampaignId: string): Record<string, unknown> {
+export function buildResendDraftChannelConfig(
+  sourceCfg: Record<string, unknown>,
+  sourceCampaignId: string,
+  rows: ResendDraftInputRow[] = [],
+): Record<string, unknown> {
   const sourceAddress = sourceCfg['physicalAddressConfig'] as PhysicalAddressConfig | undefined;
   const out: Record<string, unknown> = {};
   if (sourceCfg['attachments'] !== undefined) out['attachments'] = sourceCfg['attachments'];
-  out['physicalAddressConfig'] = sourceAddress?.addressColumn ? sourceAddress : STANDARD_ADDRESS;
+  out['physicalAddressConfig'] = resendAddressConfig(sourceAddress, rows);
   if (sourceCfg['paymentConfig'] !== undefined) out['paymentConfig'] = sourceCfg['paymentConfig'];
   out['csvMapping'] = { codice_fiscale: 'codice_fiscale', full_name: 'full_name', email: 'email', pec: 'pec' };
   out['wizStep'] = 1;

@@ -8,6 +8,8 @@ import {
   RESEND_OUTCOME_META,
   formatResendAddress,
   isResendDecisionAllowed,
+  resendDecisionsEditable,
+  resendItemsVisible,
   type ResendDecision,
   type ResendOutcome,
   type ResendScanItemView,
@@ -94,8 +96,11 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
 
   // Righe: a verifica conclusa e a ogni cambio filtro/pagina.
   useEffect(() => {
-    if (job?.status === 'done' && lastStatus.current !== 'done') void fetchItems(page, outcomeFilter);
-    lastStatus.current = job?.status ?? null;
+    const status = job?.status;
+    const visible = status !== undefined && resendItemsVisible(status);
+    const wasVisible = lastStatus.current !== null && resendItemsVisible(lastStatus.current as ResendScanJobView['status']);
+    if (visible && !wasVisible) void fetchItems(page, outcomeFilter);
+    lastStatus.current = status ?? null;
   }, [job?.status, fetchItems, page, outcomeFilter]);
 
   // Bozza pronta → apre il wizard.
@@ -227,6 +232,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
   const pages = items ? Math.max(1, Math.ceil(items.total / PAGE_SIZE)) : 1;
   const stuck = job.conversionStatus === 'processing' && job.conversionStartedAt != null
     && now - new Date(job.conversionStartedAt).getTime() > STUCK_AFTER_MS;
+  const editable = resendDecisionsEditable(job.status);
   const bulkDecisions = outcomeFilter ? DECISIONS.filter((d) => isResendDecisionAllowed(outcomeFilter, d)) : [];
 
   return (
@@ -274,7 +280,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
         <div className="alert alert-secondary">Verifica annullata ({job.done} di {job.total} righe verificate). Per reinviare avviane una nuova dal dettaglio della campagna.</div>
       )}
 
-      {job.status === 'done' && (
+      {resendItemsVisible(job.status) && (
         <>
           <div className="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtra per esito">
             <button
@@ -306,7 +312,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
           {outcomeFilter && (
             <div className="d-flex align-items-center flex-wrap gap-2 mb-2 small">
               <span className="text-muted">{RESEND_OUTCOME_META[outcomeFilter].hint}</span>
-              {bulkDecisions.length > 1 && (
+              {editable && bulkDecisions.length > 1 && (
                 <>
                   <span className="text-muted ms-2">Per tutte le {job.counts[outcomeFilter]} righe:</span>
                   {bulkDecisions.map((d) => (
@@ -375,7 +381,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                                   type="button"
                                   className={`btn ${cls}`}
                                   style={{ padding: '2px 10px', fontSize: '0.8rem' }}
-                                  disabled={!allowed}
+                                  disabled={!allowed || !editable}
                                   aria-pressed={active}
                                   title={allowed ? RESEND_DECISION_LABELS[d] : 'Non disponibile per questo esito'}
                                   onClick={() => void setDecision(it, d)}
@@ -403,6 +409,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
             )}
           </div>
 
+          {editable && (
           <div className="card shadow-sm border-primary-subtle" style={{ position: 'sticky', bottom: 12, zIndex: 5 }}>
             <div className="card-body d-flex align-items-end flex-wrap gap-3">
               <div style={{ flex: '1 1 320px' }}>
@@ -452,6 +459,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
               </div>
             )}
           </div>
+          )}
         </>
       )}
     </div>

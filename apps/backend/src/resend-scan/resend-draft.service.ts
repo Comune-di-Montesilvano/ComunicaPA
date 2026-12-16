@@ -54,6 +54,9 @@ export class ResendDraftService {
     if (!res.affected) throw new ConflictException('Creazione bozza già in corso.');
     await this.queue.add(RESEND_DRAFT_JOB, { scanJobId: job.id, requestedBy: requester.username }, {
       jobId: resendDraftJobId(job.id, (job.createdCampaignIds?.length ?? 0) + 1),
+      // In testa alla coda: altrimenti attende tutte le righe in verifica di
+      // altre campagne (concurrency 1, 2/s: 5.000 righe ≈ 40 minuti).
+      lifo: true,
       removeOnComplete: true,
       removeOnFail: true,
     });
@@ -116,7 +119,7 @@ export class ResendDraftService {
         {
           name: job.newCampaignName,
           channelType: 'SEND',
-          channelConfig: buildResendDraftChannelConfig(source.channelConfig ?? {}, source.id),
+          channelConfig: buildResendDraftChannelConfig(source.channelConfig ?? {}, source.id, rows),
         } as Parameters<CampaignsService['create']>[0],
         data.requestedBy,
       );

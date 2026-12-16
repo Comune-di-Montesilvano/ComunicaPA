@@ -76,3 +76,25 @@ describe('buildResendDraftChannelConfig', () => {
     });
   });
 });
+
+describe('reinvio verso indirizzo estero', () => {
+  const domestic = { enabled: true, addressColumn: 'via', zipColumn: 'cap', municipalityColumn: 'comune', provinceColumn: 'prov' };
+  const ESTERO = { address: 'RUE DE LA LOI 1', zip: '1000', municipality: 'BRUXELLES', province: '', country: 'BELGIO' };
+
+  it('origine senza colonna nazione + nuovo indirizzo estero → colonna nazione aggiunta e mappata', () => {
+    const rows = [row({ decision: 'new', newAddress: ESTERO }), row({ codiceFiscale: 'BNCLGU80A01H501X' })];
+    const { headers, csv } = buildResendDraftCsv(rows, domestic);
+    expect(headers).toContain('nazione');
+    const parsed = parse(csv);
+    expect(parsed[0]).toMatchObject({ via: 'RUE DE LA LOI 1', comune: 'BRUXELLES', nazione: 'BELGIO' });
+    expect(parsed[1]!['nazione']).toBe('');
+    const out = buildResendDraftChannelConfig({ physicalAddressConfig: domestic }, 'src-id', rows);
+    expect(out['physicalAddressConfig']).toEqual({ ...domestic, countryColumn: 'nazione' });
+  });
+
+  it('nessun nuovo indirizzo estero → configurazione d\'origine invariata', () => {
+    const rows = [row({ decision: 'new', newAddress: NEW })];
+    expect(buildResendDraftCsv(rows, domestic).headers).not.toContain('nazione');
+    expect(buildResendDraftChannelConfig({ physicalAddressConfig: domestic }, 'src-id', rows)['physicalAddressConfig']).toEqual(domestic);
+  });
+});

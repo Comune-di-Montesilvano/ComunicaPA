@@ -73,7 +73,7 @@ describe('ResendDraftService.requestDraft', () => {
     const { svc, queue, jobRepo } = setup();
     await expect(svc.requestDraft('job-1', admin)).resolves.toEqual({ conversionStatus: 'processing' });
     expect(jobRepo.update.mock.calls[0][1]).toMatchObject({ conversionStatus: 'processing', conversionMessage: null });
-    expect(queue.add).toHaveBeenCalledWith(RESEND_DRAFT_JOB, { scanJobId: 'job-1', requestedBy: 'boss' }, expect.objectContaining({ jobId: 'job-1__draft__1' }));
+    expect(queue.add).toHaveBeenCalledWith(RESEND_DRAFT_JOB, { scanJobId: 'job-1', requestedBy: 'boss' }, expect.objectContaining({ jobId: 'job-1__draft__1', lifo: true }));
   });
 });
 

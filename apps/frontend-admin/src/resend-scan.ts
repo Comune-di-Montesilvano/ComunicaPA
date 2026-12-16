@@ -111,3 +111,13 @@ export function formatResendAddress(a: ResendAddress | null): string {
   const place = [a.zip, a.municipality].filter(Boolean).join(' ') + (a.province ? ` (${a.province})` : '');
   return [a.presso ? `c/o ${a.presso}` : '', a.address, place.trim(), a.country].filter(Boolean).join(', ');
 }
+
+/** Righe consultabili: a verifica conclusa, e anche annullata o fallita (righe già verificate). */
+export function resendItemsVisible(status: ResendScanJobView['status']): boolean {
+  return status !== 'processing';
+}
+
+/** Scelte e creazione bozza solo a verifica conclusa. */
+export function resendDecisionsEditable(status: ResendScanJobView['status']): boolean {
+  return status === 'done';
+}
