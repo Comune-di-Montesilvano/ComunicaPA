@@ -10,6 +10,7 @@ import { NotificationReview } from '../entities/notification-review.entity.js';
 import { OperatorDirectoryService } from '../operator-directory/operator-directory.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { postalLegalOutcome } from '../campaigns/postal-legal-outcome.util.js';
+import { RESENT_EXISTS_SQL } from '../campaigns/recipient-resent.util.js';
 import {
   fromUtcWallClock,
   isLegalAttentionCampaign,
@@ -281,6 +282,12 @@ export class LegalAttentionService {
     // Più righe per attempt SEND (una per raccomandata): in mappa resta la più recente.
     const poste = lastIds.length ? await this.posteRepo.find({ where: { attemptId: In(lastIds) }, order: { createdAt: 'ASC' } }) : [];
     const posteBy = new Map(poste.map((p) => [p.attemptId, p]));
+    // Gemella di NOT RESENT_EXISTS_SQL in legalAttentionClassifiedSql.
+    const resentRows = ((await this.recipientRepo.query(
+      `SELECT r.id FROM recipients r WHERE r.id = ANY($1::uuid[]) AND ${RESENT_EXISTS_SQL}`,
+      [ids],
+    )) as Array<{ id: string }> | undefined) ?? [];
+    const resent = new Set(resentRows.map((row) => row.id));
 
     for (const recipient of recipients) {
       const campaign = recipient.campaign;
@@ -289,7 +296,7 @@ export class LegalAttentionService {
       const lastAttempt = list.length ? list[list.length - 1] : null;
 
       let classification: LegalAttentionResult | null = null;
-      if (isLegalAttentionCampaign(campaign) && !EXCLUDED_RECIPIENT_STATUSES.includes(recipient.status)) {
+      if (isLegalAttentionCampaign(campaign) && !EXCLUDED_RECIPIENT_STATUSES.includes(recipient.status) && !resent.has(recipient.id)) {
         const ppt = lastAttempt ? posteBy.get(lastAttempt.id) : undefined;
         const postal = campaign.channelType === 'POSTAL'
           ? postalLegalOutcome({

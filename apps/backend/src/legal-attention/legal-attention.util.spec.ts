@@ -160,7 +160,7 @@ describe('SQL', () => {
   it('extraWhere e filtro grezzo di perimetro ripetuti nella sottoquery dei tentativi (dettaglio di una campagna non legge tutto)', () => {
     const sql = legalAttentionClassifiedSql('r.campaign_id = $1');
     expect(sql.split('AND r.campaign_id = $1').length - 1).toBe(2);
-    expect(sql.split('c.is_test = false').length - 1).toBe(2);
+    expect(sql.match(/(?<![a-z])c\.is_test = false/g) ?? []).toHaveLength(2);
     expect(sql).toContain("c.channel_type IN ('SEND', 'POSTAL') AND r.campaign_id = $1");
   });
   it('flagged: ultima review per stesso kind, snooze scaduto riapre', () => {

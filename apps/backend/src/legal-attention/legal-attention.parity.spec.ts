@@ -14,6 +14,8 @@ type Fixture = {
   key: string;
   campaign: 'send' | 'postalBool' | 'postalNumber' | 'postalFalse';
   recipientStatus?: string;
+  /** Riga di reinvio collegata (rif_reinvio) in un'altra campagna, con questo stato. */
+  resent?: 'sent' | 'failed';
   attempts: Array<{
     daysAgo: number;
     status?: string;
@@ -40,6 +42,8 @@ const FIXTURES: Fixture[] = [
   { key: 'p-stale', campaign: 'postalBool', attempts: [{ daysAgo: 50, postalStatus: 'InLavorazione' }], expected: 'stale' },
   { key: 'p-delivered', campaign: 'postalBool', attempts: [{ daysAgo: 50, postalStatus: 'Consegnato', postalDeliveryStatus: 'Consegnato' }], expected: null },
   { key: 'p-receipt-number', campaign: 'postalNumber', attempts: [{ daysAgo: 50, postalStatus: 'InLavorazione' }], expected: 'stale' },
+  { key: 'p-deceased-resent', campaign: 'postalBool', resent: 'sent', attempts: [{ daysAgo: 3, postalStatus: 'Restituito', postalDeliveryStatus: 'Destinatario deceduto' }], expected: 'excluded' },
+  { key: 'p-deceased-resend-failed', campaign: 'postalBool', resent: 'failed', attempts: [{ daysAgo: 3, postalStatus: 'Restituito', postalDeliveryStatus: 'Destinatario deceduto' }], expected: 'blocking' },
   { key: 'p-no-receipt', campaign: 'postalFalse', attempts: [{ daysAgo: 50, postalStatus: 'InLavorazione' }], expected: 'excluded' },
 ];
 
@@ -87,6 +91,18 @@ describe.skipIf(!process.env.DATABASE_URL)('legal-attention — parità TS/SQL s
           [campaignIds[f.campaign], `ROSSI MARIO ${f.key}`, f.recipientStatus ?? 'sent'],
         );
         recipientIds[f.key] = rows[0].id;
+        if (f.resent) {
+          const [{ id: resendCampaign }] = await client.query(
+            `INSERT INTO campaigns (id, name, status, channel_type, channel_config, created_by, is_test)
+             VALUES (gen_random_uuid(), $1, 'completed', 'SEND', '{}'::jsonb, 'parity-test', false) RETURNING id`,
+            [`PARITY reinvio ${f.key}`],
+          );
+          await client.query(
+            `INSERT INTO recipients (id, campaign_id, codice_fiscale, full_name, status, extra_data)
+             VALUES (gen_random_uuid(), $1, 'RSSMRA80A01H501U', 'REINVIO', $2, jsonb_build_object('rif_reinvio', $3::text))`,
+            [resendCampaign, f.resent, rows[0].id],
+          );
+        }
         for (const [i, a] of f.attempts.entries()) {
           // Come il default del DB: ora UTC senza fuso.
           await client.query(
@@ -115,7 +131,8 @@ describe.skipIf(!process.env.DATABASE_URL)('legal-attention — parità TS/SQL s
         );
         const c = CAMPAIGNS[f.campaign];
         const inPerimeter = isLegalAttentionCampaign({ channelType: c.channelType, channelConfig: { ...c.channelConfig }, isTest: false })
-          && !['cancelled', 'skipped'].includes(f.recipientStatus ?? 'sent');
+          && !['cancelled', 'skipped'].includes(f.recipientStatus ?? 'sent')
+          && f.resent !== 'sent';
         const last = attempts[attempts.length - 1];
         const first = attempts.reduce<Date | null>((min, a) => (!min || a.created_at < min ? a.created_at : min), null);
         const ts = inPerimeter

@@ -367,7 +367,9 @@ colonne standard, `resendOfCampaignId` per il link alla campagna originale,
 colonna `rif_reinvio` nel CSV (id del destinatario originale → `recipients.extra_data`,
 indice parziale `idx_recipients_rif_reinvio`, `synchronize: false`): stato «Rimandato»
 calcolato in lettura (`campaigns/recipient-resent.util.ts`: riga `sent` in campagna non
-`is_test`), filtro `resent=yes|no` condiviso con la selezione del reinvio,
+`is_test`), filtro `resent=yes|no` condiviso con la selezione del reinvio; i rimandati escono
+anche dall'attenzione legale (gemelle SQL/TS, parità in `legal-attention.parity`); ogni
+query su `rif_reinvio` deve ripetere `RESEND_REF_INDEX_PREDICATE` (indice parziale),
 `resendDraftKey` (= jobId BullMQ della richiesta) per non duplicare la bozza se
 il job ripete dopo un crash (`processDraft` la ricerca prima di crearla). `done`
 della verifica è ricontato dalle righe (`checked_at IS NOT NULL`), mai `done + 1`.
