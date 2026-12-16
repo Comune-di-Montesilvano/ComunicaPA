@@ -42,7 +42,9 @@ accertamento residenza" (stesso schema/pattern di sicurezza, path e
 `casoUso` diversi) perché C002 è un superset: oltre a generalità e
 residenza restituisce anche esistenza in vita ed eventuale domicilio
 digitale, tramite `infoSoggettoEnte` (coppie chiave/valore generiche —
-osservato dal vivo: `{chiave:"Verifica esistenza in vita", valore:"S"}`,
+osservato dal vivo (riverificato 2026-12-16): `{id:"1003", chiave:"Verifica esistenza in vita", valore:"S"}` —
+basta per sapere se la persona è viva (il Reinvio la usa per l'esito «Deceduto»
+su `valore === "N"`); C019 serve SOLO se occorre la data del decesso,
 nessun'altra chiave documentata nello yaml, se un domicilio digitale è
 presente compare come voce aggiuntiva nello stesso array). La
 configurazione corretta, verificata byte-per-byte contro un client Java

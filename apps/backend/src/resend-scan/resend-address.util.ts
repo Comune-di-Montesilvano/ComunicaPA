@@ -81,7 +81,7 @@ function normalize(s: string): string {
     .toUpperCase()
     // forme puntate interne (V.LE, P.ZZA, C.SO) unite prima di spezzare
     .replace(/([A-Z])\.(?=[A-Z])/g, '$1')
-    .replace(/[.,;/\-]/g, ' ')
+    .replace(/[.,;/-]/g, ' ')
     .split(/\s+/)
     .filter(Boolean);
   if (tokens.length > 0 && ABBREVIATIONS[tokens[0]!]) tokens[0] = ABBREVIATIONS[tokens[0]!]!;

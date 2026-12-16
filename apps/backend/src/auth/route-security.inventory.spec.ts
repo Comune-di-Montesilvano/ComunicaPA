@@ -163,6 +163,7 @@ describe('Inventario sicurezza route', () => {
       GET /admin/campaigns/:id/remote-sign | auth | roles=user,admin | guards=-
       POST /admin/campaigns/:id/remote-sign | auth | roles=user,admin | guards=-
       POST /admin/campaigns/:id/resend-content | auth | roles=admin | guards=-
+      POST /admin/campaigns/:id/resend-scan | auth | roles=user,admin | guards=-
       GET /admin/campaigns/:id/send-stage-counts | auth | roles=user,admin | guards=-
       GET /admin/campaigns/:id/send-status-breakdown | auth | roles=user,admin | guards=-
       GET /admin/campaigns/:id/signature-verification | auth | roles=user,admin | guards=-
@@ -271,6 +272,15 @@ describe('Inventario sicurezza route', () => {
       GET /admin/presence/online | auth | roles=admin,user | guards=-
       GET /admin/presence/online-users | auth | roles=admin | guards=-
       GET /admin/remote-sign/config | auth | roles=user,admin | guards=-
+      GET /admin/resend-scan/campaigns/:campaignId/jobs | auth | roles=user,admin | guards=-
+      GET /admin/resend-scan/jobs/:jobId | auth | roles=user,admin | guards=-
+      PATCH /admin/resend-scan/jobs/:jobId | auth | roles=user,admin | guards=-
+      POST /admin/resend-scan/jobs/:jobId/cancel | auth | roles=user,admin | guards=-
+      POST /admin/resend-scan/jobs/:jobId/conversion/reset | auth | roles=user,admin | guards=-
+      POST /admin/resend-scan/jobs/:jobId/create-draft | auth | roles=user,admin | guards=-
+      PATCH /admin/resend-scan/jobs/:jobId/decisions | auth | roles=user,admin | guards=-
+      GET /admin/resend-scan/jobs/:jobId/items | auth | roles=user,admin | guards=-
+      PATCH /admin/resend-scan/jobs/:jobId/items/:itemId | auth | roles=user,admin | guards=-
       GET /admin/send-iun-lookup | auth | roles=user,admin | guards=-
       GET /admin/send-iun-lookup/notifications/:iun | auth | roles=user,admin | guards=-
       GET /admin/send-iun-lookup/notifications/:iun/documents/:docIdx | auth | roles=admin | guards=-
