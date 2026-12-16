@@ -97,6 +97,17 @@ const POSTE_CHECKED_SQL = `EXISTS (
     AND ppt.poste_esito_ricerca IS NOT NULL
 )`;
 
+/** Filtri della vista destinatari (GET :id/stats/recipients). */
+export interface RecipientListFilters {
+  search?: string;
+  status?: string;
+  deliveryStatus?: string;
+  tags?: string[];
+  hasDownload?: string;
+  postalDeliveryStatus?: string;
+  downloadChannels?: string;
+}
+
 export interface CampaignRequester {
   username: string;
   role: OperatorRole;
@@ -3142,32 +3153,22 @@ export class CampaignsService {
     return this.postalStatusSync.resetErrorsForRecheck(campaignId);
   }
 
-  async getRecipientStats(
-    campaignId: string,
-    page: number,
-    pageSize: number,
-    search?: string,
-    status?: string,
-    deliveryStatus?: string,
-    tags?: string[],
-    hasDownload?: string,
-    postalDeliveryStatus?: string,
-    sortBy?: string,
-    sortDir?: string,
-    downloadChannels?: string,
-  ): Promise<RecipientStatsPageDto> {
+  /**
+   * Id dei destinatari che la vista "Destinatari" mostra per questi filtri
+   * (stessa where di getRecipientStats, senza paginazione). Usata dal
+   * reinvio: l'insieme scansionato deve coincidere con quello a schermo.
+   */
+  async findRecipientIdsByFilter(campaignId: string, f: RecipientListFilters): Promise<string[]> {
     const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
+    const qb = this.recipientRepo.createQueryBuilder('r').select('r.id', 'id').where('r.campaignId = :campaignId', { campaignId });
+    this.applyRecipientFilters(qb, campaign, f);
+    const rows: Array<{ id: string }> = await qb.getRawMany();
+    return rows.map((r) => r.id);
+  }
 
-    const qb = this.recipientRepo
-      .createQueryBuilder('r')
-      .select([
-        'r.id', 'r.fullName', 'r.codiceFiscale', 'r.email', 'r.pec', 'r.status',
-        'r.downloadCount', 'r.firstDownloadedAt', 'r.lastDownloadedAt', 'r.attachmentDeletedAt',
-        'r.inadCheck', 'r.signatureCheck',
-      ])
-      .where('r.campaignId = :campaignId', { campaignId });
-
+  private applyRecipientFilters(qb: SelectQueryBuilder<Recipient>, campaign: Campaign, f: RecipientListFilters): void {
+    const { search, status, deliveryStatus, tags, hasDownload, postalDeliveryStatus, downloadChannels } = f;
     if (search && search.trim()) {
       // Anche OCR / External ID e numero raccomandata.
       qb.andWhere(`(r.fullName ILIKE :search OR r.codiceFiscale ILIKE :search OR ${identifierSearchSql('r', 'CAST(:searchExtCol AS text)', 'search')})`, {
@@ -3327,6 +3328,36 @@ export class CampaignsService {
         { downloadChannels },
       );
     }
+  }
+
+  async getRecipientStats(
+    campaignId: string,
+    page: number,
+    pageSize: number,
+    search?: string,
+    status?: string,
+    deliveryStatus?: string,
+    tags?: string[],
+    hasDownload?: string,
+    postalDeliveryStatus?: string,
+    sortBy?: string,
+    sortDir?: string,
+    downloadChannels?: string,
+  ): Promise<RecipientStatsPageDto> {
+    const campaign = await this.campaignRepo.findOneBy({ id: campaignId });
+    if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
+
+    const qb = this.recipientRepo
+      .createQueryBuilder('r')
+      .select([
+        'r.id', 'r.fullName', 'r.codiceFiscale', 'r.email', 'r.pec', 'r.status',
+        'r.downloadCount', 'r.firstDownloadedAt', 'r.lastDownloadedAt', 'r.attachmentDeletedAt',
+        'r.inadCheck', 'r.signatureCheck',
+      ])
+      .where('r.campaignId = :campaignId', { campaignId });
+
+    this.applyRecipientFilters(qb, campaign, { search, status, deliveryStatus, tags, hasDownload, postalDeliveryStatus, downloadChannels });
+    const isPostal = campaign.channelType === 'POSTAL';
 
     const dir = sortDir?.toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
 
