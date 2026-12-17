@@ -27,7 +27,7 @@ function file(campaignId: string, name: string) {
 }
 
 let newIdSeq = 0;
-function setup(opts: { items?: any[]; recipients?: any[]; job?: Record<string, unknown>; includedCount?: number; createFails?: boolean; existing?: { id: string } } = {}) {
+function setup(opts: { items?: any[]; recipients?: any[]; job?: Record<string, unknown>; includedCount?: number; createFails?: boolean; existing?: { id: string }; tracked?: string[] } = {}) {
   const job = { id: 'job-1', sourceCampaignId: SRC, status: 'done', conversionStatus: 'idle', newCampaignName: 'TARI (Reinvio)', createdCampaignIds: [] as string[], ...opts.job };
   const items = opts.items ?? [
     { id: 'i1', recipientId: 'r1', decision: 'new', newAddress: { address: 'VIA FIRENZE 2', zip: '', municipality: 'PESCARA', province: 'PE', country: '' }, newPec: null },
@@ -38,7 +38,15 @@ function setup(opts: { items?: any[]; recipients?: any[]; job?: Record<string, u
     { id: 'r2', codiceFiscale: 'BNCLGU80A01H501X', fullName: 'BIANCHI LUIGI', email: null, pec: null, extraData: { via: 'VIA PO 3', comune: 'PESCARA', allegato: 'a2.pdf', allegato2: 'b2.pdf' } },
   ];
   const jobRepo = { findOneBy: vi.fn(async () => job), update: vi.fn(async (_where: unknown, _patch: any) => ({ affected: 1 })) };
-  const itemRepo = { find: vi.fn(async () => items), count: vi.fn(async () => opts.includedCount ?? items.length) };
+  const trackedQb: any = {};
+  ['select', 'where', 'andWhere'].forEach((m) => { trackedQb[m] = vi.fn(() => trackedQb); });
+  trackedQb.getRawMany = vi.fn(async () => (opts.tracked ?? []).map((rid) => ({ rid })));
+  const itemRepo = {
+    find: vi.fn(async () => items),
+    count: vi.fn(async () => opts.includedCount ?? items.length),
+    createQueryBuilder: vi.fn(() => trackedQb),
+    update: vi.fn(async (_where: unknown, _patch: unknown) => ({ affected: 1 })),
+  };
   const recipientRepo = { find: vi.fn(async () => recipients) };
   const campaignRepo = { findOneBy: vi.fn(async () => source), findOne: vi.fn(async () => opts.existing ?? null) };
   const campaigns = {
@@ -48,7 +56,7 @@ function setup(opts: { items?: any[]; recipients?: any[]; job?: Record<string, u
   const audit = { log: vi.fn() };
   const scan = { loadAuthorizedJob: vi.fn(async () => ({ job, source })) };
   const svc = new ResendDraftService(jobRepo as never, itemRepo as never, recipientRepo as never, campaignRepo as never, campaigns as never, queue as never, audit as never, scan as never);
-  return { svc, jobRepo, campaigns, queue, audit, job, campaignRepo };
+  return { svc, jobRepo, campaigns, queue, audit, job, campaignRepo, itemRepo };
 }
 
 /** processDraft lavora solo su un job già messo in creazione da requestDraft. */
@@ -60,6 +68,12 @@ describe('ResendDraftService.requestDraft', () => {
   it('nessun incluso → 400', async () => {
     const { svc } = setup({ includedCount: 0 });
     await expect(svc.requestDraft('job-1', admin)).rejects.toThrow('Nessun destinatario incluso.');
+  });
+
+  it('inclusi tutti già in un altro reinvio → 400, nessuna coda', async () => {
+    const { svc, queue } = setup({ tracked: ['r1', 'r2'] });
+    await expect(svc.requestDraft('job-1', admin)).rejects.toThrow('già tutti in un\'altra campagna di reinvio');
+    expect(queue.add).not.toHaveBeenCalled();
   });
 
   it('conversione già in corso → 409', async () => {
@@ -116,6 +130,27 @@ describe('ResendDraftService.processDraft', () => {
     await t2.svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
     expect(t2.campaigns.create).not.toHaveBeenCalled();
     expect(t2.jobRepo.update.mock.calls.at(-1)![1]).toMatchObject({ conversionStatus: 'failed' });
+  });
+
+  it('righe già in un altro reinvio → fuori dalla bozza e segnalate; le incluse prendono draft_campaign_id', async () => {
+    const { svc, jobRepo, campaigns, itemRepo } = setupProc({ tracked: ['r1'] });
+    await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
+    const newId = (await campaigns.create.mock.results[0]!.value).id as string;
+    const rows = parseEnrichedCsv(fs.readFileSync(join(uploadsRoot, newId, 'draft_recipients.csv'), 'utf8')).rows;
+    expect(rows.map((r) => r['rif_reinvio'])).toEqual(['r2']);
+    expect(jobRepo.update.mock.calls.at(-1)![1]).toMatchObject({ conversionStatus: 'done', conversionMessage: '1 righe escluse: già in un\'altra campagna di reinvio.' });
+    expect(itemRepo.update).toHaveBeenCalledTimes(1);
+    const [where, patch] = itemRepo.update.mock.calls[0]! as [any, any];
+    expect(where.jobId).toBe('job-1');
+    expect(where.recipientId.value).toEqual(['r2']);
+    expect(patch).toEqual({ draftCampaignId: newId });
+  });
+
+  it('tutte le righe già in un altro reinvio → failed, nessuna bozza', async () => {
+    const { svc, jobRepo, campaigns } = setupProc({ tracked: ['r1', 'r2'] });
+    await svc.processDraft({ scanJobId: 'job-1', requestedBy: 'boss' });
+    expect(campaigns.create).not.toHaveBeenCalled();
+    expect(jobRepo.update.mock.calls.at(-1)![1]).toMatchObject({ conversionStatus: 'failed', conversionMessage: expect.stringContaining('già tutti in un\'altra campagna di reinvio') });
   });
 
   it('errore a metà → failed con messaggio, mai processing', async () => {

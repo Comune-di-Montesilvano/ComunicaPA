@@ -3,7 +3,7 @@ publiccodeYmlVersion: "0"
 name: ComunicaPA
 url: "https://github.com/Comune-di-Montesilvano/ComunicaPA.git"
 landingURL: "https://github.com/Comune-di-Montesilvano/ComunicaPA"
-softwareVersion: "v1.34.2"
+softwareVersion: "v1.35.0"
 releaseDate: "2026-12-17"
 
 platforms:

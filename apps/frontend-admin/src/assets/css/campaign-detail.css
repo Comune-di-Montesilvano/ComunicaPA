@@ -15,7 +15,7 @@
   background: #fff;
   border: 1px solid var(--cd-rule);
   border-radius: 0.5rem;
-  padding: 1.25rem 1.5rem;
+  padding: 1rem 1.25rem;
   margin-bottom: 1rem;
 }
 
@@ -28,11 +28,11 @@
   .cd-body.has-aside .cd-aside { border-top: 0; border-left: 1px solid var(--cd-rule); padding: 0 0 0 1.5rem; }
 }
 
-.cd-head { margin-bottom: 1rem; }
+.cd-head { margin-bottom: 0.75rem; }
 .cd-title {
   font-family: 'Lora', Georgia, serif;
   font-weight: 600;
-  font-size: 1.6rem;
+  font-size: 1.4rem;
   line-height: 1.15;
   color: var(--cd-ink);
   margin: 0;
@@ -101,15 +101,62 @@
 /* ---------- Numeri chiave ---------- */
 .cd-figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0.75rem 2rem;
-  margin: 1rem 0 0;
-  padding-top: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem 1.5rem;
+  margin: 0.75rem 0 0;
+  padding-top: 0.75rem;
   border-top: 1px solid var(--cd-rule);
+}
+/* Schermo largo: numeri chiave a destra della barra, non sotto (testata più bassa). */
+@media (min-width: 1200px) {
+  .cd-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 2rem; align-items: start; }
+  .cd-main .cd-figures {
+    grid-template-columns: repeat(3, auto);
+    grid-auto-flow: column;
+    margin: 0;
+    padding: 0 0 0 1.5rem;
+    border-top: 0;
+    border-left: 1px solid var(--cd-rule);
+  }
 }
 .cd-figure dt { font-size: 0.82rem; font-weight: 600; color: var(--cd-muted); }
 .cd-figure dd { margin: 0.1rem 0 0; font-size: 1.15rem; font-weight: 700; color: var(--cd-ink); font-variant-numeric: tabular-nums; }
 .cd-figure dd.cd-figure-hint { font-size: 0.8rem; font-weight: 400; color: var(--cd-muted); }
+
+/* ---------- Toolbar destinatari: menu Azioni / Esporta ---------- */
+.cd-menu { position: relative; display: inline-block; }
+.cd-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 15rem;
+  background: #fff;
+  border: 1px solid #D5DAE3;
+  border-radius: 0.4rem;
+  box-shadow: 0 8px 24px rgba(31, 42, 55, 0.12);
+  padding: 0.3rem;
+  display: flex;
+  flex-direction: column;
+}
+.cd-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.3rem;
+  font-size: 0.88rem;
+  color: #1F2A37;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cd-menu-item:hover:not(:disabled), .cd-menu-item:focus-visible { background: #F1F3F7; outline: none; }
+.cd-menu-item:disabled { color: #9AA3AF; cursor: default; }
+.cd-menu-item svg { flex-shrink: 0; color: #5B6675; }
 
 /* ---------- Pannelli richiudibili sotto la tabella ---------- */
 .cd-more { background: #fff; border: 1px solid #D5DAE3; border-radius: 0.5rem; margin-top: 1rem; }

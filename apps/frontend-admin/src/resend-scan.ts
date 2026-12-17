@@ -36,7 +36,10 @@ export interface ResendScanJobView {
   total: number;
   done: number;
   counts: Record<ResendOutcome, number>;
+  /** Inclusi nella prossima bozza (esclusi quelli già in un altro reinvio). */
   included: number;
+  /** Righe già in un'altra campagna di reinvio (bozza o partita): fuori dalla bozza. */
+  inResend: number;
   newCampaignName: string;
   conversionStatus: 'idle' | 'processing' | 'done' | 'failed';
   conversionMessage: string | null;
@@ -58,6 +61,8 @@ export interface ResendScanItemView {
   outcome: ResendOutcome | null;
   outcomeDetail: string | null;
   decision: ResendDecision | null;
+  /** Campagna di reinvio che contiene già il destinatario (sent = partito), o null. */
+  resendCampaign: { id: string; name: string; status: string; sent: boolean } | null;
 }
 
 /** Etichetta, tono (classi Bootstrap) e spiegazione breve per esito. */
@@ -80,8 +85,12 @@ export function resendOutcomeBadgeClass(outcome: ResendOutcome): string {
 }
 
 /** Export CSV con lo stesso filtro esito della vista (tutte le pagine). */
-export function resendExportCsvPath(jobId: string, outcome: ResendOutcome | ''): string {
-  return `/resend-scan/jobs/${jobId}/items.csv${outcome ? `?outcome=${outcome}` : ''}`;
+export function resendExportCsvPath(jobId: string, outcome: ResendOutcome | '', inResend = false): string {
+  const qs = new URLSearchParams();
+  if (outcome) qs.set('outcome', outcome);
+  if (inResend) qs.set('inResend', 'yes');
+  const q = qs.toString();
+  return `/resend-scan/jobs/${jobId}/items.csv${q ? `?${q}` : ''}`;
 }
 
 export const RESEND_DECISION_LABELS: Record<ResendDecision, string> = {

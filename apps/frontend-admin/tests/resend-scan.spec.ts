@@ -119,6 +119,8 @@ describe('export CSV e badge esito', () => {
   it('percorso export: filtro esito come la vista, nessuno = tutte', () => {
     expect(resendExportCsvPath('job-1', '')).toBe('/resend-scan/jobs/job-1/items.csv');
     expect(resendExportCsvPath('job-1', 'deceased')).toBe('/resend-scan/jobs/job-1/items.csv?outcome=deceased');
+    expect(resendExportCsvPath('job-1', '', true)).toBe('/resend-scan/jobs/job-1/items.csv?inResend=yes');
+    expect(resendExportCsvPath('job-1', 'same', true)).toBe('/resend-scan/jobs/job-1/items.csv?outcome=same&inResend=yes');
   });
 
   it('badge su fondo scuro → testo bianco; giallo/azzurro → testo scuro', () => {

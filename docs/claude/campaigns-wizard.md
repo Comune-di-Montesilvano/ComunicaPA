@@ -371,7 +371,15 @@ calcolato in lettura (`campaigns/recipient-resent.util.ts`: riga `sent` in campa
 anche dall'attenzione legale (gemelle SQL/TS, parità in `legal-attention.parity`); ogni
 query su `rif_reinvio` deve ripetere `RESEND_REF_INDEX_PREDICATE` (indice parziale),
 `resendDraftKey` (= jobId BullMQ della richiesta) per non duplicare la bozza se
-il job ripete dopo un crash (`processDraft` la ricerca prima di crearla). `done`
+il job ripete dopo un crash (`processDraft` la ricerca prima di crearla).
+Righe «già in reinvio» (`resendTrackedSql`/`resendTrackingCampaignsSql` in
+`recipient-resent.util.ts`): riga con `rif_reinvio` partita o ancora da
+inviare in campagna non annullata/fallita/di prova, OPPURE
+`resend_scan_items.draft_campaign_id` su una bozza ancora `draft` (la bozza
+non ha Recipient finché il wizard non elabora il CSV: `rif_reinvio` da solo
+non basta). Escluse in `processDraft` e da `included`; `draft_campaign_id`
+scritto DOPO l'update del job (un replay prima non deve escludere le righe
+della bozza che sta creando). Parità SQL: `resend-tracked.integration`. `done`
 della verifica è ricontato dalle righe (`checked_at IS NOT NULL`), mai `done + 1`.
 Accesso: `canViewCampaign` + `canReadCampaignAttachments` sulla campagna origine
 (404 altrimenti). Spec: `docs/superpowers/specs/2026-12-16-reinvio-campagna-design.md`.

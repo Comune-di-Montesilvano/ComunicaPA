@@ -7,7 +7,7 @@ function item(over: Partial<ResendScanItemView> = {}): ResendScanItemView {
     id: 'i1', recipientId: 'r1', fullName: 'ROSSI MARIO', codiceFiscale: 'RSSMRA80A01H501U', subjectKind: 'PF',
     oldAddress: { address: 'VIA ROMA 1', zip: '65015', municipality: 'MONTESILVANO', province: 'PE', country: '' },
     newAddress: { address: 'VIA FIRENZE 2', zip: '65121', municipality: 'PESCARA', province: 'PE', country: '' },
-    newPec: null, outcome: 'changed', outcomeDetail: null, decision: 'new',
+    newPec: null, outcome: 'changed', outcomeDetail: null, decision: 'new', resendCampaign: null,
     ...over,
   };
 }
@@ -19,6 +19,13 @@ describe('buildResendExportCsv', () => {
     const csv = buildResendExportCsv([item()]);
     expect(lines(csv)[0]).toBe('"Codice fiscale / P.IVA";"Nominativo";"Tipo";"Indirizzo usato";"Indirizzo verificato";"PEC trovata";"Esito";"Dettaglio";"Nella nuova campagna"');
     expect(lines(csv)[1]).toBe('"RSSMRA80A01H501U";"ROSSI MARIO";"Persona";"VIA ROMA 1, 65015 MONTESILVANO (PE)";"VIA FIRENZE 2, 65121 PESCARA (PE)";"";"Indirizzo cambiato";"";"Nuovo indirizzo"');
+  });
+
+  it('riga già in un altro reinvio → nome della campagna al posto della scelta', () => {
+    const draft = buildResendExportCsv([item({ resendCampaign: { id: 'c1', name: 'TARI (Reinvio)', status: 'draft', sent: false } })]);
+    expect(lines(draft)[1]!.endsWith('"Già in reinvio: TARI (Reinvio)"')).toBe(true);
+    const sent = buildResendExportCsv([item({ resendCampaign: { id: 'c1', name: 'TARI (Reinvio)', status: 'running', sent: true } })]);
+    expect(lines(sent)[1]!.endsWith('"Già rimandato: TARI (Reinvio)"')).toBe(true);
   });
 
   it('impresa cessata esclusa, indirizzo estero, presso e valori mancanti', () => {

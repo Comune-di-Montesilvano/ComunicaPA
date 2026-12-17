@@ -55,10 +55,11 @@ export class ResendScanController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('outcome') outcome?: string,
+    @Query('inResend') inResend?: string,
   ) {
     return this.service.listItems(
       jobId,
-      { page: parseInt(page ?? '1', 10), pageSize: parseInt(pageSize ?? '50', 10), outcome: (outcome || undefined) as ResendOutcome | undefined },
+      { page: parseInt(page ?? '1', 10), pageSize: parseInt(pageSize ?? '50', 10), outcome: (outcome || undefined) as ResendOutcome | undefined, inResend: inResend === 'yes' },
       requesterOf(req),
     );
   }
@@ -70,8 +71,9 @@ export class ResendScanController {
     @Req() req: OperatorRequest,
     @Res() res: Response,
     @Query('outcome') outcome?: string,
+    @Query('inResend') inResend?: string,
   ): Promise<void> {
-    const csv = await this.service.exportItemsCsv(jobId, { outcome: (outcome || undefined) as ResendOutcome | undefined }, requesterOf(req));
+    const csv = await this.service.exportItemsCsv(jobId, { outcome: (outcome || undefined) as ResendOutcome | undefined, inResend: inResend === 'yes' }, requesterOf(req));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="reinvio_${outcome || 'tutti'}_${jobId.slice(0, 8)}.csv"`);
     res.send('\uFEFF' + csv);

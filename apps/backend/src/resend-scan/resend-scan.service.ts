@@ -19,6 +19,7 @@ import { addressFromRecipient } from './resend-address.util.js';
 import { RESEND_OUTCOMES, isDecisionAllowed, type ResendDecision, type ResendOutcome } from './resend-outcome.util.js';
 import type { ResendAddress } from './resend-address.util.js';
 import { buildResendExportCsv } from './resend-export-csv.util.js';
+import { resendTrackedSql, resendTrackingCampaignJsonSql } from '../campaigns/recipient-resent.util.js';
 import {
   RESEND_ANPR_NOT_CONFIGURED,
   RESEND_CHECK_ATTEMPTS,
@@ -36,8 +37,10 @@ export interface ResendScanJobView {
   total: number;
   done: number;
   counts: Record<ResendOutcome, number>;
-  /** Righe che entrano nella bozza (scelta "usa nuovo" o "usa vecchio"). */
+  /** Righe che entrano nella bozza (scelta "usa nuovo" o "usa vecchio", non già in un reinvio). */
   included: number;
+  /** Righe già in un'altra campagna di reinvio (bozza o partita): escluse dalla bozza. */
+  inResend: number;
   newCampaignName: string;
   conversionStatus: ResendScanJob['conversionStatus'];
   conversionMessage: string | null;
@@ -59,6 +62,8 @@ export interface ResendScanItemView {
   outcome: ResendOutcome | null;
   outcomeDetail: string | null;
   decision: ResendDecision | null;
+  /** Campagna di reinvio che già contiene il destinatario (sent = partito), o null. */
+  resendCampaign: { id: string; name: string; status: string; sent: boolean } | null;
 }
 
 const STALE_AFTER_MS = 48 * 60 * 60 * 1000;
@@ -227,13 +232,13 @@ export class ResendScanService {
 
   async listItems(
     jobId: string,
-    q: { page: number; pageSize: number; outcome?: ResendOutcome },
+    q: { page: number; pageSize: number; outcome?: ResendOutcome; inResend?: boolean },
     requester: CampaignRequester,
   ): Promise<{ page: number; pageSize: number; total: number; items: ResendScanItemView[] }> {
     const { job } = await this.loadAuthorizedJob(jobId, requester);
     if (!Number.isInteger(q.page) || q.page < 1) throw new BadRequestException('page non valido');
     if (!Number.isInteger(q.pageSize) || q.pageSize < 1 || q.pageSize > 200) throw new BadRequestException('pageSize deve essere tra 1 e 200');
-    const qb = this.itemsQuery(job.id, q.outcome);
+    const qb = this.itemsQuery(job.id, q.outcome, q.inResend);
     const total = await qb.getCount();
     const items: ResendScanItemView[] = await qb
       .offset((q.page - 1) * q.pageSize)
@@ -243,13 +248,13 @@ export class ResendScanService {
   }
 
   /** Tutte le righe del filtro esito della vista (nessuna paginazione: max `resendScan.maxRecipients`). */
-  async exportItemsCsv(jobId: string, q: { outcome?: ResendOutcome }, requester: CampaignRequester): Promise<string> {
+  async exportItemsCsv(jobId: string, q: { outcome?: ResendOutcome; inResend?: boolean }, requester: CampaignRequester): Promise<string> {
     const { job } = await this.loadAuthorizedJob(jobId, requester);
-    const items: ResendScanItemView[] = await this.itemsQuery(job.id, q.outcome).getRawMany();
+    const items: ResendScanItemView[] = await this.itemsQuery(job.id, q.outcome, q.inResend).getRawMany();
     return buildResendExportCsv(items);
   }
 
-  private itemsQuery(jobId: string, outcome: ResendOutcome | undefined) {
+  private itemsQuery(jobId: string, outcome: ResendOutcome | undefined, inResend?: boolean) {
     if (outcome !== undefined && !RESEND_OUTCOMES.includes(outcome)) throw new BadRequestException('Esito non valido');
     const qb = this.itemRepo
       .createQueryBuilder('i')
@@ -259,8 +264,10 @@ export class ResendScanService {
         'i.subject_kind AS "subjectKind"', 'i.old_address AS "oldAddress"', 'i.new_address AS "newAddress"', 'i.new_pec AS "newPec"',
         'i.outcome AS outcome', 'i.outcome_detail AS "outcomeDetail"', 'i.decision AS decision',
       ])
+      .addSelect(resendTrackingCampaignJsonSql('i.recipient_id'), 'resendCampaign')
       .where('i.job_id = :jobId', { jobId });
     if (outcome) qb.andWhere('i.outcome = :outcome', { outcome });
+    if (inResend) qb.andWhere(resendTrackedSql('i.recipient_id'));
     return qb
       .orderBy("COALESCE(NULLIF(TRIM(r.full_name), ''), r.codice_fiscale)", 'ASC')
       .addOrderBy('i.id', 'ASC');
@@ -336,14 +343,14 @@ export class ResendScanService {
       .getRawMany();
     const counts = Object.fromEntries(RESEND_OUTCOMES.map((o) => [o, 0])) as Record<ResendOutcome, number>;
     for (const r of rows) counts[r.outcome] = Number(r.n);
-    const decisions: Array<{ decision: string; n: string }> = await this.itemRepo
+    const tracking: { included: string; inResend: string } | undefined = await this.itemRepo
       .createQueryBuilder('i')
-      .select('i.decision', 'decision')
-      .addSelect('COUNT(*)', 'n')
-      .where('i.jobId = :id AND i.decision IS NOT NULL', { id: job.id })
-      .groupBy('i.decision')
-      .getRawMany();
-    const included = decisions.filter((d) => d.decision === 'new' || d.decision === 'old').reduce((s, d) => s + Number(d.n), 0);
+      .select(`COUNT(*) FILTER (WHERE i.decision IN ('new', 'old') AND NOT ${resendTrackedSql('i.recipient_id')})`, 'included')
+      .addSelect(`COUNT(*) FILTER (WHERE ${resendTrackedSql('i.recipient_id')})`, 'inResend')
+      .where('i.jobId = :id', { id: job.id })
+      .getRawOne();
+    const included = Number(tracking?.included ?? 0);
+    const inResend = Number(tracking?.inResend ?? 0);
     return {
       id: job.id,
       sourceCampaignId: job.sourceCampaignId,
@@ -353,6 +360,7 @@ export class ResendScanService {
       done: job.done,
       counts,
       included,
+      inResend,
       newCampaignName: job.newCampaignName,
       conversionStatus: job.conversionStatus,
       conversionMessage: job.conversionMessage,

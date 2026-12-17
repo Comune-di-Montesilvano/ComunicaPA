@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import { TemplateEditor } from './components/TemplateEditor';
 import { CampaignSummary, type OutcomeSegment, type OutcomeTone, type KeyFigure } from './components/campaign-detail/CampaignSummary';
+import { ToolbarMenu } from './components/campaign-detail/ToolbarMenu';
 import { NotificationVerdict, NotificationTimeline } from './components/notification-detail/NotificationJourney';
 import { latestSendPosteLetter, posteVerificationsOf, sendAttemptName, sendPosteLetters, type JourneyLabels } from './components/notification-detail/journey';
 import { sendDocumentLabel, type SendDocumentItem } from './components/notification-detail/send-documents';
@@ -1452,6 +1453,13 @@ function campaignDisplayStatus(c: Pick<Campaign, 'status' | 'signatureState'>): 
   return c.status;
 }
 
+const CAMPAIGN_TAXONOMY_NONE = '__none__';
+
+/** Chiave del filtro tassonomia in Lista Campagne (solo campagne SEND). */
+function campaignTaxonomyKey(c: Pick<Campaign, 'channelConfig'>): string {
+  return c.channelConfig?.taxonomyCode || CAMPAIGN_TAXONOMY_NONE;
+}
+
 interface Recipient {
   id: string;
   codiceFiscale: string;
@@ -2568,6 +2576,8 @@ export function App(): React.JSX.Element {
   // Campaign list filter and pagination state
   const [campaignSearch, setCampaignSearch] = useState('');
   const [campaignTypeFilter, setCampaignTypeFilter] = useState('');
+  // Codice tassonomia delle campagne SEND; CAMPAIGN_TAXONOMY_NONE = SEND senza tassonomia.
+  const [campaignTaxonomyFilter, setCampaignTaxonomyFilter] = useState('');
   const [campaignStatusFilter, setCampaignStatusFilter] = useState('');
   const [campaignAuthorFilter, setCampaignAuthorFilter] = useState('');
   const [campaignStartDate, setCampaignStartDate] = useState('');
@@ -9615,6 +9625,16 @@ export function App(): React.JSX.Element {
       result = result.filter(c => new Date(c.createdAt).getTime() <= endMs);
     }
 
+    if (campaignTaxonomyFilter) {
+      result = result.filter(c => {
+        // Aggregato multicanale: la tassonomia è quella del membro SEND.
+        const send = c.isGroupAggregate
+          ? campaigns.find(m => c.groupMemberIds?.includes(m.id) && m.channelType === 'SEND')
+          : c.channelType === 'SEND' ? c : undefined;
+        return send !== undefined && campaignTaxonomyKey(send) === campaignTaxonomyFilter;
+      });
+    }
+
     if (campaignTypeFilter) {
       result = result.filter(c => {
         // Aggregato multicanale (stesso group_id): channelConfig del solo
@@ -10404,7 +10424,7 @@ export function App(): React.JSX.Element {
             i puntini (testo intero nel tooltip), così Guida e azioni restano visibili. */}
         <h2
           className="bo-topbar-title h5 mb-0 text-dark fw-bold"
-          title={view === 'campaign-detail' && campaign?.name ? `Dettaglio Campagna / ${campaign.name}` : undefined}
+          title={view === 'campaign-detail' && campaign?.name ? `Lista Campagne / ${campaign.name}` : undefined}
         >
           {view === 'dashboard' && 'Dashboard'}
           {view === 'invio-massivo' && 'Lista Campagne'}
@@ -10417,7 +10437,14 @@ export function App(): React.JSX.Element {
           {view === 'audit-logs' && 'Registro Attività'}
           {view === 'guida' && 'Guida'}
           {view === 'reinvio-esito' && 'Reinvio con indirizzi aggiornati'}
-          {view === 'campaign-detail' && `Dettaglio Campagna / ${campaign?.name || '...'}`}
+          {view === 'campaign-detail' && (
+            <>
+              <button type="button" className="btn btn-sm btn-outline-secondary bo-topbar-back" onClick={() => setView('invio-massivo')} title="Torna a Lista Campagne">
+                <ArrowLeft size={14} aria-hidden="true" />Lista Campagne
+              </button>
+              {campaign?.name || '...'}
+            </>
+          )}
         </h2>
         {view !== 'guida' && guidaLink(
           view === 'invio-massivo-wizard'
@@ -10576,6 +10603,8 @@ export function App(): React.JSX.Element {
                             value={campaignTypeFilter}
                             onChange={(e) => {
                               setCampaignTypeFilter(e.target.value);
+                              // La tassonomia vale solo per SEND: un altro tipo la azzera.
+                              if (e.target.value && e.target.value !== 'SEND') setCampaignTaxonomyFilter('');
                               setCampaignPage(1);
                             }}
                           >
@@ -10587,6 +10616,31 @@ export function App(): React.JSX.Element {
                               ))}
                           </select>
                         </div>
+                        {(() => {
+                          // Solo tassonomie presenti in elenco (più "non indicata" se c'è una SEND senza).
+                          const keys = Array.from(new Set(campaigns.filter((c) => c.channelType === 'SEND').map(campaignTaxonomyKey)));
+                          if (keys.length === 0 || (campaignTypeFilter && campaignTypeFilter !== 'SEND')) return null;
+                          return (
+                            <div className="col-md-3 col-6">
+                              <select
+                                className="form-select form-select-sm"
+                                aria-label="Tassonomia SEND"
+                                value={campaignTaxonomyFilter}
+                                onChange={(e) => {
+                                  setCampaignTaxonomyFilter(e.target.value);
+                                  setCampaignPage(1);
+                                }}
+                              >
+                                <option value="">Tassonomia SEND: tutte</option>
+                                {keys
+                                  .sort((a, b) => (a === CAMPAIGN_TAXONOMY_NONE ? 1 : b === CAMPAIGN_TAXONOMY_NONE ? -1 : a.localeCompare(b)))
+                                  .map((k) => (
+                                    <option key={k} value={k}>{sendTaxonomyLabel(k === CAMPAIGN_TAXONOMY_NONE ? null : k)}</option>
+                                  ))}
+                              </select>
+                            </div>
+                          );
+                        })()}
                         <div className="col-md-3 col-6">
                           <div className="input-group input-group-sm">
                             <span className="input-group-text bg-white small text-muted">Da:</span>
@@ -10615,13 +10669,14 @@ export function App(): React.JSX.Element {
                             />
                           </div>
                         </div>
-                        {(campaignSearch || campaignTypeFilter || campaignStatusFilter || campaignAuthorFilter || campaignStartDate || campaignEndDate) && (
+                        {(campaignSearch || campaignTypeFilter || campaignTaxonomyFilter || campaignStatusFilter || campaignAuthorFilter || campaignStartDate || campaignEndDate) && (
                           <div className="col-md-3 text-end">
                             <button
                               className="btn btn-sm btn-link text-decoration-none text-muted p-0 small"
                               onClick={() => {
                                 setCampaignSearch('');
                                 setCampaignTypeFilter('');
+                                setCampaignTaxonomyFilter('');
                                 setCampaignStatusFilter('');
                                 setCampaignAuthorFilter('');
                                 setCampaignStartDate('');
@@ -18715,14 +18770,7 @@ export function App(): React.JSX.Element {
           {/* VIEW: CAMPAIGN DETAIL */}
           {view === 'campaign-detail' && (
             <div>
-              <div className="mb-4">
-                <button
-                  className="btn btn-outline-secondary btn-sm px-3 mb-3 border"
-                  onClick={() => setView('invio-massivo')}
-                >
-                  <ArrowLeft className="me-1" /> Torna a Campagne
-                </button>
-              </div>
+              {/* Il ritorno all'elenco è il link «Lista Campagne» del titolo in alto. */}
 
               {loadingCampaignDetail && !campaign ? (
                 <div className="text-center py-5">
@@ -18819,31 +18867,8 @@ export function App(): React.JSX.Element {
                       const notDl = ok.find((c) => c.channels.length === 0)?.count ?? 0;
                       if (sentOk > 0) figures.push({ label: 'Documento scaricato', value: `${Math.round(((sentOk - notDl) / sentOk) * 100)}%`, hint: `${(sentOk - notDl).toLocaleString('it-IT')} su ${sentOk.toLocaleString('it-IT')} notificati` });
                     }
-                    // Grafici compatti accanto all'esito: i più utili per canale (il resto nei "Grafici di dettaglio").
-                    const asideCharts: React.ReactNode[] = [];
-                    if (campaign.channelType === 'POSTAL' && postalDeliveryStatusBreakdown && postalDeliveryStatusBreakdown.length > 0) {
-                      const deliveryData = postalDeliveryStatusBreakdown
-                        .map((item) => ({
-                          label: item.status ? (POSTAL_DELIVERY_STATUS_META[item.status]?.label ?? item.status) : 'In corso',
-                          value: item.count,
-                          color: item.status ? (POSTAL_DELIVERY_STATUS_PIE_COLORS[item.status] ?? stableColorForKey(item.status)) : '#adb5bd',
-                        }))
-                        .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
-                      asideCharts.push(<div key="recapito">{renderProgressListCard('Recapito Poste', deliveryData, 'Nessun dato recapito')}</div>);
-                    }
-                    if (campaign.channelType !== 'SEND' && downloadCombinations && downloadCombinations.some((c) => c.sentSuccessfully)) {
-                      const dlData = downloadCombinations
-                        .filter((c) => c.sentSuccessfully)
-                        .map((c) => ({ label: downloadComboLabel(c.channels), value: c.count, color: c.channels.length === 0 ? '#adb5bd' : stableColorForKey(c.channels.join('+')) }))
-                        .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
-                      asideCharts.push(<div key="download">{renderDonutCard('Documenti scaricati', dlData, 'Nessun dato download')}</div>);
-                    }
-                    if (asideCharts.length < 2 && effectiveChannelBreakdown && Object.keys(effectiveChannelBreakdown).length > 1) {
-                      const effData = Object.entries(effectiveChannelBreakdown)
-                        .map(([key, value]) => ({ label: channelLabel(key), value, color: EFFECTIVE_CHANNEL_COLORS[key] ?? stableColorForKey(key) }))
-                        .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
-                      asideCharts.push(<div key="canale">{renderDonutCard('Canale effettivo', effData, 'Nessun dato')}</div>);
-                    }
+                    // Niente grafici in testata: Recapito Poste, download e canale effettivo
+                    // sono in «Grafici di dettaglio» (prima erano doppioni a destra dell'esito).
                     return (
                       <CampaignSummary
                         title={campaign.name}
@@ -18861,7 +18886,6 @@ export function App(): React.JSX.Element {
                         segments={segments}
                         note={note}
                         figures={figures}
-                        aside={asideCharts.length > 0 ? asideCharts : undefined}
                       />
                     );
                   })()}
@@ -18969,15 +18993,145 @@ export function App(): React.JSX.Element {
 
                     <div className="card shadow-sm" id="cd-recipients">
                         <div className="card-header bg-white py-3 border-bottom">
-                          <h3 className="h6 mb-3 fw-bold text-dark d-flex align-items-center">
+                          <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                          <h3 className="h6 mb-0 fw-bold text-dark d-flex align-items-center">
                             <Users size={18} className="me-2" />Destinatari Caricati ({recipientsPage?.total ?? campaign.totalRecipients})
                           </h3>
-                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <div className="d-flex align-items-center flex-wrap gap-2" style={{ minWidth: 0 }}>
+                          {/* Azioni a destra del titolo: Reinvia filtrati in vista, il resto nei
+                              menu Azioni ed Esporta (una voce per bottone di prima). */}
+                          {(() => {
+                            const hasRecipients = (campaign?.totalRecipients ?? 0) > 0;
+                            const ch = campaign.channelType;
+                            const canOcr = ['SEND', 'POSTAL', 'PEC'].includes(ch) && !!maggioliSummary;
+                            const canPostalReset = hasRecipients && ch === 'POSTAL';
+                            const canPosteCheck = hasRecipients && ch === 'POSTAL' && isPosteTrackableService(campaign.channelConfig?.postalServiceType) && (postalStatusBreakdown ?? []).some(b => b.status === 'NonConsegnato' && b.count > 0);
+                            const posteRunning = !!posteRun?.running && posteRun.campaignId === campaign.id;
+                            const canDlReport = hasRecipients && ch !== 'SEND' && ch !== 'POSTAL';
+                            const canStateReport = hasRecipients && (ch === 'SEND' || ch === 'POSTAL');
+                            const exportState = (mode: 'attuale' | 'storico') => (ch === 'SEND' ? handleExportSendReport(mode) : handleExportPostalReport(mode));
+                            const canMaggioli = ['SEND', 'POSTAL', 'PEC'].includes(ch) && !!maggioliSummary && (maggioliSummary.notifiche + maggioliSummary.mancate) > 0;
+                            const maggioliTitle = maggioliSummary ? `Tracciati Sicr@Web (Service Maggioli), chiave = OCR nell'External ID.${maggioliSummary.senzaOcr > 0 ? ` ${maggioliSummary.senzaOcr} esiti esclusi per OCR mancante o troppo corto.` : ''}${maggioliSummary.nonEsportabili > 0 ? ` ${maggioliSummary.nonEsportabili} ancora senza esito definitivo.` : ''}` : undefined;
+                            return (
+                              <div className="d-flex align-items-center flex-wrap gap-2">
+                              {campaign.status !== 'draft' && campaign.canReadAttachments !== false && (recipientsPage?.total ?? 0) > 0 && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center text-nowrap"
+                                  disabled={resendStarting}
+                                  title="Riverifica su ANPR e Registro Imprese i destinatari filtrati e prepara una nuova campagna con gli indirizzi aggiornati e gli stessi documenti"
+                                  onClick={() => void handleStartResend()}
+                                >
+                                  {resendStarting ? <Loader2 className="me-1 icon-spin" size={14} /> : <RotateCcw className="me-1" size={14} />}
+                                  Reinvia filtrati ({recipientsPage?.total ?? 0})
+                                </button>
+                              )}
+                              {posteRunning && (
+                                <button
+                                  className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-success"
+                                  disabled={!!posteRun?.running && posteRun.campaignId === campaign.id}
+                                  onClick={handlePosteCheckCampaign}
+                                  title={posteRun?.running && posteRun.campaignId === campaign.id
+                                    ? (posteRun.blockedUntil
+                                        ? `Verifica su Poste in corso: ${posteRun.done} di ${posteRun.total} controllate. Poste sta limitando le richieste: ripresa automatica alle ${new Date(posteRun.blockedUntil).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`
+                                        : `Verifica su Poste in corso: ${posteRun.done} di ${posteRun.total} controllate, ${posteRun.delivered} consegnate e ${posteRun.returned} restituite finora.`)
+                                    : 'Controlla subito sul tracking di Poste Italiane le raccomandate che GlobalCom dà come Non consegnate (il postino può aver consegnato in un secondo passaggio). Lanciabile a qualsiasi ora, oltre al controllo automatico giornaliero.'}
+                                >
+                                  {posteRun?.running && posteRun.campaignId === campaign.id ? <Loader2 className="icon-spin me-1" size={14} /> : <Truck className="me-1" size={14} />}
+                                  {posteRun?.running && posteRun.campaignId === campaign.id
+                                    ? (posteRun.blockedUntil
+                                        ? `Poste ${posteRun.done}/${posteRun.total} · pausa fino ${new Date(posteRun.blockedUntil).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
+                                        : `Poste ${posteRun.done}/${posteRun.total}${posteRun.etaSeconds ? ` · ~${posteRun.etaSeconds >= 3600 ? `${Math.floor(posteRun.etaSeconds / 3600)}h${String(Math.round((posteRun.etaSeconds % 3600) / 60)).padStart(2, '0')}` : `${Math.max(1, Math.round(posteRun.etaSeconds / 60))} min`}` : ''}`)
+                                    : 'Verifica su Poste'}
+                                </button>
+                              )}
+                              {(canOcr || canPostalReset || (canPosteCheck && !posteRunning)) && (
+                                <ToolbarMenu label="Azioni">
+                                  {canOcr && maggioliSummary && (
+                                    <button
+                                      type="button"
+                                      className="cd-menu-item"
+                                      onClick={() => { resetOcrImport(); setOcrImportOpen(true); }}
+                                      title={maggioliSummary.ocrMancanti > 0
+                                        ? `${maggioliSummary.ocrMancanti} destinatari senza OCR: abbinalo da un CSV con codice fiscale/P.IVA e OCR`
+                                        : 'Tutti i destinatari hanno l\'OCR: da un CSV con codice fiscale/P.IVA e OCR puoi sostituire quelli diversi'}
+                                    >
+                                      <Upload size={14} />Abbina OCR da CSV
+                                    </button>
+                                  )}
+                                  {canPostalReset && (
+                                    <button
+                                      type="button"
+                                      className="cd-menu-item"
+                                      disabled={postalErrorsResetting}
+                                      onClick={handleResetPostalErrorsForRecheck}
+                                      title="Resetta le raccomandate in Errore che hai già corretto a mano su GlobalCom, così il ricontrollo automatico (ogni minuto) le ripesca da sole — salta quelle mai davvero arrivate a GlobalCom, per quelle serve un vero reinvio dal Dettaglio Notifica"
+                                    >
+                                      {postalErrorsResetting ? <Loader2 className="icon-spin" size={14} /> : <RefreshCw size={14} />}Riattiva errori GlobalCom
+                                    </button>
+                                  )}
+                                  {canPosteCheck && !posteRunning && (
+                                    <button
+                                      type="button"
+                                      className="cd-menu-item"
+                                      onClick={handlePosteCheckCampaign}
+                                      title="Controlla subito sul tracking di Poste Italiane le raccomandate che GlobalCom dà come Non consegnate (il postino può aver consegnato in un secondo passaggio). Lanciabile a qualsiasi ora, oltre al controllo automatico giornaliero."
+                                    >
+                                      <Truck size={14} />Verifica su Poste
+                                    </button>
+                                  )}
+                                </ToolbarMenu>
+                              )}
+                              {(canDlReport || canStateReport || canMaggioli) && (
+                                <ToolbarMenu label={<><Download size={14} className="me-1" aria-hidden="true" />Esporta</>}>
+                                  {canDlReport && (
+                                    <button type="button" className="cd-menu-item" onClick={handleExportDownloadReport}>
+                                      <FileSpreadsheet size={14} />Report download (CSV)
+                                    </button>
+                                  )}
+                                  {canStateReport && (
+                                    <>
+                                      <button type="button" className="cd-menu-item" onClick={() => exportState('attuale')}>
+                                        <FileSpreadsheet size={14} />Stato attuale (CSV)
+                                      </button>
+                                      <button type="button" className="cd-menu-item" onClick={() => exportState('storico')}>
+                                        <History size={14} />Storico completo (CSV)
+                                      </button>
+                                    </>
+                                  )}
+                                  {canMaggioli && maggioliSummary && (
+                                    <>
+                                      <button type="button" className="cd-menu-item" disabled={maggioliSummary.notifiche === 0} title={maggioliTitle} onClick={() => handleExportMaggioli('notifiche')}>
+                                        <FileText size={14} />Maggioli: Notifiche ({maggioliSummary.notifiche})
+                                      </button>
+                                      <button type="button" className="cd-menu-item" disabled={maggioliSummary.mancate === 0} title={maggioliTitle} onClick={() => handleExportMaggioli('mancate')}>
+                                        <FileText size={14} />Maggioli: Mancate ({maggioliSummary.mancate})
+                                      </button>
+                                    </>
+                                  )}
+                                </ToolbarMenu>
+                              )}
+                              <button
+                                className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-secondary"
+                                onClick={() => {
+                                  fetchCampaignDetail(campaign.id);
+                                  fetchRecipientsPage(campaign.id);
+                                }}
+                                title="Aggiorna esiti"
+                                aria-label="Aggiorna esiti"
+                              >
+                                <RefreshCw size={14} />
+                              </button>
+                              </div>
+                            );
+                          })()}
+                          </div>
+                            {/* Ricerca, Filtri e filtri rapidi (cambiano le righe della tabella). */}
+                            <div>
+                              <div className="d-flex align-items-center flex-wrap gap-2">
                               <input
                                 type="text"
-                                className="form-control form-control-sm flex-shrink-0"
-                                style={{ width: 320, maxWidth: '100%' }}
+                                className="form-control form-control-sm"
+                                style={{ flex: '1 1 260px', width: 'auto', maxWidth: 420 }}
                                 placeholder="Cerca per nominativo, CF, OCR o raccomandata..."
                                 value={recipientsSearch}
                                 onChange={(e) => { setRecipientsSearch(e.target.value); setRecipientsPageNum(1); }}
@@ -19003,6 +19157,7 @@ export function App(): React.JSX.Element {
                                   <X className="me-1" size={14} />Reset filtri
                                 </button>
                               )}
+                              {/* Filtri rapidi accanto a Filtri: cambiano le righe come il pannello. */}
                               {campaign.channelType === 'POSTAL' && (() => {
                                 // Filtro rapido: GlobalCom "Non consegnato" ma consegnato secondo
                                 // il tracking Poste (bucket ConsegnatoVerificaPoste del filtro
@@ -19080,113 +19235,8 @@ export function App(): React.JSX.Element {
                                   </>
                                 );
                               })()}
-                              {campaign.status !== 'draft' && campaign.canReadAttachments !== false && (recipientsPage?.total ?? 0) > 0 && (
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center text-nowrap"
-                                  disabled={resendStarting}
-                                  title="Riverifica su ANPR e Registro Imprese i destinatari filtrati e prepara una nuova campagna con gli indirizzi aggiornati e gli stessi documenti"
-                                  onClick={() => void handleStartResend()}
-                                >
-                                  {resendStarting ? <Loader2 className="me-1 icon-spin" size={14} /> : <RotateCcw className="me-1" size={14} />}
-                                  Reinvia filtrati ({recipientsPage?.total ?? 0})
-                                </button>
-                              )}
+                              </div>
                             </div>
-                            <div className="d-flex align-items-center flex-wrap gap-2">
-                              {(campaign?.totalRecipients ?? 0) > 0 && campaign.channelType !== 'SEND' && campaign.channelType !== 'POSTAL' && (
-                                <button className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-primary" onClick={handleExportDownloadReport} title="Esporta Report CSV">
-                                  <FileSpreadsheet className="me-1" size={14} />Esporta Report Download
-                                </button>
-                              )}
-                              {(campaign?.totalRecipients ?? 0) > 0 && campaign.channelType === 'SEND' && (
-                                <div className="btn-group" role="group">
-                                  <button className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-primary" onClick={() => handleExportSendReport('attuale')} title="Esporta stato attuale">
-                                    <FileSpreadsheet className="me-1" size={14} />Attuale
-                                  </button>
-                                  <button className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-primary" onClick={() => handleExportSendReport('storico')} title="Esporta storico completo">
-                                    <History className="me-1" size={14} />Storico
-                                  </button>
-                                </div>
-                              )}
-                              {(campaign?.totalRecipients ?? 0) > 0 && campaign.channelType === 'POSTAL' && (
-                                <div className="btn-group" role="group">
-                                  <button className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-primary" onClick={() => handleExportPostalReport('attuale')} title="Esporta stato attuale">
-                                    <FileSpreadsheet className="me-1" size={14} />Attuale
-                                  </button>
-                                  <button className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-primary" onClick={() => handleExportPostalReport('storico')} title="Esporta storico completo">
-                                    <History className="me-1" size={14} />Storico
-                                  </button>
-                                </div>
-                              )}
-                              {['SEND', 'POSTAL', 'PEC'].includes(campaign.channelType) && maggioliSummary && (
-                                <button
-                                  className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-secondary"
-                                  onClick={() => { resetOcrImport(); setOcrImportOpen(true); }}
-                                  title={maggioliSummary.ocrMancanti > 0
-                                    ? `${maggioliSummary.ocrMancanti} destinatari senza OCR: abbinalo da un CSV con codice fiscale/P.IVA e OCR`
-                                    : 'Tutti i destinatari hanno l\'OCR: da un CSV con codice fiscale/P.IVA e OCR puoi sostituire quelli diversi'}
-                                >
-                                  <Upload className="me-1" size={14} />Abbina OCR da CSV
-                                </button>
-                              )}
-                              {['SEND', 'POSTAL', 'PEC'].includes(campaign.channelType) && maggioliSummary && (maggioliSummary.notifiche + maggioliSummary.mancate) > 0 && (
-                                <div
-                                  className="btn-group"
-                                  role="group"
-                                  title={`Tracciati Sicr@Web (Service Maggioli), chiave = OCR nell'External ID.${maggioliSummary.senzaOcr > 0 ? ` ${maggioliSummary.senzaOcr} esiti esclusi per OCR mancante o troppo corto.` : ''}${maggioliSummary.nonEsportabili > 0 ? ` ${maggioliSummary.nonEsportabili} ancora senza esito definitivo.` : ''}`}
-                                >
-                                  <button className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-primary" disabled={maggioliSummary.notifiche === 0} onClick={() => handleExportMaggioli('notifiche')}>
-                                    <FileText className="me-1" size={14} />Maggioli: Notifiche ({maggioliSummary.notifiche})
-                                  </button>
-                                  <button className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-primary" disabled={maggioliSummary.mancate === 0} onClick={() => handleExportMaggioli('mancate')}>
-                                    Mancate ({maggioliSummary.mancate})
-                                  </button>
-                                </div>
-                              )}
-                              {(campaign?.totalRecipients ?? 0) > 0 && campaign.channelType === 'POSTAL' && (
-                                <button
-                                  className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-warning"
-                                  disabled={postalErrorsResetting}
-                                  onClick={handleResetPostalErrorsForRecheck}
-                                  title="Resetta le raccomandate in Errore che hai già corretto a mano su GlobalCom, così il ricontrollo automatico (ogni minuto) le ripesca da sole — salta quelle mai davvero arrivate a GlobalCom, per quelle serve un vero reinvio dal Dettaglio Notifica"
-                                >
-                                  {postalErrorsResetting ? <Loader2 className="icon-spin me-1" size={14} /> : <RefreshCw className="me-1" size={14} />}
-                                  Riattiva errori GlobalCom
-                                </button>
-                              )}
-                              {(campaign?.totalRecipients ?? 0) > 0 && campaign.channelType === 'POSTAL' && isPosteTrackableService(campaign.channelConfig?.postalServiceType) && (postalStatusBreakdown ?? []).some(b => b.status === 'NonConsegnato' && b.count > 0) && (
-                                <button
-                                  className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-success"
-                                  disabled={!!posteRun?.running && posteRun.campaignId === campaign.id}
-                                  onClick={handlePosteCheckCampaign}
-                                  title={posteRun?.running && posteRun.campaignId === campaign.id
-                                    ? (posteRun.blockedUntil
-                                        ? `Verifica su Poste in corso: ${posteRun.done} di ${posteRun.total} controllate. Poste sta limitando le richieste: ripresa automatica alle ${new Date(posteRun.blockedUntil).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`
-                                        : `Verifica su Poste in corso: ${posteRun.done} di ${posteRun.total} controllate, ${posteRun.delivered} consegnate e ${posteRun.returned} restituite finora.`)
-                                    : 'Controlla subito sul tracking di Poste Italiane le raccomandate che GlobalCom dà come Non consegnate (il postino può aver consegnato in un secondo passaggio). Lanciabile a qualsiasi ora, oltre al controllo automatico giornaliero.'}
-                                >
-                                  {posteRun?.running && posteRun.campaignId === campaign.id ? <Loader2 className="icon-spin me-1" size={14} /> : <Truck className="me-1" size={14} />}
-                                  {posteRun?.running && posteRun.campaignId === campaign.id
-                                    ? (posteRun.blockedUntil
-                                        ? `Poste ${posteRun.done}/${posteRun.total} · pausa fino ${new Date(posteRun.blockedUntil).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
-                                        : `Poste ${posteRun.done}/${posteRun.total}${posteRun.etaSeconds ? ` · ~${posteRun.etaSeconds >= 3600 ? `${Math.floor(posteRun.etaSeconds / 3600)}h${String(Math.round((posteRun.etaSeconds % 3600) / 60)).padStart(2, '0')}` : `${Math.max(1, Math.round(posteRun.etaSeconds / 60))} min`}` : ''}`)
-                                    : 'Verifica su Poste'}
-                                </button>
-                              )}
-                              <button
-                                className="btn btn-sm d-inline-flex align-items-center text-nowrap btn-outline-secondary"
-                                onClick={() => {
-                                  fetchCampaignDetail(campaign.id);
-                                  fetchRecipientsPage(campaign.id);
-                                }}
-                                title="Aggiorna esiti"
-                                aria-label="Aggiorna esiti"
-                              >
-                                <RefreshCw size={14} />
-                              </button>
-                            </div>
-                          </div>
                         </div>
                       {recipientsFiltersPanelOpen && (
                         <div className="px-3 pt-2 pb-3 border-bottom bg-white">
@@ -19695,23 +19745,27 @@ export function App(): React.JSX.Element {
                                         </td>
                                       )}
                                       <td>
-                                        <StatusBadge status={campaign.channelType === 'SEND' ? sendRecipientDisplayStatus(r) : ['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) && r.status === 'sent' && (r.downloadCount ?? 0) > 0 ? 'read' : r.status} />
-                                        {r.signatureCheck?.valid === false && (
-                                          <span className="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" title={r.signatureCheck.reason ?? ''}>
-                                            Firma non valida
-                                          </span>
-                                        )}
-                                        {r.resentCampaign && (
-                                          <button
-                                            type="button"
-                                            className="badge bg-primary border-0 ms-1"
-                                            style={{ cursor: 'pointer' }}
-                                            title={`Rimandato nella campagna «${r.resentCampaign.name}»: clic per aprirla`}
-                                            onClick={(e) => { e.stopPropagation(); handleCampaignClick(r.resentCampaign!.id); }}
-                                          >
-                                            <RotateCcw className="me-1" size={12} aria-hidden="true" />Rimandato
-                                          </button>
-                                        )}
+                                        {/* Badge in colonna allineati a sinistra: con ms-1 inline il
+                                            secondo andava a capo sfalsato e più alto (button). */}
+                                        <div className="d-inline-flex flex-column align-items-start gap-1">
+                                          <StatusBadge status={campaign.channelType === 'SEND' ? sendRecipientDisplayStatus(r) : ['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) && r.status === 'sent' && (r.downloadCount ?? 0) > 0 ? 'read' : r.status} />
+                                          {r.signatureCheck?.valid === false && (
+                                            <span className="badge bg-danger-subtle text-danger border border-danger-subtle" title={r.signatureCheck.reason ?? ''}>
+                                              Firma non valida
+                                            </span>
+                                          )}
+                                          {r.resentCampaign && (
+                                            <button
+                                              type="button"
+                                              className="badge bg-primary border-0 d-inline-flex align-items-center"
+                                              style={{ cursor: 'pointer', lineHeight: 1 }}
+                                              title={`Rimandato nella campagna «${r.resentCampaign.name}»: clic per aprirla`}
+                                              onClick={(e) => { e.stopPropagation(); handleCampaignClick(r.resentCampaign!.id); }}
+                                            >
+                                              <RotateCcw className="me-1" size={12} aria-hidden="true" />Rimandato
+                                            </button>
+                                          )}
+                                        </div>
                                       </td>
                                       {['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) && (
                                         <>
