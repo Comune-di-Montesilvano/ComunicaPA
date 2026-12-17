@@ -10,7 +10,7 @@ function setup(opts: { jobStatus?: string; conversionStatus?: string; item?: Rec
   const item = { id: 'it1', jobId: 'job-1', outcome: 'changed', decision: 'new', ...opts.item };
   const qb: any = {
     leftJoin: () => qb, groupBy: () => qb, select: () => qb, addSelect: () => qb, where: () => qb, andWhere: vi.fn(() => qb), orderBy: () => qb, addOrderBy: () => qb,
-    offset: vi.fn(() => qb), limit: vi.fn(() => qb), getRawMany: vi.fn(async () => []), getCount: vi.fn(async () => 0),
+    offset: vi.fn(() => qb), limit: vi.fn(() => qb), getRawMany: vi.fn(async () => []), getRawOne: vi.fn(async () => undefined), getCount: vi.fn(async () => 0),
     update: () => qb, set: () => qb, execute: vi.fn(async () => ({ affected: 3 })),
   };
   const jobRepo = { findOneBy: vi.fn(async () => job), update: vi.fn() };
@@ -90,14 +90,20 @@ describe('ResendScanService — revisione', () => {
     await expect(svc.exportItemsCsv('job-1', { outcome: 'boh' as never }, admin)).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('vista job: inclusi = righe con scelta nuovo o vecchio', async () => {
+  it('vista job: inclusi (nuovo o vecchio, non già in reinvio) e già in reinvio', async () => {
     const { svc, qb } = setup();
-    qb.getRawMany
-      .mockResolvedValueOnce([{ outcome: 'changed', n: '2' }, { outcome: 'not_found', n: '1' }])
-      .mockResolvedValueOnce([{ decision: 'new', n: '2' }, { decision: 'old', n: '1' }, { decision: 'exclude', n: '4' }]);
+    qb.getRawMany.mockResolvedValueOnce([{ outcome: 'changed', n: '2' }, { outcome: 'not_found', n: '1' }]);
+    qb.getRawOne.mockResolvedValueOnce({ included: '3', inResend: '2' });
     const view = await svc.getJob('job-1', admin);
     expect(view.counts.changed).toBe(2);
     expect(view.included).toBe(3);
+    expect(view.inResend).toBe(2);
+  });
+
+  it('filtro «già in reinvio» → condizione SQL sul destinatario originale', async () => {
+    const { svc, qb } = setup();
+    await svc.listItems('job-1', { page: 1, pageSize: 50, inResend: true }, admin);
+    expect(qb.andWhere).toHaveBeenCalledWith(expect.stringContaining('draft_campaign_id'));
   });
 
   it('rinomina: trim e lunghezza', async () => {

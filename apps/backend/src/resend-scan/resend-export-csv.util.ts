@@ -47,7 +47,10 @@ export function buildResendExportCsv(items: ResendScanItemView[]): string {
       it.newPec ?? '',
       it.outcome ? OUTCOME_LABELS[it.outcome] : 'Da verificare',
       it.outcomeDetail ?? '',
-      it.decision ? DECISION_LABELS[it.decision] : '',
+      // Già in un altro reinvio: fuori dalla bozza qualunque sia la scelta (vista admin uguale).
+      it.resendCampaign
+        ? `${it.resendCampaign.sent ? 'Già rimandato' : 'Già in reinvio'}: ${it.resendCampaign.name}`
+        : it.decision ? DECISION_LABELS[it.decision] : '',
     ]
       .map(escapeCsvField)
       .join(';'),

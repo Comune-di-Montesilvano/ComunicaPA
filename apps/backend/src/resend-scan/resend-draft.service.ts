@@ -14,6 +14,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { getUploadsDir } from '../attachments/attachment-paths.js';
 import type { PhysicalAddressConfig } from '../channels/payment-config.util.js';
 import { ResendScanService } from './resend-scan.service.js';
+import { resendTrackedSql } from '../campaigns/recipient-resent.util.js';
 import { resendAttachmentFiles } from './resend-attachments.util.js';
 import { buildResendDraftChannelConfig, buildResendDraftCsv, type ResendDraftInputRow } from './resend-draft-csv.util.js';
 import { RESEND_DRAFT_JOB, RESEND_SCAN_QUEUE, resendDraftJobId, type ResendDraftJobData } from './resend-scan-job.types.js';
@@ -47,6 +48,9 @@ export class ResendDraftService {
     if (job.conversionStatus === 'processing') throw new ConflictException('Creazione bozza già in corso.');
     const included = await this.itemRepo.count({ where: { jobId: job.id, decision: In(['new', 'old']) } });
     if (included === 0) throw new BadRequestException('Nessun destinatario incluso.');
+    if (included - (await this.trackedIncluded(job.id)).size <= 0) {
+      throw new BadRequestException('I destinatari inclusi sono già tutti in un\'altra campagna di reinvio.');
+    }
     const res = await this.jobRepo.update(
       { id: job.id, conversionStatus: Not('processing') },
       { conversionStatus: 'processing', conversionStartedAt: new Date(), conversionMessage: null },
@@ -61,6 +65,17 @@ export class ResendDraftService {
       removeOnFail: true,
     });
     return { conversionStatus: 'processing' };
+  }
+
+  /** recipient_id delle righe incluse già in un altro reinvio (recipient-resent.util.ts): fuori dalla bozza. */
+  private async trackedIncluded(jobId: string): Promise<Set<string>> {
+    const rows: Array<{ rid: string }> = await this.itemRepo
+      .createQueryBuilder('i')
+      .select('i.recipient_id', 'rid')
+      .where("i.job_id = :jobId AND i.decision IN ('new', 'old')", { jobId })
+      .andWhere(resendTrackedSql('i.recipient_id'))
+      .getRawMany();
+    return new Set(rows.map((r) => r.rid));
   }
 
   /** Valvola di sfogo: conversione rimasta "processing" (es. backend riavviato a metà). */
@@ -83,7 +98,12 @@ export class ResendDraftService {
       const source = await this.campaignRepo.findOneBy({ id: job.sourceCampaignId });
       if (!source) throw new Error('Campagna d\'origine non più disponibile');
 
-      const items = await this.itemRepo.find({ where: { jobId: job.id, decision: In(['new', 'old']) } });
+      // Già in un'altra bozza o campagna di reinvio (anche una bozza
+      // precedente di questa verifica): mai due volte nello stesso reinvio.
+      const tracked = await this.trackedIncluded(job.id);
+      const items = (await this.itemRepo.find({ where: { jobId: job.id, decision: In(['new', 'old']) } }))
+        .filter((it) => !tracked.has(it.recipientId));
+      if (items.length === 0) throw new Error('I destinatari inclusi sono già tutti in un\'altra campagna di reinvio');
       const recipients = new Map<string, Recipient>();
       for (let i = 0; i < items.length; i += CHUNK) {
         const ids = items.slice(i, i + CHUNK).map((it) => it.recipientId);
@@ -142,9 +162,18 @@ export class ResendDraftService {
 
       await this.jobRepo.update({ id: job.id }, {
         conversionStatus: 'done',
-        conversionMessage: excluded > 0 ? `${excluded} righe escluse: documento non più disponibile.` : null,
+        conversionMessage: [
+          excluded > 0 ? `${excluded} righe escluse: documento non più disponibile.` : null,
+          tracked.size > 0 ? `${tracked.size} righe escluse: già in un'altra campagna di reinvio.` : null,
+        ].filter(Boolean).join(' ') || null,
         createdCampaignIds: [...(job.createdCampaignIds ?? []), campaign.id],
       });
+      // Dopo la registrazione nel job: un replay prima di questo punto non
+      // deve vedere le righe già "occupate" dalla bozza che sta creando.
+      const placed = rows.map((r) => r.sourceRecipientId);
+      for (let i = 0; i < placed.length; i += CHUNK) {
+        await this.itemRepo.update({ jobId: job.id, recipientId: In(placed.slice(i, i + CHUNK)) }, { draftCampaignId: campaign.id });
+      }
       await this.auditLogs.log({
         campaignId: source.id,
         campaignName: source.name,

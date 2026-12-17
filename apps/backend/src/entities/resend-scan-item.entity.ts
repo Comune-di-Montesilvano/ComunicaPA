@@ -7,6 +7,7 @@ import type { ResendDecision, ResendOutcome } from '../resend-scan/resend-outcom
 @Entity('resend_scan_items')
 @Index('idx_resend_scan_items_job_outcome', ['jobId', 'outcome'])
 @Index('uq_resend_scan_items_job_recipient', ['jobId', 'recipientId'], { unique: true })
+@Index('idx_resend_scan_items_recipient', ['recipientId']) // AddResendScanItemDraftCampaign
 export class ResendScanItem {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -45,4 +46,13 @@ export class ResendScanItem {
 
   @Column({ type: 'timestamptz', name: 'checked_at', nullable: true })
   checkedAt!: Date | null;
+
+  /**
+   * Bozza di reinvio in cui la riga è entrata (processDraft). Serve finché
+   * il wizard non ha ancora creato i Recipient della bozza (prima, nessuna
+   * riga con rif_reinvio): vedi RESEND_TRACKED_SQL. Nessuna FK: una bozza
+   * eliminata libera la riga da sola (la JOIN non trova la campagna).
+   */
+  @Column({ type: 'uuid', name: 'draft_campaign_id', nullable: true })
+  draftCampaignId!: string | null;
 }

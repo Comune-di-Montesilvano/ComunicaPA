@@ -56,6 +56,8 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [items, setItems] = useState<{ total: number; items: ResendScanItemView[] } | null>(null);
   const [outcomeFilter, setOutcomeFilter] = useState<ResendOutcome | ''>('');
+  // Solo le righe già in un'altra campagna di reinvio (combinabile con l'esito).
+  const [inResendFilter, setInResendFilter] = useState(false);
   const [page, setPage] = useState(1);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,9 +80,10 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
     return data;
   }, [apiFetch, jobId]);
 
-  const fetchItems = useCallback(async (p: number, outcome: ResendOutcome | '') => {
+  const fetchItems = useCallback(async (p: number, outcome: ResendOutcome | '', inResend: boolean) => {
     const qs = new URLSearchParams({ page: String(p), pageSize: String(PAGE_SIZE) });
     if (outcome) qs.set('outcome', outcome);
+    if (inResend) qs.set('inResend', 'yes');
     const seq = itemsGate.current.next();
     const res = await apiFetch(`/resend-scan/jobs/${jobId}/items?${qs.toString()}`).catch(() => null);
     if (!res?.ok) return;
@@ -91,7 +94,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
 
   const exportCsv = async () => {
     setBusy('export');
-    const res = await apiFetch(resendExportCsvPath(jobId, outcomeFilter)).catch(() => null);
+    const res = await apiFetch(resendExportCsvPath(jobId, outcomeFilter, inResendFilter)).catch(() => null);
     setBusy(null);
     if (!res) return;
     if (!res.ok) { alert(await readError(res, 'Impossibile esportare il CSV.')); return; }
@@ -123,9 +126,17 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
     const status = job?.status;
     const visible = status !== undefined && resendItemsVisible(status);
     const wasVisible = lastStatus.current !== null && resendItemsVisible(lastStatus.current as ResendScanJobView['status']);
-    if (visible && !wasVisible) void fetchItems(page, outcomeFilter);
+    if (visible && !wasVisible) void fetchItems(page, outcomeFilter, inResendFilter);
     lastStatus.current = status ?? null;
-  }, [job?.status, fetchItems, page, outcomeFilter]);
+  }, [job?.status, fetchItems, page, outcomeFilter, inResendFilter]);
+
+  // Bozza appena creata: le sue righe ora risultano «già in reinvio».
+  const lastConversion = useRef<string | null>(null);
+  useEffect(() => {
+    const st = job?.conversionStatus ?? null;
+    if (st === 'done' && lastConversion.current === 'processing') void fetchItems(page, outcomeFilter, inResendFilter);
+    lastConversion.current = st;
+  }, [job?.conversionStatus, fetchItems, page, outcomeFilter, inResendFilter]);
 
   // Bozza pronta → apre il wizard.
   useEffect(() => {
@@ -141,12 +152,19 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
   const changeFilter = (o: ResendOutcome | '') => {
     setOutcomeFilter(o);
     setPage(1);
-    void fetchItems(1, o);
+    void fetchItems(1, o, inResendFilter);
+  };
+
+  const toggleInResend = () => {
+    const next = !inResendFilter;
+    setInResendFilter(next);
+    setPage(1);
+    void fetchItems(1, outcomeFilter, next);
   };
 
   const changePage = (p: number) => {
     setPage(p);
-    void fetchItems(p, outcomeFilter);
+    void fetchItems(p, outcomeFilter, inResendFilter);
   };
 
   const setDecision = async (item: ResendScanItemView, decision: ResendDecision) => {
@@ -178,7 +196,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
         alert(await readError(res, 'Scelta non salvata.'));
         return;
       }
-      await Promise.all([fetchJob(), fetchItems(page, outcomeFilter)]);
+      await Promise.all([fetchJob(), fetchItems(page, outcomeFilter, inResendFilter)]);
     } finally {
       setBusy(null);
     }
@@ -331,6 +349,17 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                 </button>
               );
             })}
+            {(job.inResend > 0 || inResendFilter) && (
+              <button
+                type="button"
+                className={`btn btn-sm d-inline-flex align-items-center ${inResendFilter ? 'btn-primary' : 'btn-outline-primary'}`}
+                aria-pressed={inResendFilter}
+                title="Destinatari già in un'altra campagna di reinvio (bozza o partita): non entrano in una nuova bozza"
+                onClick={toggleInResend}
+              >
+                <RotateCcw size={13} className="me-1" aria-hidden="true" />Già in reinvio <span className="ms-1 fw-semibold">{job.inResend}</span>
+              </button>
+            )}
             <button type="button" className="btn btn-sm btn-outline-secondary ms-auto" disabled={busy === 'export'} onClick={() => void exportCsv()} title="Scarica le righe del filtro scelto (tutte le pagine)">
               <Download size={14} className="me-1" aria-hidden="true" />Esporta CSV
             </button>
@@ -379,8 +408,9 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                   )}
                   {items?.items.map((it) => {
                     const changed = it.outcome === 'changed';
+                    const tracked = it.resendCampaign;
                     return (
-                      <tr key={it.id} className={it.decision === 'exclude' ? 'opacity-75' : undefined}>
+                      <tr key={it.id} className={it.decision === 'exclude' || tracked ? 'opacity-75' : undefined}>
                         <td className="text-break">
                           <div className="fw-semibold d-flex align-items-center gap-1">
                             {it.subjectKind === 'PG' ? <Building2 size={13} className="text-muted flex-shrink-0" /> : <User size={13} className="text-muted flex-shrink-0" />}
@@ -395,6 +425,24 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                         <td className="small text-break">{it.newPec || '—'}</td>
                         <td><OutcomeBadge outcome={it.outcome} detail={it.outcomeDetail} /></td>
                         <td>
+                          {tracked ? (
+                            // Già in un'altra campagna di reinvio: esclusa dalla bozza dal backend,
+                            // la scelta non conta finché quel reinvio esiste.
+                            <div className="small">
+                              <span className="badge bg-primary d-inline-flex align-items-center mb-1">
+                                <RotateCcw size={11} className="me-1" aria-hidden="true" />{tracked.sent ? 'Già rimandato' : 'Già in reinvio'}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-link btn-sm p-0 d-block text-start text-break"
+                                style={{ fontSize: '0.8rem' }}
+                                title={tracked.status === 'draft' ? 'Apri la bozza di reinvio' : 'Apri la campagna di reinvio'}
+                                onClick={() => (tracked.status === 'draft' ? onOpenDraft(tracked.id) : onBackToCampaign(tracked.id))}
+                              >
+                                {tracked.status === 'draft' ? 'Bozza' : 'Campagna'} «{tracked.name}»
+                              </button>
+                            </div>
+                          ) : (
                           <div className="btn-group btn-group-sm" role="group" aria-label={`Scelta per ${it.fullName ?? it.codiceFiscale}`}>
                             {DECISIONS.map((d) => {
                               const allowed = isResendDecisionAllowed(it.outcome, d);
@@ -418,6 +466,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                               );
                             })}
                           </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -453,6 +502,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
               </div>
               <div className="small text-muted" style={{ flex: '1 1 260px' }}>
                 <strong className="text-dark">{job.included}</strong> di {job.total} destinatari entrano nella nuova campagna, con i loro documenti e i dati di pagamento.
+                {job.inResend > 0 && <> {job.inResend} sono già in un'altra campagna di reinvio e restano fuori.</>}{' '}
                 La bozza si apre nel wizard con canale SEND, modificabile.
               </div>
               {job.conversionStatus === 'processing' ? (
