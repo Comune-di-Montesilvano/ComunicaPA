@@ -434,6 +434,22 @@ describe('PostePostalTrackingService', () => {
       expect(client.track).not.toHaveBeenCalled();
     });
 
+    it('a fine pausa il giro riparte subito, senza aspettare il cron dei 5 minuti', async () => {
+      add(row({ id: 't1' }), row({ id: 't2' }));
+      const timers: Array<{ fn: () => void; ms: number }> = [];
+      (service as any).setResumeTimer = (fn: () => void, ms: number) => { timers.push({ fn, ms }); return 0; };
+      client.track.mockRejectedValue(BLOCKED());
+      await service.tick();
+      expect(timers).toHaveLength(1);
+      expect(timers[0]!.ms).toBe(30 * 60_000 + 1000);
+
+      // Pausa scaduta: il timer lancia il giro, che riprende i controlli.
+      (service as any).blockedUntil = new Date(Date.now() - 1);
+      client.track.mockReset().mockResolvedValue(NOT_FOUND);
+      timers[0]!.fn();
+      await vi.waitFor(() => expect(client.track).toHaveBeenCalledTimes(2));
+    });
+
     it('pausa raddoppia a ogni nuovo blocco fino a 4 ore, si azzera al primo successo', async () => {
       add(row({ id: 't1' }));
       client.track.mockRejectedValue(BLOCKED());

@@ -127,6 +127,13 @@ export class PostePostalTrackingService {
   private lastTickChecks = 0;
   /** Sovrascrivibile nei test. */
   protected sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  /** Sovrascrivibile nei test: timer di ripresa a fine pausa (unref, non tiene vivo il processo). */
+  protected setResumeTimer = (fn: () => void, ms: number): ReturnType<typeof setTimeout> => {
+    const t = setTimeout(fn, ms);
+    t.unref?.();
+    return t;
+  };
+  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     @InjectRepository(PostalPosteTracking)
@@ -437,6 +444,15 @@ export class PostePostalTrackingService {
     this.blockedUntil = new Date(Date.now() + this.currentCooldownMs);
     this.consecutiveBlocks = 0;
     this.logger.warn(`Poste limita le richieste: verifica in pausa fino alle ${this.blockedUntil.toISOString()} (${Math.round(this.currentCooldownMs / 60_000)} min)`);
+    // Ripresa appena finisce la pausa, non al primo scatto del cron dopo
+    // (fino a 5 minuti persi a ogni pausa: con il blocco di Poste ogni ~20
+    // controlli erano un terzo del tempo utile). Il secondo di margine
+    // evita un tick che trova ancora blockedUntil nel futuro.
+    if (this.resumeTimer) clearTimeout(this.resumeTimer);
+    this.resumeTimer = this.setResumeTimer(() => {
+      this.resumeTimer = null;
+      void this.tick();
+    }, this.currentCooldownMs + 1000);
   }
 
   /**
