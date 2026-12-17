@@ -8,7 +8,7 @@ import { RESEND_REF_KEY, resendTrackedSql, resendTrackingCampaignJsonSql } from 
  * una nuova bozza). Fixture in BEGIN … ROLLBACK. In dev: vitest run resend-tracked.integration.
  */
 describe.skipIf(!process.env.DATABASE_URL)('destinatari già in un reinvio — SQL su Postgres', () => {
-  it('bozza (anche senza destinatari), reinvio in coda o partito occupano; fallito, annullato, prova o bozza eliminata no', async () => {
+  it('bozza (anche senza destinatari), reinvio in coda, partito o fallito occupano; annullato, prova o bozza eliminata no', async () => {
     const ds = await new DataSource({ type: 'postgres', url: process.env.DATABASE_URL, entities: ENTITIES }).initialize();
     const runner = ds.createQueryRunner();
     try {
@@ -65,7 +65,7 @@ describe.skipIf(!process.env.DATABASE_URL)('destinatari già in un reinvio — S
       const test = await campaign('prova', 'completed', true);
       await recipient(test, 'sent', { [RESEND_REF_KEY]: ids.test });
 
-      const rows: Array<{ id: string; tracked: boolean; camp: { id: string; name: string; status: string; sent: boolean } | null }> = await m.query(
+      const rows: Array<{ id: string; tracked: boolean; camp: { id: string; name: string; status: string; sent: boolean; failed: boolean } | null }> = await m.query(
         `SELECT r.id, ${resendTrackedSql('r.id')} AS tracked, ${resendTrackingCampaignJsonSql('r.id')} AS camp
            FROM recipients r WHERE r.campaign_id = $1`,
         [source],
@@ -74,11 +74,13 @@ describe.skipIf(!process.env.DATABASE_URL)('destinatari già in un reinvio — S
       const tracked = Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, by.get(id)!.tracked]));
       expect(tracked).toEqual({
         draftOnly: true, deletedDraft: false, sent: true, queued: true,
-        failed: false, cancelledCampaign: false, test: false, none: false,
+        failed: true, cancelledCampaign: false, test: false, none: false,
       });
-      expect(by.get(ids.draftOnly)!.camp).toEqual({ id: draft, name: 'bozza reinvio', status: 'draft', sent: false });
-      expect(by.get(ids.sent)!.camp).toEqual({ id: running, name: 'reinvio partito', status: 'running', sent: true });
-      expect(by.get(ids.queued)!.camp).toEqual({ id: running, name: 'reinvio partito', status: 'running', sent: false });
+      expect(by.get(ids.draftOnly)!.camp).toEqual({ id: draft, name: 'bozza reinvio', status: 'draft', sent: false, failed: false });
+      expect(by.get(ids.sent)!.camp).toEqual({ id: running, name: 'reinvio partito', status: 'running', sent: true, failed: false });
+      expect(by.get(ids.queued)!.camp).toEqual({ id: running, name: 'reinvio partito', status: 'running', sent: false, failed: false });
+      // Reinvio fallito (es. SEND: notifica duplicata): conta come già reinviato.
+      expect(by.get(ids.failed)!.camp).toEqual({ id: running, name: 'reinvio partito', status: 'running', sent: false, failed: true });
       expect(by.get(ids.none)!.camp).toBeNull();
     } finally {
       await runner.rollbackTransaction();

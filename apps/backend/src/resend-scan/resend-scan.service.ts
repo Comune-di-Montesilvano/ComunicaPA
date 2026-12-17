@@ -63,7 +63,7 @@ export interface ResendScanItemView {
   outcomeDetail: string | null;
   decision: ResendDecision | null;
   /** Campagna di reinvio che già contiene il destinatario (sent = partito), o null. */
-  resendCampaign: { id: string; name: string; status: string; sent: boolean } | null;
+  resendCampaign: { id: string; name: string; status: string; sent: boolean; failed: boolean } | null;
 }
 
 const STALE_AFTER_MS = 48 * 60 * 60 * 1000;

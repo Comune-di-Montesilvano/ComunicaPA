@@ -15,7 +15,7 @@ import { RESEND_REF_KEY } from './recipient-resent.util.js';
  * BEGIN … ROLLBACK. In dev: vitest run recipient-resent.integration.
  */
 describe.skipIf(!process.env.DATABASE_URL)('destinatari rimandati — vista e filtro su Postgres', () => {
-  it('rimandato solo se il reinvio è partito; filtro e selezione reinvio coerenti', async () => {
+  it('rimandato se il reinvio è stato inviato, anche fallito; filtro e selezione reinvio coerenti', async () => {
     const ds = await new DataSource({ type: 'postgres', url: process.env.DATABASE_URL, entities: ENTITIES }).initialize();
     const runner = ds.createQueryRunner();
     try {
@@ -61,17 +61,18 @@ describe.skipIf(!process.env.DATABASE_URL)('destinatari rimandati — vista e fi
       const all = await page();
       const byId = new Map(all.items.map((i) => [i.id, i.resentCampaign ?? null]));
       expect(byId.get(a)).toEqual({ id: resend, name: 'origine (Reinvio)' });
-      expect(byId.get(b)).toBeNull();
+      // Reinvio fallito (es. SEND: notifica duplicata): conta comunque come rimandato.
+      expect(byId.get(b)).toEqual({ id: resend, name: 'origine (Reinvio)' });
       expect(byId.get(c)).toBeNull();
       expect(byId.get(d)).toBeNull();
 
-      expect((await page('yes')).items.map((i) => i.id)).toEqual([a]);
-      expect((await page('no')).items.map((i) => i.id).sort()).toEqual([b, c, d].sort());
-      expect(await svc.findRecipientIdsByFilter(source, { resent: 'yes' })).toEqual([a]);
-      expect((await svc.findRecipientIdsByFilter(source, { resent: 'no' })).sort()).toEqual([b, c, d].sort());
+      expect((await page('yes')).items.map((i) => i.id).sort()).toEqual([a, b].sort());
+      expect((await page('no')).items.map((i) => i.id).sort()).toEqual([c, d].sort());
+      expect((await svc.findRecipientIdsByFilter(source, { resent: 'yes' })).sort()).toEqual([a, b].sort());
+      expect((await svc.findRecipientIdsByFilter(source, { resent: 'no' })).sort()).toEqual([c, d].sort());
 
       const options = await svc.getRecipientFilterOptions(source);
-      expect(options.resentCount).toBe(1);
+      expect(options.resentCount).toBe(2);
     } finally {
       await runner.rollbackTransaction();
       await runner.release();

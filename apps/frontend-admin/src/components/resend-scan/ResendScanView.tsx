@@ -430,7 +430,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                             // la scelta non conta finché quel reinvio esiste.
                             <div className="small">
                               <span className="badge bg-primary d-inline-flex align-items-center mb-1">
-                                <RotateCcw size={11} className="me-1" aria-hidden="true" />{tracked.sent ? 'Già rimandato' : 'Già in reinvio'}
+                                <RotateCcw size={11} className="me-1" aria-hidden="true" />{tracked.sent ? 'Già rimandato' : tracked.failed ? 'Reinvio fallito' : 'Già in reinvio'}
                               </span>
                               <button
                                 type="button"
