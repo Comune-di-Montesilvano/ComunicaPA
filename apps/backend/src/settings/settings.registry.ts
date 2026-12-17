@@ -120,6 +120,9 @@ export const SETTING_DEFS = {
   'postalPosteTracking.cooldownMinutes': { type: 'number', default: 30 },
   // Invio "fermo": GlobalCom non lo dà consegnato e non lo aggiorna da N giorni → entra nella verifica Poste.
   'postalPosteTracking.staleDays': { type: 'number', default: 30 },
+  // Ricontrollo di una raccomandata ancora senza esito ogni N giorni: Poste
+  // regge circa 950 controlli al giorno (blocco dopo ~20 per ~30 minuti).
+  'postalPosteTracking.recheckDays': { type: 'number', default: 1 },
   'inad.test.purposeId': { type: 'string', default: '' },
   'inad.prod.purposeId': { type: 'string', default: '' },
   // Registro Imprese (PCAD-PDND, Unioncamere) — fonte del domicilio digitale

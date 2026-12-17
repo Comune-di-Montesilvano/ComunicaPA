@@ -54,6 +54,25 @@ export function latestPosteLetterCode(timeline: Array<{ at: string; registeredLe
   return best?.code ?? null;
 }
 
+/**
+ * Righe che il giro automatico controlla adesso (alias t = tracking, a =
+ * attempt, c = campagna). Stessa condizione per la coda e per «Da
+ * controllare adesso» della tab Motori: contare anche le righe scartate
+ * (già Consegnato per GlobalCom, posta semplice, SEND non più in consegna)
+ * dava un numero che non scendeva mai.
+ */
+const CRON_DUE_SQL = [
+  // delivered con next_check_at impostato = riverifica una tantum (righe
+  // valutate prima del flusso verifica+cookie, su dati ridotti di Poste).
+  "t.status IN ('pending', 'delivered')",
+  't.next_check_at <= now()',
+  "COALESCE(a.postal_status, '') <> 'Consegnato'",
+  POSTE_TRACKABLE_SERVICE_SQL,
+  // SEND: finché PN la dà in consegna, più un ultimo controllo dopo il
+  // cambio stato (backfillSend poi la chiude).
+  "(a.channel_type <> 'SEND' OR a.send_status = 'DELIVERING' OR t.last_checked_at IS NULL OR t.last_checked_at < COALESCE(a.send_status_updated_at, a.created_at))",
+].map((c) => `(${c})`).join(' AND ');
+
 const DISABLED_MESSAGE = 'Verifica consegna su Poste disattivata (Impostazioni → Postalizzazione)';
 
 export type CheckResult = PosteTrackingStatus | 'error' | 'blocked' | 'skipped';
@@ -127,6 +146,13 @@ export class PostePostalTrackingService {
   private lastTickChecks = 0;
   /** Sovrascrivibile nei test. */
   protected sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  /** Sovrascrivibile nei test: timer di ripresa a fine pausa (unref, non tiene vivo il processo). */
+  protected setResumeTimer = (fn: () => void, ms: number): ReturnType<typeof setTimeout> => {
+    const t = setTimeout(fn, ms);
+    t.unref?.();
+    return t;
+  };
+  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     @InjectRepository(PostalPosteTracking)
@@ -198,6 +224,17 @@ export class PostePostalTrackingService {
   private async staleDays(): Promise<number> {
     const d = Math.floor(Number(await this.settings.get<number>('postalPosteTracking.staleDays')));
     return Number.isFinite(d) && d > 0 ? d : 30;
+  }
+
+  /**
+   * Ogni quanto si ricontrolla una raccomandata ancora senza esito. Poste
+   * blocca dopo ~20 controlli per ~30 minuti (visto in produzione, anche a
+   * 15 s tra le chiamate): circa 950 controlli al giorno in tutto, meno
+   * delle righe in verifica. Gli errori di rete restano a un giorno.
+   */
+  private async recheckMs(): Promise<number> {
+    const d = Math.floor(Number(await this.settings.get<number>('postalPosteTracking.recheckDays')));
+    return (Number.isFinite(d) && d > 0 ? d : 1) * DAY_MS;
   }
 
   private async baseCooldownMs(): Promise<number> {
@@ -311,6 +348,7 @@ export class PostePostalTrackingService {
     const now = new Date();
     // Finestra di 90 giorni dalla notifica chiusa: il cron smette senza
     // chiamare Poste (il tasto manuale resta sempre disponibile).
+    const recheckMs = await this.recheckMs();
     if (mode === 'cron' && row.status === 'pending' && this.windowClosed(row, now)) {
       row.status = 'gave_up';
       row.nextCheckAt = null;
@@ -321,10 +359,10 @@ export class PostePostalTrackingService {
     // chiamata. Un tentativo bloccato/fallito non conta, si può riprovare.
     if (row.lastCheckedAt && !row.lastError && now.getTime() - row.lastCheckedAt.getTime() < MIN_RECHECK_MS) {
       if (mode === 'cron') {
-        // Il controllo del giorno l'ha già fatto qualcun altro (tasto/campagna):
-        // il giorno conta, prossimo controllo a 24 ore da quello.
+        // Il controllo l'ha già fatto qualcun altro (tasto/campagna): conta,
+        // prossimo controllo a recheckDays da quello.
         row.checkCount += 1;
-        const next = new Date(row.lastCheckedAt.getTime() + DAY_MS);
+        const next = new Date(row.lastCheckedAt.getTime() + recheckMs);
         if (row.status === 'pending' && this.windowClosed(row, next)) {
           row.status = 'gave_up';
           row.nextCheckAt = null;
@@ -374,7 +412,7 @@ export class PostePostalTrackingService {
       row.nextCheckAt = null;
     } else if (mode === 'cron') {
       // Il prossimo controllo cadrebbe oltre la finestra: questo era l'ultimo.
-      const next = new Date(now.getTime() + DAY_MS);
+      const next = new Date(now.getTime() + recheckMs);
       if (this.windowClosed(row, next)) {
         row.status = 'gave_up';
         row.nextCheckAt = null;
@@ -404,13 +442,7 @@ export class PostePostalTrackingService {
       .innerJoin(Campaign, 'c', 'c.id = r.campaign_id')
       // delivered con next_check_at impostato = riverifica una tantum (righe
       // valutate prima del flusso verifica+cookie, su dati ridotti di Poste).
-      .where("t.status IN ('pending', 'delivered')")
-      .andWhere('t.next_check_at <= now()')
-      .andWhere("COALESCE(a.postal_status, '') <> 'Consegnato'")
-      .andWhere(POSTE_TRACKABLE_SERVICE_SQL)
-      // SEND: finché PN la dà in consegna, più un ultimo controllo dopo il
-      // cambio stato (backfillSend poi la chiude).
-      .andWhere("(a.channel_type <> 'SEND' OR a.send_status = 'DELIVERING' OR t.last_checked_at IS NULL OR t.last_checked_at < COALESCE(a.send_status_updated_at, a.created_at))")
+      .where(CRON_DUE_SQL)
       .orderBy(NEVER_CHECKED_FIRST_SQL, 'ASC')
       .addOrderBy('t.last_checked_at', 'ASC', 'NULLS FIRST')
       .addOrderBy('t.created_at', 'ASC')
@@ -437,6 +469,15 @@ export class PostePostalTrackingService {
     this.blockedUntil = new Date(Date.now() + this.currentCooldownMs);
     this.consecutiveBlocks = 0;
     this.logger.warn(`Poste limita le richieste: verifica in pausa fino alle ${this.blockedUntil.toISOString()} (${Math.round(this.currentCooldownMs / 60_000)} min)`);
+    // Ripresa appena finisce la pausa, non al primo scatto del cron dopo
+    // (fino a 5 minuti persi a ogni pausa: con il blocco di Poste ogni ~20
+    // controlli erano un terzo del tempo utile). Il secondo di margine
+    // evita un tick che trova ancora blockedUntil nel futuro.
+    if (this.resumeTimer) clearTimeout(this.resumeTimer);
+    this.resumeTimer = this.setResumeTimer(() => {
+      this.resumeTimer = null;
+      void this.tick();
+    }, this.currentCooldownMs + 1000);
   }
 
   /**
@@ -623,9 +664,15 @@ export class PostePostalTrackingService {
   /** Salute della coda per la tab Motori: stesso ruolo di PostalStatusSyncService.getQueueHealth. */
   async getQueueHealth(): Promise<PosteQueueHealth> {
     const rows: Array<{ status: string; n: number; due: number }> = (await this.repo.query(
-      `SELECT status, COUNT(*)::int AS n,
-              COUNT(*) FILTER (WHERE status = 'pending' AND next_check_at <= now())::int AS due
-       FROM postal_poste_tracking GROUP BY status`,
+      `SELECT status, COUNT(*)::int AS n FROM postal_poste_tracking GROUP BY status`,
+    )) ?? [];
+    const dueRows: Array<{ due: number }> = (await this.repo.query(
+      `SELECT COUNT(*)::int AS due
+         FROM postal_poste_tracking t
+         JOIN notification_attempts a ON a.id = t.attempt_id
+         JOIN recipients r ON r.id = a.recipient_id
+         JOIN campaigns c ON c.id = r.campaign_id
+        WHERE ${CRON_DUE_SQL}`,
     )) ?? [];
     const by = (s: string) => rows.find((r) => r.status === s);
     return {
@@ -633,7 +680,7 @@ export class PostePostalTrackingService {
       processing: this.processing,
       blockedUntil: this.getBlockedUntil()?.toISOString() ?? null,
       pending: Number(by('pending')?.n ?? 0),
-      dueNow: Number(by('pending')?.due ?? 0),
+      dueNow: Number(dueRows[0]?.due ?? 0),
       delivered: Number(by('delivered')?.n ?? 0),
       returned: Number(by('returned')?.n ?? 0),
       gaveUp: Number(by('gave_up')?.n ?? 0),

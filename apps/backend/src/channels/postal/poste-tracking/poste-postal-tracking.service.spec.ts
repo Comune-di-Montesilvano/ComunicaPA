@@ -372,7 +372,7 @@ describe('PostePostalTrackingService', () => {
       client.track.mockResolvedValue(NOT_FOUND);
       await service.tick();
       const qb = repo.createQueryBuilder.mock.results[0].value;
-      expect(qb.andWhere).toHaveBeenCalledWith(POSTE_TRACKABLE_SERVICE_SQL);
+      expect(qb.where.mock.calls[0][0]).toContain(POSTE_TRACKABLE_SERVICE_SQL);
     });
 
     it('run di campagna: esclude le righe di posta semplice', async () => {
@@ -434,6 +434,39 @@ describe('PostePostalTrackingService', () => {
       expect(client.track).not.toHaveBeenCalled();
     });
 
+    it('ricontrollo di una raccomandata senza esito ogni recheckDays giorni (default 1)', async () => {
+      add(row({ id: 't1' }));
+      client.track.mockResolvedValue(NOT_FOUND);
+      const before = Date.now();
+      await service.tick();
+      expect(store.get('t1')!.nextCheckAt!.getTime() - before).toBeGreaterThanOrEqual(86_400_000 - 1000);
+      expect(store.get('t1')!.nextCheckAt!.getTime() - before).toBeLessThan(86_400_000 + 60_000);
+
+      settingsValues['postalPosteTracking.recheckDays'] = 3;
+      add(row({ id: 't2' }));
+      const t0 = Date.now();
+      await service.tick();
+      const next = store.get('t2')!.nextCheckAt!.getTime();
+      expect(next).toBeGreaterThanOrEqual(t0 + 3 * 86_400_000 - 1000);
+      expect(next).toBeLessThan(Date.now() + 3 * 86_400_000 + 1000);
+    });
+
+    it('a fine pausa il giro riparte subito, senza aspettare il cron dei 5 minuti', async () => {
+      add(row({ id: 't1' }), row({ id: 't2' }));
+      const timers: Array<{ fn: () => void; ms: number }> = [];
+      (service as any).setResumeTimer = (fn: () => void, ms: number) => { timers.push({ fn, ms }); return 0; };
+      client.track.mockRejectedValue(BLOCKED());
+      await service.tick();
+      expect(timers).toHaveLength(1);
+      expect(timers[0]!.ms).toBe(30 * 60_000 + 1000);
+
+      // Pausa scaduta: il timer lancia il giro, che riprende i controlli.
+      (service as any).blockedUntil = new Date(Date.now() - 1);
+      client.track.mockReset().mockResolvedValue(NOT_FOUND);
+      timers[0]!.fn();
+      await vi.waitFor(() => expect(client.track).toHaveBeenCalledTimes(2));
+    });
+
     it('pausa raddoppia a ogni nuovo blocco fino a 4 ore, si azzera al primo successo', async () => {
       add(row({ id: 't1' }));
       client.track.mockRejectedValue(BLOCKED());
@@ -489,14 +522,19 @@ describe('PostePostalTrackingService', () => {
 
   describe('salute della coda (tab Motori)', () => {
     it('conteggi per stato, dovuti adesso, pausa e ultimo giro', async () => {
-      repo.query.mockResolvedValue([
-        { status: 'pending', n: 120, due: 40 },
-        { status: 'delivered', n: 7, due: 0 },
-        { status: 'returned', n: 3, due: 0 },
-        { status: 'gave_up', n: 2, due: 0 },
-      ]);
+      repo.query.mockResolvedValueOnce([
+        { status: 'pending', n: 120 },
+        { status: 'delivered', n: 7 },
+        { status: 'returned', n: 3 },
+        { status: 'gave_up', n: 2 },
+      ]).mockResolvedValueOnce([{ due: 40 }]);
       (service as any).blockedUntil = new Date(Date.now() + 600_000);
       const h = await service.getQueueHealth();
+      // «Da controllare adesso» con gli stessi filtri del giro, non tutte le pending scadute.
+      const dueSql: string = repo.query.mock.calls[1][0];
+      expect(dueSql).toContain("COALESCE(a.postal_status, '') <> 'Consegnato'");
+      expect(dueSql).toContain(POSTE_TRACKABLE_SERVICE_SQL);
+      expect(dueSql).toContain("a.send_status = 'DELIVERING'");
       expect(h).toMatchObject({ enabled: true, pending: 120, dueNow: 40, delivered: 7, returned: 3, gaveUp: 2, processing: false, intervalSeconds: 15, activeCampaignRuns: 0 });
       expect(h.blockedUntil).not.toBeNull();
       expect(h.lastTickAt).toBeNull();
