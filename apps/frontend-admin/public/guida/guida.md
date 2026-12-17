@@ -473,6 +473,14 @@ Un oggetto SEND che supera i 134 caratteri solo dopo la sostituzione dei segnapo
 
 **Apri un ticket se:** il blocco cita un documento diverso da quello che stai inviando.
 
+### SEND: «Invio bloccato: … codice avviso pagoPA già usato»
+
+**Causa:** SEND accetta un avviso pagoPA (codice avviso con il codice fiscale dell'ente creditore) in una sola notifica: una seconda notifica con lo stesso avviso viene rifiutata come duplicata («Duplicated notification for creditorTaxId##noticeCode»). All'avvio, e quando rimetti in coda un destinatario fallito, il sistema controlla i codici avviso della colonna scelta nei dati di pagamento, senza limite di tempo, contro le notifiche SEND già partite o in coda di qualunque campagna, e contro gli altri destinatari della stessa campagna. Il messaggio elenca i destinatari coinvolti, il codice avviso e la campagna che lo usa già. All'avvio la campagna torna in bozza e nessuna notifica parte; con **Rimetti in coda** il destinatario resta fallito e il messaggio compare come motivo. Non contano gli invii di test, i destinatari con invio fallito o annullato e le notifiche annullate o rifiutate da SEND.
+
+**Soluzione:** di solito è un errore nel file: correggi il codice avviso del destinatario (ogni avviso deve avere il suo) oppure toglilo dalla campagna se la notifica è già partita con l'altra campagna.
+
+**Apri un ticket se:** il codice avviso indicato non compare nella campagna citata.
+
 ### SEND: «Impossibile avviare: … senza indirizzo fisico completo»
 
 **Causa:** SEND spedisce la raccomandata all'indirizzo fisico quando il destinatario non ha un domicilio digitale, quindi ogni destinatario deve avere via, comune e provincia (per l'estero via, comune e stato). All'avvio il sistema controlla tutti i destinatari: se ne manca anche uno, la campagna torna in bozza e nessuna notifica parte. Il messaggio dice quanti sono e ne elenca alcuni. Se le colonne indirizzo non sono mappate, il messaggio chiede di mapparle.
