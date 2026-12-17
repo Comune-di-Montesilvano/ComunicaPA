@@ -197,6 +197,43 @@ describe('CampaignsService', () => {
     );
   });
 
+  it('findAll aggiunge signatureState alle sole bozze SEND, dall\'ultima verifica firme', async () => {
+    const qb: any = {};
+    ['orderBy', 'andWhere'].forEach((m) => { qb[m] = jest.fn().mockReturnValue(qb); });
+    qb.getMany = jest.fn().mockResolvedValue([
+      { ...mockCampaign, id: 'send-awaiting', channelType: 'SEND' },
+      { ...mockCampaign, id: 'send-signed', channelType: 'SEND' },
+      { ...mockCampaign, id: 'send-unverified', channelType: 'SEND' },
+      { ...mockCampaign, id: 'send-running', channelType: 'SEND', status: CampaignStatus.RUNNING },
+      { ...mockCampaign, id: 'email-draft' },
+    ]);
+    mockCampaignRepo.createQueryBuilder.mockReturnValueOnce(qb);
+    const query = jest.fn().mockImplementation(async (sql: string, params: unknown[]) => {
+      expect(params).toEqual([['send-awaiting', 'send-signed', 'send-unverified']]);
+      if (sql.includes('signature_verification_jobs')) {
+        return [
+          { campaignId: 'send-awaiting', status: 'done', totalRows: 4, invalidCount: 2, unchecked: false },
+          { campaignId: 'send-signed', status: 'done', totalRows: 4, invalidCount: 0, unchecked: false },
+        ];
+      }
+      return [];
+    });
+    (mockCampaignRepo as any).query = query;
+    try {
+      const result = await service.findAll(ADMIN_REQUESTER);
+      const byId = Object.fromEntries(result.map((c) => [c.id, c.signatureState]));
+      expect(byId).toEqual({
+        'send-awaiting': 'awaiting',
+        'send-signed': 'signed',
+        'send-unverified': null,
+        'send-running': undefined,
+        'email-draft': undefined,
+      });
+    } finally {
+      delete (mockCampaignRepo as any).query;
+    }
+  });
+
   it('findOne returns campaign by id', async () => {
     const result = await service.findOne('uuid-1');
     expect(result).toEqual(mockCampaign);

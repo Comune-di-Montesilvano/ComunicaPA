@@ -1,6 +1,6 @@
 # ComunicaPA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-16_
+_Ultimo aggiornamento: 2026-12-17_
 
 ## Cos'è e chi lo usa
 
@@ -277,6 +277,8 @@ Se gli allegati li firma un collega (di solito il dirigente), chi ha creato la c
 1. Apri la bozza SEND e vai al **Passo 6**.
 2. Nel riquadro della verifica firma scegli il collega nel campo **Firmatario**. La scelta si salva subito.
 3. Il firmatario trova la bozza nella sua **Lista Campagne** e può aprire gli allegati, scaricare lo ZIP, firmare con Aruba e caricare i firmati.
+
+In **Lista Campagne** lo stato di una bozza SEND segue la verifica firma: **In attesa di firma** finché ci sono allegati non firmati validamente o è in corso una firma con Aruba, **Firmata, pronta** quando tutti gli allegati risultano firmati e la campagna si può avviare. Prima della verifica (o mentre riparte dopo una modifica) resta **Bozza**. Il filtro **Stato** permette di vedere solo le campagne in attesa di firma.
 
 Il firmatario si può cambiare o togliere (**Nessun firmatario**) finché la campagna è in bozza, ma non mentre è in corso una firma con Aruba. Lo possono scegliere solo chi ha creato la campagna e gli amministratori: gli altri vedono solo il nome del firmatario.
 

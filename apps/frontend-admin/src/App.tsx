@@ -132,6 +132,9 @@ const POSTAL_DELIVERY_PENDING_SENTINEL = '__POSTAL_DELIVERY_PENDING__';
 // significato, stesso colore ovunque compaia in UI (coerenza grafica).
 const STATUS_META: Record<string, { label: string; badge: string }> = {
   draft: { label: 'Bozza', badge: 'bg-secondary' },
+  // Stati derivati di una bozza SEND (campaignDisplayStatus): solo elenco campagne.
+  awaiting_signature: { label: 'In attesa di firma', badge: 'bg-warning text-dark' },
+  signed_ready: { label: 'Firmata, pronta', badge: 'bg-primary' },
   pending: { label: 'In attesa', badge: 'bg-secondary' },
   pending_review: { label: 'PEC da verificare', badge: 'bg-warning text-dark' },
   queued: { label: 'In coda', badge: 'bg-info' },
@@ -1414,6 +1417,8 @@ interface Campaign {
   canReadAttachments?: boolean;
   signerUsername?: string | null;
   signerDisplayName?: string | null;
+  // Solo elenco (findAll), bozze SEND: esito dell'ultima verifica firme.
+  signatureState?: 'awaiting' | 'signed' | null;
   totalRecipients: number;
   sentCount: number;
   failedCount: number;
@@ -1435,6 +1440,16 @@ interface Campaign {
   // membro creato), che con stato "draft" aggregato puntava a una campagna
   // già completata.
   groupActionMember?: Campaign;
+}
+
+// Stato mostrato in elenco: una bozza SEND diventa "In attesa di firma" /
+// "Firmata, pronta" in base all'ultima verifica firme. Mai usato per la
+// logica (Riprendi/Elimina/lancio guardano sempre `status`).
+function campaignDisplayStatus(c: Pick<Campaign, 'status' | 'signatureState'>): string {
+  if (c.status !== 'draft') return c.status;
+  if (c.signatureState === 'awaiting') return 'awaiting_signature';
+  if (c.signatureState === 'signed') return 'signed_ready';
+  return c.status;
 }
 
 interface Recipient {
@@ -9562,6 +9577,8 @@ export function App(): React.JSX.Element {
         groupMemberIds: sorted.map(m => m.id),
         groupChannels: Array.from(new Set(sorted.map(m => m.channelType))),
         groupActionMember: sorted.find(m => m.status === worstStatus),
+        // Bozza multicanale: lo stato firma è quello del membro SEND.
+        signatureState: sorted.find(m => m.channelType === 'SEND' && m.status === 'draft')?.signatureState ?? null,
       });
     }
 
@@ -9581,7 +9598,7 @@ export function App(): React.JSX.Element {
     }
 
     if (campaignStatusFilter) {
-      result = result.filter(c => c.status === campaignStatusFilter);
+      result = result.filter(c => campaignDisplayStatus(c) === campaignStatusFilter);
     }
 
     if (campaignAuthorFilter) {
@@ -10527,7 +10544,7 @@ export function App(): React.JSX.Element {
                             }}
                           >
                             <option value="">Stato: tutti</option>
-                            {Array.from(new Set(campaigns.map((c) => c.status)))
+                            {Array.from(new Set(campaigns.map(campaignDisplayStatus)))
                               .sort((a, b) => (STATUS_META[a]?.label ?? a).localeCompare(STATUS_META[b]?.label ?? b))
                               .map((st) => (
                                 <option key={st} value={st}>{STATUS_META[st]?.label ?? st}</option>
@@ -10704,7 +10721,7 @@ export function App(): React.JSX.Element {
                                     </td>
                                     <td className="text-center fw-bold" style={cellStyle}>{c.totalRecipients}</td>
                                     <td className="text-center" style={cellStyle}>
-                                      <StatusBadge status={c.status} />
+                                      <StatusBadge status={campaignDisplayStatus(c)} />
                                       {(c.status === 'running' || c.status === 'queued') && (
                                         <div className="small text-muted mt-1">{c.sentCount} / {c.totalRecipients}</div>
                                       )}

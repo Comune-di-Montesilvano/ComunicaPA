@@ -61,6 +61,7 @@ import { PostalPosteTracking } from '../entities/postal-poste-tracking.entity.js
 import { RemoteSignJob, RemoteSignJobStatus } from '../entities/remote-sign-job.entity.js';
 import { postalLegalOutcome, postalLegalOutcomeSql, POSTAL_GLOBALCOM_ERROR_SQL, isPostalLegalOutcome } from './postal-legal-outcome.util.js';
 import { POSTE_DELIVERED_BUCKET, formatLastMovement, isPosteDeliveredOverride, posteDeliveredSql, posteSummaryOf } from '../channels/postal/poste-tracking/poste-tracking-effective.util.js';
+import { campaignSignatureState, type CampaignSignatureState } from './campaign-signature-state.util.js';
 import { ATTACHMENT_DENIED_MESSAGE, canReadCampaignAttachments, canViewCampaign, logAttachmentDenied, visibleCampaignSql } from './campaign-access.util.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { OperatorDirectoryService } from '../operator-directory/operator-directory.service.js';
@@ -266,11 +267,51 @@ export class CampaignsService {
 
   // Bozze altrui escluse in SQL (visibleCampaignSql): stesso criterio di
   // canViewCampaign, che il CampaignAccessInterceptor applica al dettaglio.
-  findAll(requester: CampaignRequester): Promise<Campaign[]> {
+  async findAll(requester: CampaignRequester): Promise<Array<Campaign & { signatureState?: CampaignSignatureState | null }>> {
     const qb = this.campaignRepo.createQueryBuilder('c').orderBy('c.createdAt', 'DESC');
     const visible = visibleCampaignSql('c', requester);
     if (visible) qb.andWhere(visible.sql, visible.params);
-    return qb.getMany();
+    const campaigns = await qb.getMany();
+    const sendDraftIds = campaigns
+      .filter((c) => c.status === CampaignStatus.DRAFT && c.channelType === 'SEND')
+      .map((c) => c.id);
+    if (sendDraftIds.length === 0) return campaigns;
+    const states = await this.signatureStates(sendDraftIds);
+    return campaigns.map((c) => (states.has(c.id) ? { ...c, signatureState: states.get(c.id) ?? null } : c));
+  }
+
+  /**
+   * Stato firma delle bozze SEND per l'elenco (due query per tutte le
+   * bozze, non una per campagna). Regole in campaign-signature-state.util.ts.
+   */
+  private async signatureStates(campaignIds: string[]): Promise<Map<string, CampaignSignatureState | null>> {
+    const jobs: Array<{ campaignId: string; status: string; totalRows: number; invalidCount: number; unchecked: boolean }> =
+      await this.campaignRepo.query(
+        `SELECT j.campaign_id AS "campaignId", j.status, j.total_rows AS "totalRows", j.invalid_count AS "invalidCount",
+                EXISTS (SELECT 1 FROM recipients r
+                         WHERE r.campaign_id = j.campaign_id AND r.status = 'pending' AND r.signature_check IS NULL) AS unchecked
+           FROM (SELECT DISTINCT ON (campaign_id) campaign_id, status, total_rows, invalid_count
+                   FROM signature_verification_jobs
+                  WHERE campaign_id = ANY($1::uuid[])
+                  ORDER BY campaign_id, created_at DESC) j`,
+        [campaignIds],
+      );
+    const remoteActive: Array<{ campaignId: string }> = this.remoteSignJobRepo
+      ? await this.campaignRepo.query(
+        `SELECT DISTINCT campaign_id AS "campaignId" FROM remote_sign_jobs
+          WHERE campaign_id = ANY($1::uuid[]) AND status IN ('${RemoteSignJobStatus.QUEUED}', '${RemoteSignJobStatus.PROCESSING}')`,
+        [campaignIds],
+      )
+      : [];
+    const jobByCampaign = new Map(jobs.map((j) => [j.campaignId, j]));
+    const remoteSet = new Set(remoteActive.map((r) => r.campaignId));
+    return new Map(campaignIds.map((id) => {
+      const j = jobByCampaign.get(id);
+      return [id, campaignSignatureState({
+        remoteSignActive: remoteSet.has(id),
+        latestJob: j ? { status: j.status, totalRows: Number(j.totalRows), invalidCount: Number(j.invalidCount), unchecked: j.unchecked === true } : null,
+      })];
+    }));
   }
 
   async findOne(id: string): Promise<Campaign> {
