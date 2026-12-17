@@ -389,6 +389,16 @@ body.bo-shell {
   white-space: nowrap;
 }
 
+/* Dettaglio campagna: bottone «Lista Campagne» prima del nome, torna all'elenco. */
+.bo-topbar-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-right: 0.6rem;
+  vertical-align: middle;
+  font-weight: 600;
+}
+
 .bo-topbar-title ~ * {
   flex-shrink: 0;
 }
