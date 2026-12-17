@@ -883,6 +883,44 @@ describe('CampaignsService', () => {
       }
     });
 
+    it('codice avviso pagoPA già usato da un\'altra campagna SEND → bloccato prima di SEND (409 DUPLICATED), bozza', async () => {
+      const paymentConfig = { enabled: true, amountColumn: 'importo', amountType: 'euro', noticeNumberColumn: 'iuv', payeeFiscalCodeType: 'static', payeeFiscalCodeStatic: '00000000001' };
+      const tmpDir = fs.mkdtempSync(join(os.tmpdir(), 'comunicapa-iuv-'));
+      tmpDirRef.dir = tmpDir;
+      fs.writeFileSync(join(tmpDir, 'atto.pdf'), 'atto nuovo');
+      mockCampaignQb.execute.mockResolvedValueOnce({ affected: 1 });
+      mockCampaignRepo.findOneBy.mockResolvedValueOnce({
+        ...mockCampaign,
+        id: 'c-new',
+        channelType: 'SEND',
+        channelConfig: { protocolla: true, attachments: [{ key: 'doc', label: 'Atto' }], wizSingleMode: true, physicalAddressConfig: SEND_ADDRESS_CFG, paymentConfig },
+      });
+      mockSignatureVerificationService.verify.mockResolvedValue({ valid: true });
+      const extra = { doc: 'atto.pdf', iuv: '301000000000000001', importo: '10,00', ...SEND_ADDRESS_EXTRA };
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', extraData: extra }]);
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1' }]);
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', codiceFiscale: CF, extraData: extra }]);
+      mockRecipientRepo.find.mockResolvedValueOnce([{ id: 'r1', codiceFiscale: CF, extraData: extra }]);
+      // Campagna precedente: colonna con altro nome, codice con spazi.
+      mockRecipientRepo.query.mockImplementation(async (sql: string) => (sql.includes('noticeNumberColumn') ? [{
+        codice_fiscale: 'BNCLGU80A01H501X', full_name: null, email: null, pec: null,
+        extra_data: { IUV: '3010 0000 0000 0000 01', importo: '5' },
+        campaign_name: 'TARI 2025', channel_config: { paymentConfig: { ...paymentConfig, noticeNumberColumn: 'IUV' } },
+      }] : []));
+      try {
+        const result = await service.launch('c-new', ADMIN_REQUESTER);
+        expect(result.blocked).toBe(true);
+        expect(result.code).toBe('DUPLICATE_NOTICE_CODE');
+        expect(result.message).toContain(`${CF}: codice avviso 301000000000000001 già usato in «TARI 2025»`);
+        expect(mockCampaignRepo.update).toHaveBeenCalledWith({ id: 'c-new' }, { status: CampaignStatus.DRAFT });
+        const [, params] = mockRecipientRepo.query.mock.calls.find(([q]: [string]) => q.includes('noticeNumberColumn'))!;
+        expect(params).toEqual([['301000000000000001'], ['r1']]);
+      } finally {
+        mockRecipientRepo.query.mockReset().mockResolvedValue([]);
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
     it('oggetto SEND oltre 134 caratteri → rifiutato al lancio, bozza', async () => {
       mockCampaignQb.execute.mockResolvedValueOnce({ affected: 1 });
       mockCampaignRepo.findOneBy.mockResolvedValueOnce({

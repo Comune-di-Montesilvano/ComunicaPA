@@ -62,6 +62,7 @@ import { RemoteSignJob, RemoteSignJobStatus } from '../entities/remote-sign-job.
 import { postalLegalOutcome, postalLegalOutcomeSql, POSTAL_GLOBALCOM_ERROR_SQL, isPostalLegalOutcome } from './postal-legal-outcome.util.js';
 import { POSTE_DELIVERED_BUCKET, formatLastMovement, isPosteDeliveredOverride, posteDeliveredSql, posteSummaryOf } from '../channels/postal/poste-tracking/poste-tracking-effective.util.js';
 import { campaignSignatureState, type CampaignSignatureState } from './campaign-signature-state.util.js';
+import { findNoticeDuplicates, noticeDuplicatesMessage, type NoticeRow, type PreviousNotice } from './send-notice-duplicates.util.js';
 import { ATTACHMENT_DENIED_MESSAGE, canReadCampaignAttachments, canViewCampaign, logAttachmentDenied, visibleCampaignSql } from './campaign-access.util.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { OperatorDirectoryService } from '../operator-directory/operator-directory.service.js';
@@ -832,7 +833,7 @@ export class CampaignsService {
     launched: number;
     campaignId: string;
     blocked?: boolean;
-    code?: 'UNSIGNED_ATTACHMENTS' | 'DUPLICATE_ATTACHMENTS' | 'MISSING_PHYSICAL_ADDRESS';
+    code?: 'UNSIGNED_ATTACHMENTS' | 'DUPLICATE_ATTACHMENTS' | 'DUPLICATE_NOTICE_CODE' | 'MISSING_PHYSICAL_ADDRESS';
     invalidCount?: number;
     totalRows?: number;
     message?: string;
@@ -1004,6 +1005,18 @@ export class CampaignsService {
       throw new BadRequestException('No pending recipients — upload a CSV first');
     }
 
+    let noticeBlock: string | null;
+    try {
+      noticeBlock = await this.findSendNoticeDuplicates(campaign, recipients);
+    } catch (err) {
+      await this.campaignRepo.update({ id: campaignId }, { status: CampaignStatus.DRAFT });
+      throw err;
+    }
+    if (noticeBlock) {
+      await this.campaignRepo.update({ id: campaignId }, { status: CampaignStatus.DRAFT });
+      return { launched: 0, campaignId, blocked: true, code: 'DUPLICATE_NOTICE_CODE', message: noticeBlock };
+    }
+
     const addressBlock = this.checkSendPhysicalAddresses(campaign, recipients);
     if (addressBlock) {
       await this.campaignRepo.update({ id: campaignId }, { status: CampaignStatus.DRAFT });
@@ -1162,6 +1175,64 @@ export class CampaignsService {
 
     const duplicates = findDuplicateSends(current, previous);
     return duplicates.length > 0 ? duplicateSendsMessage(duplicates) : null;
+  }
+
+  /**
+   * Avviso pagoPA (creditorTaxId + noticeCode, stessa risoluzione di
+   * SendDispatchService) già usato da un'altra notifica SEND o ripetuto tra
+   * i destinatari da inviare → messaggio di blocco, altrimenti null (vedi
+   * send-notice-duplicates.util.ts). Nessuna finestra temporale: SEND rifiuta
+   * il doppione per sempre. Contano le righe partite o in coda (sent/queued)
+   * di campagne SEND non di prova, esclusa la notifica annullata/rifiutata.
+   */
+  private async findSendNoticeDuplicates(
+    campaign: Campaign,
+    recipients: Array<Pick<Recipient, 'id' | 'codiceFiscale' | 'extraData'> & Partial<Recipient>>,
+  ): Promise<string | null> {
+    if (campaign.channelType !== 'SEND') return null;
+    const paymentConfig = campaign.channelConfig?.['paymentConfig'] as PaymentConfig | undefined;
+    if (!paymentConfig?.enabled) return null;
+    const senderTaxId = (await this.settings.get<string>('send.senderTaxId')) || '';
+    const notice = (r: Recipient, cfg: PaymentConfig): { creditorTaxId: string; noticeCode: string } | null => {
+      const p = resolvePaymentData(r, cfg);
+      return p?.noticeCode && p.amountCents != null ? { creditorTaxId: p.creditorTaxId || senderTaxId, noticeCode: p.noticeCode } : null;
+    };
+    const current: NoticeRow[] = recipients.flatMap((r) => {
+      const n = notice(r as Recipient, paymentConfig);
+      return n ? [{ id: r.id, codiceFiscale: r.codiceFiscale, ...n }] : [];
+    });
+    if (current.length === 0) return null;
+    const rows: Array<{ codice_fiscale: string; full_name: string | null; email: string | null; pec: string | null; extra_data: Record<string, unknown>; campaign_name: string; channel_config: Record<string, unknown> }> = await this.recipientRepo.query(
+      `SELECT r.codice_fiscale, r.full_name, r.email, r.pec, r.extra_data, c.name AS campaign_name, c.channel_config
+         FROM recipients r
+         JOIN campaigns c ON c.id = r.campaign_id
+        WHERE c.channel_type = 'SEND'
+          AND c.is_test = false
+          AND c.channel_config->'paymentConfig'->>'enabled' = 'true'
+          AND r.status IN ('sent', 'queued')
+          AND r.id <> ALL($2::uuid[])
+          AND EXISTS (
+            SELECT 1 FROM jsonb_each_text(r.extra_data) kv
+             WHERE lower(trim(kv.key)) = lower(trim(c.channel_config->'paymentConfig'->>'noticeNumberColumn'))
+               AND regexp_replace(kv.value, '\\s', '', 'g') = ANY($1)
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM (
+              SELECT a.send_status, a.response_payload FROM notification_attempts a
+               WHERE a.recipient_id = r.id ORDER BY a.attempt_number DESC LIMIT 1
+            ) last
+             WHERE last.send_status IN ('CANCELLED', 'REFUSED')
+                OR last.response_payload ? 'cancellationRequestedAt'
+          )`,
+      [[...new Set(current.map((c) => c.noticeCode))], recipients.map((r) => r.id)],
+    );
+    const previous: PreviousNotice[] = rows.flatMap((row) => {
+      const cfg = row.channel_config?.['paymentConfig'] as PaymentConfig | undefined;
+      const n = cfg ? notice({ codiceFiscale: row.codice_fiscale, fullName: row.full_name, email: row.email, pec: row.pec, extraData: row.extra_data } as Recipient, cfg) : null;
+      return n ? [{ ...n, campaignName: row.campaign_name }] : [];
+    });
+    const duplicates = findNoticeDuplicates(current, previous);
+    return duplicates.length > 0 ? noticeDuplicatesMessage(duplicates) : null;
   }
 
   /**
@@ -2840,6 +2911,8 @@ export class CampaignsService {
     // bulk retry registra il messaggio come motivo del singolo scarto.
     const duplicate = await this.findSendDuplicates(campaign, [recipient]);
     if (duplicate) throw new BadRequestException(duplicate);
+    const noticeDuplicate = await this.findSendNoticeDuplicates(campaign, [recipient]);
+    if (noticeDuplicate) throw new BadRequestException(noticeDuplicate);
 
     const lastAttempt = await this.attemptRepo.findOne({
       where: { recipientId },
