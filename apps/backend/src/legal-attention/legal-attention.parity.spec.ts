@@ -43,7 +43,7 @@ const FIXTURES: Fixture[] = [
   { key: 'p-delivered', campaign: 'postalBool', attempts: [{ daysAgo: 50, postalStatus: 'Consegnato', postalDeliveryStatus: 'Consegnato' }], expected: null },
   { key: 'p-receipt-number', campaign: 'postalNumber', attempts: [{ daysAgo: 50, postalStatus: 'InLavorazione' }], expected: 'stale' },
   { key: 'p-deceased-resent', campaign: 'postalBool', resent: 'sent', attempts: [{ daysAgo: 3, postalStatus: 'Restituito', postalDeliveryStatus: 'Destinatario deceduto' }], expected: 'excluded' },
-  { key: 'p-deceased-resend-failed', campaign: 'postalBool', resent: 'failed', attempts: [{ daysAgo: 3, postalStatus: 'Restituito', postalDeliveryStatus: 'Destinatario deceduto' }], expected: 'blocking' },
+  { key: 'p-deceased-resend-failed', campaign: 'postalBool', resent: 'failed', attempts: [{ daysAgo: 3, postalStatus: 'Restituito', postalDeliveryStatus: 'Destinatario deceduto' }], expected: 'excluded' },
   { key: 'p-no-receipt', campaign: 'postalFalse', attempts: [{ daysAgo: 50, postalStatus: 'InLavorazione' }], expected: 'excluded' },
 ];
 
@@ -132,7 +132,8 @@ describe.skipIf(!process.env.DATABASE_URL)('legal-attention — parità TS/SQL s
         const c = CAMPAIGNS[f.campaign];
         const inPerimeter = isLegalAttentionCampaign({ channelType: c.channelType, channelConfig: { ...c.channelConfig }, isTest: false })
           && !['cancelled', 'skipped'].includes(f.recipientStatus ?? 'sent')
-          && f.resent !== 'sent';
+          // Reinvio fatto, anche fallito: l'eventuale nuovo reinvio parte dalla campagna di reinvio.
+          && f.resent !== 'sent' && f.resent !== 'failed';
         const last = attempts[attempts.length - 1];
         const first = attempts.reduce<Date | null>((min, a) => (!min || a.created_at < min ? a.created_at : min), null);
         const ts = inPerimeter

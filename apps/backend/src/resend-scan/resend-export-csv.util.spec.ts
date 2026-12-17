@@ -22,10 +22,12 @@ describe('buildResendExportCsv', () => {
   });
 
   it('riga già in un altro reinvio → nome della campagna al posto della scelta', () => {
-    const draft = buildResendExportCsv([item({ resendCampaign: { id: 'c1', name: 'TARI (Reinvio)', status: 'draft', sent: false } })]);
+    const draft = buildResendExportCsv([item({ resendCampaign: { id: 'c1', name: 'TARI (Reinvio)', status: 'draft', sent: false, failed: false } })]);
     expect(lines(draft)[1]!.endsWith('"Già in reinvio: TARI (Reinvio)"')).toBe(true);
-    const sent = buildResendExportCsv([item({ resendCampaign: { id: 'c1', name: 'TARI (Reinvio)', status: 'running', sent: true } })]);
+    const sent = buildResendExportCsv([item({ resendCampaign: { id: 'c1', name: 'TARI (Reinvio)', status: 'running', sent: true, failed: false } })]);
     expect(lines(sent)[1]!.endsWith('"Già rimandato: TARI (Reinvio)"')).toBe(true);
+    const failed = buildResendExportCsv([item({ resendCampaign: { id: 'c1', name: 'TARI (Reinvio)', status: 'completed', sent: false, failed: true } })]);
+    expect(lines(failed)[1]!.endsWith('"Reinvio fallito: TARI (Reinvio)"')).toBe(true);
   });
 
   it('impresa cessata esclusa, indirizzo estero, presso e valori mancanti', () => {

@@ -62,7 +62,7 @@ export interface ResendScanItemView {
   outcomeDetail: string | null;
   decision: ResendDecision | null;
   /** Campagna di reinvio che contiene già il destinatario (sent = partito), o null. */
-  resendCampaign: { id: string; name: string; status: string; sent: boolean } | null;
+  resendCampaign: { id: string; name: string; status: string; sent: boolean; failed: boolean } | null;
 }
 
 /** Etichetta, tono (classi Bootstrap) e spiegazione breve per esito. */

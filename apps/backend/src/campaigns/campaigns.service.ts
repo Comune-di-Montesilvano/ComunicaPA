@@ -3663,12 +3663,13 @@ export class CampaignsService {
         }
       }
 
-      // «Rimandato»: campagna di reinvio in cui la riga è partita davvero (la più recente).
+      // «Rimandato»: campagna di reinvio in cui la riga è stata inviata, anche
+      // con esito fallito (la più recente). Stessa regola di RESENT_EXISTS_SQL.
       const resentRows = ((await this.recipientRepo.query(
         `SELECT DISTINCT ON (r.id) r.id AS "recipientId", rc.id AS id, rc.name AS name
          FROM recipients r JOIN recipients rr ON ${RESEND_REF_INDEX_PREDICATE('rr')} AND rr.extra_data->>'${RESEND_REF_KEY}' = r.id::text
          JOIN campaigns rc ON rc.id = rr.campaign_id
-         WHERE r.id = ANY($1::uuid[]) AND rr.status = 'sent' AND rc.is_test = false
+         WHERE r.id = ANY($1::uuid[]) AND rr.status IN ('sent', 'failed') AND rc.is_test = false
          ORDER BY r.id, rr.created_at DESC`,
         [recipientIds],
       )) as Array<{ recipientId: string; id: string; name: string }> | undefined) ?? [];
