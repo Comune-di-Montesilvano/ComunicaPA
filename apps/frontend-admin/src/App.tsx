@@ -3058,6 +3058,7 @@ export function App(): React.JSX.Element {
   const [settPostalPosteIntervalSeconds, setSettPostalPosteIntervalSeconds] = useState('15');
   const [settPostalPosteCooldownMinutes, setSettPostalPosteCooldownMinutes] = useState('30');
   const [settPostalPosteStaleDays, setSettPostalPosteStaleDays] = useState('30');
+  const [settPostalPosteRecheckDays, setSettPostalPosteRecheckDays] = useState('1');
   const [settInadTestPurposeId, setSettInadTestPurposeId] = useState('');
   const [settInadProdPurposeId, setSettInadProdPurposeId] = useState('');
   const [settInadTesting, setSettInadTesting] = useState<'test' | 'prod' | null>(null);
@@ -3564,6 +3565,7 @@ export function App(): React.JSX.Element {
         setSettPostalPosteIntervalSeconds(String(s['postalPosteTracking.intervalSeconds'] ?? '15'));
         setSettPostalPosteCooldownMinutes(String(s['postalPosteTracking.cooldownMinutes'] ?? '30'));
         setSettPostalPosteStaleDays(String(s['postalPosteTracking.staleDays'] ?? '30'));
+        setSettPostalPosteRecheckDays(String(s['postalPosteTracking.recheckDays'] ?? '1'));
         setSettInadTestPurposeId(String(s['inad.test.purposeId'] ?? ''));
         setSettInadProdPurposeId(String(s['inad.prod.purposeId'] ?? ''));
         setSettRegistroImpreseTestPurposeId(String(s['registroImprese.test.purposeId'] ?? ''));
@@ -5105,6 +5107,7 @@ export function App(): React.JSX.Element {
     'postalPosteTracking.intervalSeconds': Number(settPostalPosteIntervalSeconds) || 15,
     'postalPosteTracking.cooldownMinutes': Number(settPostalPosteCooldownMinutes) || 30,
     'postalPosteTracking.staleDays': Number(settPostalPosteStaleDays) || 30,
+    'postalPosteTracking.recheckDays': Number(settPostalPosteRecheckDays) || 1,
     'inad.test.purposeId': settInadTestPurposeId,
     'inad.prod.purposeId': settInadProdPurposeId,
     'registroImprese.test.purposeId': settRegistroImpreseTestPurposeId,
@@ -6158,7 +6161,7 @@ export function App(): React.JSX.Element {
           <input className="form-check-input" type="checkbox" role="switch" id="postal_poste_tracking_enabled"
             checked={settPostalPosteTrackingEnabled} onChange={(e) => setSettPostalPosteTrackingEnabled(e.target.checked)} />
           <label className="form-check-label small fw-semibold" htmlFor="postal_poste_tracking_enabled">
-            Verifica consegna su tracking Poste Italiane per le raccomandate che GlobalCom dà come Non consegnate (controllo giornaliero, max 90 giorni) — salva con "Salva Impostazioni" in fondo alla pagina
+            Verifica consegna su tracking Poste Italiane per le raccomandate che GlobalCom dà come Non consegnate (controllo periodico, max 90 giorni) — salva con "Salva Impostazioni" in fondo alla pagina
           </label>
         </div>
         {settPostalPosteTrackingEnabled && (
@@ -6166,7 +6169,7 @@ export function App(): React.JSX.Element {
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               <label className="form-label small fw-semibold" htmlFor="postal_poste_interval">Pausa tra due chiamate a Poste (secondi)</label>
               <input id="postal_poste_interval" type="number" min={1} className="form-control form-control-sm" value={settPostalPosteIntervalSeconds} onChange={(e) => setSettPostalPosteIntervalSeconds(e.target.value)} />
-              <div className="form-text small">Poste blocca le richieste troppo ravvicinate (a 2 secondi blocca dopo circa 20 chiamate).</div>
+              <div className="form-text small">Poste blocca dopo circa 20 controlli per circa mezz'ora, anche con chiamate distanziate: allungare la pausa non aumenta i controlli al giorno.</div>
             </div>
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               <label className="form-label small fw-semibold" htmlFor="postal_poste_cooldown">Pausa quando Poste blocca (minuti)</label>
@@ -6177,6 +6180,11 @@ export function App(): React.JSX.Element {
               <label className="form-label small fw-semibold" htmlFor="postal_poste_stale">Verifica anche gli invii fermi da (giorni)</label>
               <input id="postal_poste_stale" type="number" min={1} className="form-control form-control-sm" value={settPostalPosteStaleDays} onChange={(e) => setSettPostalPosteStaleDays(e.target.value)} />
               <div className="form-text small">Oltre ai Non consegnati: invii che GlobalCom non dà consegnati e non aggiorna da questi giorni.</div>
+            </div>
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+              <label className="form-label small fw-semibold" htmlFor="postal_poste_recheck">Ricontrolla ogni (giorni)</label>
+              <input id="postal_poste_recheck" type="number" min={1} className="form-control form-control-sm" value={settPostalPosteRecheckDays} onChange={(e) => setSettPostalPosteRecheckDays(e.target.value)} />
+              <div className="form-text small">Raccomandate ancora senza esito. Poste regge circa 950 controlli al giorno: se le raccomandate in verifica sono di più, aumenta i giorni.</div>
             </div>
           </div>
         )}
