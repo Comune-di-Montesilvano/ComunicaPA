@@ -2,12 +2,13 @@
 // funzioni pure condivise tra lo store del wizard e la vista.
 
 import type { ManualRow } from './stores/wizard';
+import { stripHtmlTags } from './html-text';
 
 // Tiptap's editor.getHTML() always returns a non-empty shell (e.g. '<p></p>')
 // even when the user has deleted all content, so a plain truthiness check on
 // the HTML string is not enough to detect an "empty" body.
 export function isWizBodyEmpty(html: string): boolean {
-  const text = html.replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim();
+  const text = stripHtmlTags(html).replace(/&nbsp;/gi, ' ').trim();
   return text.length === 0;
 }
 
@@ -43,7 +44,7 @@ export function hasValidAttachmentPlaceholders(body: string, count: number): boo
 // structure"). Il conteggio sui tag HTML grezzi darebbe un falso positivo
 // (es. "<p>ttr</p>" sembra >= 10 caratteri ma il testo visibile è "ttr").
 export function wizPlainTextLength(html: string): number {
-  return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim().length;
+  return stripHtmlTags(html).replace(/&nbsp;/gi, ' ').trim().length;
 }
 
 export const APP_IO_MARKDOWN_MIN = 80;

@@ -7,6 +7,7 @@ import { TemplateEditor } from '../components/TemplateEditor';
 import { errorMessage } from '../error-message';
 import type { TemplateItem } from '../stores/app-config';
 import { ChannelBadge } from '../ui/badges';
+import { stripHtmlTags } from '../html-text';
 
 /**
  * Template: elenco (da `config.templates`, ricaricato con
@@ -42,7 +43,7 @@ export function TemplateView() {
     md = md.replace(/<li>(.*?)<\/li>/gi, '- $1\n');
     md = md.replace(/<\/?[ou]l[^>]*>/gi, '\n');
     // Rimuove qualsiasi tag HTML residuo
-    md = md.replace(/<[^>]*>/g, '');
+    md = stripHtmlTags(md);
     // Pulisce ritorni a capo consecutivi
     md = md.replace(/\n{3,}/g, '\n\n');
     return md.trim();
