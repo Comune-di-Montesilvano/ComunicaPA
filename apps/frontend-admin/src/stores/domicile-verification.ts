@@ -42,7 +42,7 @@ export interface DomicileVerificationJobSummary {
   createdBy: string | null;
 }
 
-export function useDomicileVerificationStore(apiFetch: ApiFetch, ioServices: IoService[]) {
+export function useDomicileVerificationStore(apiFetch: ApiFetch, ioServices: IoService[], token: string | null) {
   const [domicileVerifFile, setDomicileVerifFile] = useState<File | null>(null);
   const [domicileVerifHasHeaders, setDomicileVerifHasHeaders] = useState(true);
   const [domicileVerifHeaders, setDomicileVerifHeaders] = useState<string[]>([]);
@@ -88,7 +88,8 @@ export function useDomicileVerificationStore(apiFetch: ApiFetch, ioServices: IoS
   };
 
   useEffect(() => {
-    if (!domicileVerifJobId) return;
+    // Da sloggati niente polling: un 401 tardivo chiuderebbe la sessione aperta subito dopo.
+    if (!token || !domicileVerifJobId) return;
     if (domicileVerifStatus?.status === 'done' || domicileVerifStatus?.status === 'failed' || domicileVerifStatus?.status === 'cancelled') return;
     const timer = setInterval(async () => {
       try {
@@ -102,7 +103,7 @@ export function useDomicileVerificationStore(apiFetch: ApiFetch, ioServices: IoS
     }, 5000);
     return () => clearInterval(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch* non memoizzata: in deps rifarebbe il timer a ogni render; il trigger sono i valori elencati
-  }, [domicileVerifJobId, domicileVerifStatus?.status]);
+  }, [token, domicileVerifJobId, domicileVerifStatus?.status]);
 
   return {
     domicileVerifFile, setDomicileVerifFile, domicileVerifHasHeaders, setDomicileVerifHasHeaders,

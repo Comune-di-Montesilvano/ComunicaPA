@@ -59,7 +59,7 @@ export function App(): React.JSX.Element {
   const fetchPostalProviders = config.reloadPostalProviders;
   // Verifica Domicili: tracciato, job aperto e storico sopravvivono alla vista
   // (il polling del job prosegue anche fuori vista).
-  const domicileVerif = useDomicileVerificationStore(apiFetch, ioServices);
+  const domicileVerif = useDomicileVerificationStore(apiFetch, ioServices, token);
   // Impostazioni: moduli non salvati ed esiti sopravvivono all'uscita dalla vista.
   const settings = useSettingsStore(apiFetch, token, role, config);
   // Clic su una voce che porta alla route già aperta (la route non cambia):

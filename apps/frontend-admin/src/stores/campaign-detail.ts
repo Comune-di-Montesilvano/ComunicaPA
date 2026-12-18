@@ -515,7 +515,8 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
   // Polling avanzamento solo per la campagna aperta: cleanup su cambio
   // campagna/fine run; qualunque errore (401, 4xx/5xx, rete) ferma il timer.
   useEffect(() => {
-    if (!posteRun?.running || posteRun.campaignId !== selectedCampaignId) return;
+    // Da sloggati niente polling: un 401 tardivo chiuderebbe la sessione aperta subito dopo.
+    if (!token || !posteRun?.running || posteRun.campaignId !== selectedCampaignId) return;
     const campaignId = posteRun.campaignId;
     let stopped = false;
     // Un tick alla volta: se una GET dura più dell'intervallo, due tick
@@ -555,12 +556,12 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
     }, 3000);
     return () => { stopped = true; clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [posteRun?.running, posteRun?.campaignId, selectedCampaignId]);
+  }, [token, posteRun?.running, posteRun?.campaignId, selectedCampaignId]);
 
   // Polling stato job async — si ferma da solo a DONE/FAILED, poi aggiorna
   // una volta i pannelli campagna (stesso pattern verifica bulk App IO/INAD).
   useEffect(() => {
-    if (!retryBulkJobId) return;
+    if (!token || !retryBulkJobId) return;
     if (retryBulkStatus?.status === 'done' || retryBulkStatus?.status === 'failed') return;
     const timer = setInterval(async () => {
       try {
@@ -577,7 +578,7 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
     }, 2000);
     return () => clearInterval(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
-  }, [retryBulkJobId, retryBulkStatus?.status, selectedCampaignId]);
+  }, [token, retryBulkJobId, retryBulkStatus?.status, selectedCampaignId]);
 
   // Nome della campagna in memoria (breadcrumb e titolo della scheda).
   const campaignName = campaign ? campaign.name : null;

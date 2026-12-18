@@ -991,7 +991,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   const wizAccess = wizCampaignAccess && wizCampaignAccess.campaignId === wizCampaignId ? wizCampaignAccess : null;
 
   useEffect(() => {
-    if (!(wizChannel === 'SEND' && !wizSingleMode && wizCampaignId && wizStep === 6)) return;
+    // Da sloggati niente polling: un 401 tardivo chiuderebbe la sessione aperta subito dopo.
+    if (!token || !(wizChannel === 'SEND' && !wizSingleMode && wizCampaignId && wizStep === 6)) return;
     let cancelled = false;
     // Il job parte di norma all'upload allegati dello step 5, ma una bozza
     // con allegati già sul server senza upload dal wizard (campagna da
@@ -1017,7 +1018,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     const interval = setInterval(poll, 3000);
     return () => { cancelled = true; clearInterval(interval); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
-  }, [wizChannel, wizSingleMode, wizCampaignId, wizStep]);
+  }, [token, wizChannel, wizSingleMode, wizCampaignId, wizStep]);
 
   const handleWizValidation = async () => {
     setWizPreviewIndex(0);
