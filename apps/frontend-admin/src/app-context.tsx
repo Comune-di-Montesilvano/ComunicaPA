@@ -10,6 +10,7 @@ import type { AppConfig } from './stores/app-config';
 import type { CampaignDetailStore } from './stores/campaign-detail';
 import type { CampaignsStore } from './stores/campaigns';
 import type { ViewMemory } from './stores/view-memory';
+import type { WizardStore } from './stores/wizard';
 
 /**
  * Epoca di navigazione: `captureEpoch()` ricorda il valore attuale e la
@@ -72,6 +73,7 @@ export interface AppContextValue {
    * Store creati una volta in App, vivi anche a vista smontata. Oggetti nuovi
    * a ogni render di App (non memoizzati): il contesto cambia con loro.
    */
+  wizard: WizardStore;
   detail: CampaignDetailStore;
   campaignsStore: CampaignsStore;
   memory: ViewMemory;
