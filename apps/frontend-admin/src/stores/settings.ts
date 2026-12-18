@@ -66,6 +66,8 @@ export function useSettingsStore(apiFetch: ApiFetch, token: string | null, role:
   const [editingIoService, setEditingIoService] = useState<IoService | null>(null);
 
   const [settSendEnvironment, setSettSendEnvironment] = useState<'collaudo' | 'produzione'>('collaudo');
+  // SEND → tassonomie: codice scelto da aggiungere all'elenco.
+  const [settAddTaxonomyCode, setSettAddTaxonomyCode] = useState('');
   const [settSendTestBaseUrl, setSettSendTestBaseUrl] = useState('https://api.uat.notifichedigitali.it');
   const [settSendTestApiKey, setSettSendTestApiKey] = useState('');
   const [settSendTestLookupApiKey, setSettSendTestLookupApiKey] = useState('');
@@ -396,7 +398,7 @@ export function useSettingsStore(apiFetch: ApiFetch, token: string | null, role:
     setNewSvcApiKeyPrimaria, newSvcApiKeySecondaria, setNewSvcApiKeySecondaria, newSvcCodiceCatalogo,
     setNewSvcCodiceCatalogo, newSvcIsDefault, setNewSvcIsDefault, showNewSvcForm, setShowNewSvcForm,
     ioTestCf, setIoTestCf, ioTestBusyId, setIoTestBusyId, ioTestMsg, setIoTestMsg, editingIoService,
-    setEditingIoService, settSendEnvironment, setSettSendEnvironment, settSendTestBaseUrl,
+    setEditingIoService, settSendEnvironment, setSettSendEnvironment, settAddTaxonomyCode, setSettAddTaxonomyCode, settSendTestBaseUrl,
     setSettSendTestBaseUrl, settSendTestApiKey, setSettSendTestApiKey, settSendTestLookupApiKey,
     setSettSendTestLookupApiKey, settSendTestPurposeId, setSettSendTestPurposeId, settSendTestGroup,
     setSettSendTestGroup, settSendSenderTaxId, setSettSendSenderTaxId, settSendRequireSignedAttachments,

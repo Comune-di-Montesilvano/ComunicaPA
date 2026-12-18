@@ -59,10 +59,7 @@ const SETTINGS_NAV: Array<SettingsNavSection | SettingsNavItem> = [
  * attiva viene sempre dalla route.
  */
 export function SettingsView() {
-  const { apiFetch, route, navigate, backendStatus, config, settings, wizard } = useApp();
-
-  // Codice da aggiungere alle tassonomie SEND: stato del wizard, come prima dello split.
-  const { wizAddTaxonomyCode, setWizAddTaxonomyCode } = wizard;
+  const { apiFetch, route, navigate, backendStatus, config, settings } = useApp();
   const {
     settEntityName, setSettEntityName, settSubtitle, setSettSubtitle, settLogoValue, setSettLogoValue,
     settFaviconValue, setSettFaviconValue, setEditingMailConfig, settSendEnvironment, setSettSendEnvironment,
@@ -111,6 +108,7 @@ export function SettingsView() {
     settProtoCodiceAmministrazione, setSettProtoCodiceAmministrazione, settProtoUnitaOrganizzativa,
     setSettProtoUnitaOrganizzativa, settProtoMittenteDenominazione, setSettProtoMittenteDenominazione,
     settingsSavedMessage, setSettingsSavedMessage, buildSettingsPayload, fetchEngines,
+    settAddTaxonomyCode, setSettAddTaxonomyCode,
   } = settings;
 
   // Scheda dall'indirizzo (/impostazioni/:tab).
@@ -781,7 +779,7 @@ export function SettingsView() {
                         className="form-select form-select-sm"
                         style={{ maxWidth: 340 }}
                         value={settSendEntityType}
-                        onChange={(e) => { setSettSendEntityType(e.target.value); setWizAddTaxonomyCode(''); }}
+                        onChange={(e) => { setSettSendEntityType(e.target.value); setSettAddTaxonomyCode(''); }}
                       >
                         <option value="">-- Seleziona tipologia ente --</option>
                         {SEND_ENTITY_TYPES.map(et => (
@@ -800,8 +798,8 @@ export function SettingsView() {
                       <div className="d-flex gap-2 mb-3">
                         <SearchableSelect
                           className="form-select form-select-sm"
-                          value={wizAddTaxonomyCode}
-                          onChange={setWizAddTaxonomyCode}
+                          value={settAddTaxonomyCode}
+                          onChange={setSettAddTaxonomyCode}
                           placeholder="-- Scegli tassonomia da elenco ufficiale --"
                           options={SEND_TAXONOMY_CATALOG
                             .filter(t => !settSendEntityType || t.entityType === settSendEntityType)
@@ -811,24 +809,24 @@ export function SettingsView() {
                         <button
                           type="button"
                           className="btn btn-outline-primary btn-sm text-nowrap"
-                          disabled={!wizAddTaxonomyCode}
+                          disabled={!settAddTaxonomyCode}
                           onClick={() => {
-                            const entry = SEND_TAXONOMY_CATALOG.find(t => t.code === wizAddTaxonomyCode);
+                            const entry = SEND_TAXONOMY_CATALOG.find(t => t.code === settAddTaxonomyCode);
                             if (!entry) return;
                             if (settSendTaxonomies.some(row => row.code === entry.code)) {
-                              setWizAddTaxonomyCode('');
+                              setSettAddTaxonomyCode('');
                               return;
                             }
                             setSettSendTaxonomies(prev => [...prev, { code: entry.code, label: entry.title }]);
-                            setWizAddTaxonomyCode('');
+                            setSettAddTaxonomyCode('');
                           }}
                         >
                           + Aggiungi da elenco
                         </button>
                       </div>
-                      {wizAddTaxonomyCode && (
+                      {settAddTaxonomyCode && (
                         <div className="form-text small text-muted mb-2">
-                          {SEND_TAXONOMY_CATALOG.find(t => t.code === wizAddTaxonomyCode)?.description}
+                          {SEND_TAXONOMY_CATALOG.find(t => t.code === settAddTaxonomyCode)?.description}
                         </div>
                       )}
                       <div className="form-text small text-muted mb-2">

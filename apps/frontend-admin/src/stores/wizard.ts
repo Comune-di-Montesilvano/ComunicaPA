@@ -236,8 +236,6 @@ function useWizardCore(deps: WizardStoreDeps) {
   const [wizPaymentPayeeStatic, setWizPaymentPayeeStatic] = useState('');
   const [wizPaymentPayeeCol, setWizPaymentPayeeCol] = useState('');
 
-  const [wizAddTaxonomyCode, setWizAddTaxonomyCode] = useState('');
-
   // Applica al wizard il testo di un CSV (intestazioni, righe, mappature
   // indovinate o salvate). Sincrona: loadDraft la chiama solo dopo aver
   // ricontrollato l'epoca, senza await in mezzo alle scritture di stato.
@@ -891,7 +889,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     setWizPaymentAmountCol, wizPaymentAmountType, setWizPaymentAmountType, wizPaymentNoticeCol,
     setWizPaymentNoticeCol, wizPaymentDueDateCol, setWizPaymentDueDateCol, wizPaymentPayeeType,
     setWizPaymentPayeeType, wizPaymentPayeeStatic, setWizPaymentPayeeStatic, wizPaymentPayeeCol,
-    setWizPaymentPayeeCol, wizAddTaxonomyCode, setWizAddTaxonomyCode, wizCampaignAccess,
+    setWizPaymentPayeeCol, wizCampaignAccess,
     setWizCampaignAccess, wizCampaignAccessReload, setWizCampaignAccessReload, wizGenerationRef,
     wizSavedAfterLeavingRef, applyCsvText, resetWizard, prefillWizardFrom, loadDraft,
     assignWizCampaignId, releaseLaunchedDraft,
