@@ -5,6 +5,8 @@
 // per i titoli usati qui (lettere, numeri, spazi, punteggiatura semplice).
 // scripts/check-guida.mjs verifica che ogni ancora citata nel codice esista.
 
+import type { View } from './routes';
+
 export const GUIDA_URL = '/guida/guida.md';
 
 export function guidaSlug(heading: string): string {
@@ -32,7 +34,7 @@ export function guidaSections(markdown: string): Array<{ id: string; title: stri
 
 // Sezione della guida aperta dal bottone "?" della topbar, per vista.
 // Le viste senza voce aprono la guida dall'inizio.
-export const GUIDA_PER_VISTA: Record<string, string> = {
+export const GUIDA_PER_VISTA: Partial<Record<View, string>> = {
   dashboard: 'gestire-le-notifiche-senza-esito-legale',
   'invio-massivo': 'seguire-lo-stato-di-una-campagna',
   'campaign-detail': 'seguire-lo-stato-di-una-campagna',
