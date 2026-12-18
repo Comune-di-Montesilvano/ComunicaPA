@@ -7,6 +7,7 @@ import type { ApiFetch } from './api';
 import type { NavIntent, NavOrigin, Tri } from './navigation';
 import type { Route, View } from './routes';
 import type { AppConfig } from './stores/app-config';
+import type { ViewMemory } from './stores/view-memory';
 
 /**
  * Epoca di navigazione: `captureEpoch()` ricorda il valore attuale e la
@@ -65,6 +66,11 @@ export interface AppContextValue {
   guidaLink(anchor: string): ReactNode;
   /** Solo valori salvati: i moduli di Impostazioni non ci arrivano prima di "Salva". */
   config: AppConfig;
+  /**
+   * Store creati una volta in App, vivi anche a vista smontata. Oggetti nuovi
+   * a ogni render di App (non memoizzati): il contesto cambia con loro.
+   */
+  memory: ViewMemory;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);

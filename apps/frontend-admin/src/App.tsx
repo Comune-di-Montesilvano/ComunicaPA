@@ -46,7 +46,7 @@ import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO,
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
 import { sendTaxonomyLabel } from './send-taxonomy';
-import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scopedFiltersForChannel, type SearchFacets } from './notification-search-filters';
+import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scopedFiltersForChannel } from './notification-search-filters';
 import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from './send-recipient-status';
 import { useBackdropClose } from './backdrop-close';
 import { API_BASE, ADMIN_API_BASE, ApiAuthError, createApiFetch, type ApiFetch } from './api';
@@ -59,6 +59,7 @@ import {
   formatExternalErrorMessage, isValidEmailFormat, resolvePostalContract, isJwtExpired,
   DEFAULT_BRAND_NAME,
 } from './format';
+import { useViewMemory } from './stores/view-memory';
 import { ChannelBadge, StatusBadge, SendStatusBadge, SendStatusSinceCell, PostalDeliveryStatusBadge } from './ui/badges';
 
 // ---------------------------------------------------------------------------
@@ -124,17 +125,6 @@ type PhysicalAddressConfigColumns = {
   provinceColumn?: string;
   countryColumn?: string;
 };
-
-/** Riga del Registro Attività (GET admin/audit-logs). */
-interface AuditLogRow {
-  id: string;
-  campaignId: string | null;
-  campaignName: string | null;
-  operator: string;
-  action: string;
-  details: Record<string, unknown> | null;
-  createdAt: string;
-}
 
 /** Stato di un motore di invio per canale (GET admin/engines). */
 interface EngineStatus {
@@ -1413,31 +1403,22 @@ export function App(): React.JSX.Element {
   const [brandName, setBrandName] = useState<string>(DEFAULT_BRAND_NAME);
   const [brandSubtitle, setBrandSubtitle] = useState<string>('Amministrazione & Gestione Invii');
 
-  const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
-  const [auditTotal, setAuditTotal] = useState(0);
-  const [auditPage, setAuditPage] = useState(1);
-  const [auditSearch, setAuditSearch] = useState('');
-  const [auditLoading, setAuditLoading] = useState(false);
+  // Filtri, pagina e risultati delle viste che sopravvivono a Indietro/Avanti.
+  const memory = useViewMemory();
+  const {
+    auditLogs, setAuditLogs, auditTotal, setAuditTotal, auditPage, setAuditPage, auditSearch, setAuditSearch,
+    auditLoading, setAuditLoading,
+  } = memory.audit;
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchCampaignId, setSearchCampaignId] = useState('');
-  const [searchChannel, setSearchChannel] = useState('');
-  // Tassonomia e Stato SEND: solo con canale Tutti o SEND (vedi notification-search-filters.ts).
-  const [searchTaxonomy, setSearchTaxonomy] = useState('');
-  const [searchSendStatus, setSearchSendStatus] = useState('');
-  const [searchStatus, setSearchStatus] = useState('');
-  // Valori presenti e conteggi delle tendine, sugli altri filtri attivi.
-  const [searchFacets, setSearchFacets] = useState<SearchFacets | null>(null);
-  const [searchPosteVerification, setSearchPosteVerification] = useState('');
-  const [searchDateFrom, setSearchDateFrom] = useState('');
-  const [searchDateTo, setSearchDateTo] = useState('');
-  const [searchPage, setSearchPage] = useState(1);
+  const {
+    searchQuery, setSearchQuery, searchCampaignId, setSearchCampaignId, searchChannel, setSearchChannel,
+    searchTaxonomy, setSearchTaxonomy, searchSendStatus, setSearchSendStatus, searchStatus, setSearchStatus,
+    searchFacets, setSearchFacets, searchPosteVerification, setSearchPosteVerification, searchDateFrom,
+    setSearchDateFrom, searchDateTo, setSearchDateTo, searchPage, setSearchPage, searchAuthor,
+    setSearchAuthor, searchOperators, setSearchOperators, searchResults, setSearchResults, searchTotal,
+    setSearchTotal, searchLoading, setSearchLoading,
+  } = memory.notificationSearch;
   const SEARCH_PAGE_SIZE = 20;
-  const [searchAuthor, setSearchAuthor] = useState('');
-  const [searchOperators, setSearchOperators] = useState<Array<{ username: string; displayName: string }>>([]);
-  const [searchResults, setSearchResults] = useState<Array<{ recipientId: string; campaignId: string; campaignName: string; codiceFiscale: string; fullName: string | null; channelType: string; status: string; createdAt: string; posteVerificationStatus?: string | null; sendStatus?: string | null }>>([]);
-  const [searchTotal, setSearchTotal] = useState(0);
-  const [searchLoading, setSearchLoading] = useState(false);
   const [notifDetail, setNotifDetail] = useState<{
     recipient: { id: string; codiceFiscale: string; fullName: string | null; email: string | null; pec: string | null; status: string; physicalAddress: { address: string; municipality: string; zip?: string; province?: string; foreignState?: string | null } | null; externalId?: string | null };
     campaign: { id: string; name: string; channelType: string; postalServiceType?: string | null; postalReturnReceipt?: boolean };
@@ -1531,92 +1512,16 @@ export function App(): React.JSX.Element {
   const [domicileVerifJobs, setDomicileVerifJobs] = useState<DomicileVerificationJobSummary[]>([]);
   const [domicileVerifJobsLoading, setDomicileVerifJobsLoading] = useState(false);
 
-  // ── Verifica Anagrafica (Cerca Domicilio) — indipendente dal pannello massivo sopra ──
-  const [domicilioCf, setDomicilioCf] = useState('');
-  const [domicilioValidationError, setDomicilioValidationError] = useState<string | null>(null);
-  const [domicilioLoading, setDomicilioLoading] = useState(false);
-  const [domicilioForzaImpresa, setDomicilioForzaImpresa] = useState(false);
-  const [domicilioResult, setDomicilioResult] = useState<{
-    codiceFiscale: string;
-    registroImprese?: {
-      success: boolean; found: boolean; pec?: string; denominazione?: string; message?: string;
-      data?: {
-        sede: {
-          denominazione?: string; formaGiuridica?: string; cFiscale?: string; partitaIva?: string;
-          cciaa?: string; nRea?: string; dtIscrizioneRi?: string; dtAttoCostituzione?: string; pec?: string;
-          indirizzo?: { comune?: string; provincia?: string; toponimo?: string; via?: string; nCivico?: string; cap?: string; frazione?: string };
-          statoImpresa?: string; dtCancellazione?: string; causaleCessazione?: string;
-          fonte?: string; descrizioneTipoSoggetto?: string; descrizioneTipoImpresa?: string;
-        };
-        attivita: { esercitata?: string; secondaria?: string; prevalente?: string; ateco: Array<{ codice?: string; descrizione?: string; importanza?: string }>; dtInizioAttivitaImpresa?: string };
-        persone: Array<{ nome?: string; cognome?: string; cFiscale?: string; dataNascita?: string; rappresentante: boolean; cariche: string[]; poteri: string[] }>;
-        localizzazioni: Array<{
-          tipo?: string; sottoTipi: string[]; dataApertura?: string;
-          indirizzo?: { comune?: string; provincia?: string; toponimo?: string; via?: string; nCivico?: string; cap?: string; frazione?: string };
-          attivitaEsercitata?: string; ateco: Array<{ codice?: string; descrizione?: string; importanza?: string }>;
-        }>;
-        soci: Array<{ denominazione?: string; cFiscale?: string; diritto?: string }>;
-        statuto: {
-          durataSocieta?: string; sistemaAmministrazione?: string; formeAmministrative: string[]; collegioSindacale?: { effettivi?: string; supplenti?: string };
-          tipoProroga?: string; nAnniProrogaTacita?: string; dtPrimoEsercizio?: string; soggettoControlloContabile?: string;
-        };
-        patrimonio?: { valuta?: string; deliberato?: string; sottoscritto?: string; versato?: string };
-        valoreNominaleConferimenti?: { valuta?: string; ammontare?: string };
-      };
-    };
-    inad?: { success: boolean; found: boolean; digitalAddress?: Array<{ digitalAddress: string; practicedProfession?: string }>; message?: string };
-    appIo?: { success: boolean; active: boolean; message: string };
-    anpr?: {
-      success: boolean;
-      found: boolean;
-      generalita?: {
-        cognome?: string; nome?: string; sesso?: string; dataNascita?: string;
-        codiceFiscale?: { codFiscale?: string; validitaCF?: string };
-        luogoNascita?: { comune?: { nomeComune?: string; siglaProvinciaIstat?: string; siglaProvincia?: string; provincia?: string }; localita?: { descrizioneLocalita?: string; descrizioneStato?: string } };
-        soggettoAIRE?: string;
-      };
-      idANPR?: string;
-      residenza?: Array<{
-        dataDecorrenzaResidenza?: string;
-        indirizzo?: { cap?: string; comune?: { nomeComune?: string; siglaProvinciaIstat?: string; siglaProvincia?: string; provincia?: string }; toponimo?: { specie?: string; denominazioneToponimo?: string }; numeroCivico?: { numero?: string; lettera?: string } };
-        localitaEstera?: {
-          consolato?: { descrizioneConsolato?: string };
-          indirizzoEstero?: { cap?: string; localita?: { descrizioneLocalita?: string; descrizioneStato?: string }; toponimo?: { denominazione?: string; numeroCivico?: string } };
-        };
-      }>;
-      infoSoggettoEnte?: Array<{ chiave?: string; valore?: string; valoreTesto?: string; valoreData?: string; dettaglio?: string }>;
-      message?: string;
-    };
-    anprEsistenzaInVita?: { success: boolean; dataDecesso?: string; message?: string };
-  } | null>(null);
-
-  // ── Helper "Non hai il codice fiscale?" — ricerca ANPR C002 per anagrafica ──
-  const [domicilioAnagraficaOpen, setDomicilioAnagraficaOpen] = useState(false);
-  const [domicilioAnagraficaForm, setDomicilioAnagraficaForm] = useState({
-    cognome: '', nome: '', sesso: '', dataNascita: '', comuneNascita: '', provinciaNascita: '', motivoRichiesta: '',
-  });
-  const [domicilioAnagraficaLoading, setDomicilioAnagraficaLoading] = useState(false);
-  const [domicilioAnagraficaError, setDomicilioAnagraficaError] = useState<string | null>(null);
-  const [domicilioAnagraficaResult, setDomicilioAnagraficaResult] = useState<{
-    success: boolean;
-    found: boolean;
-    idANPR?: string;
-    generalita?: { cognome?: string; nome?: string; codiceFiscale?: { codFiscale?: string; validitaCF?: string } };
-    message?: string;
-  } | null>(null);
-  const [domicilioRicercaTipo, setDomicilioRicercaTipo] = useState<'fisica' | 'impresa'>('fisica');
-  const [domicilioImpresaForm, setDomicilioImpresaForm] = useState({ denominazione: '', siglaProvincia: '' });
-  const [domicilioImpresaLoading, setDomicilioImpresaLoading] = useState(false);
-  const [domicilioImpresaError, setDomicilioImpresaError] = useState<string | null>(null);
-  const [domicilioImpresaResult, setDomicilioImpresaResult] = useState<{
-    success: boolean;
-    posizioni: Array<{
-      denominazione?: string; formaGiuridica?: string; cFiscale?: string; pec?: string;
-      cciaa?: string; nRea?: string; statoImpresa?: string;
-      indirizzo?: { comune?: string; provincia?: string; via?: string; nCivico?: string; cap?: string };
-    }>;
-    message?: string;
-  } | null>(null);
+  const {
+    domicilioCf, setDomicilioCf, domicilioValidationError, setDomicilioValidationError, domicilioLoading,
+    setDomicilioLoading, domicilioForzaImpresa, setDomicilioForzaImpresa, domicilioResult,
+    setDomicilioResult, domicilioAnagraficaOpen, setDomicilioAnagraficaOpen, domicilioAnagraficaForm,
+    setDomicilioAnagraficaForm, domicilioAnagraficaLoading, setDomicilioAnagraficaLoading,
+    domicilioAnagraficaError, setDomicilioAnagraficaError, domicilioAnagraficaResult,
+    setDomicilioAnagraficaResult, domicilioRicercaTipo, setDomicilioRicercaTipo, domicilioImpresaForm,
+    setDomicilioImpresaForm, domicilioImpresaLoading, setDomicilioImpresaLoading, domicilioImpresaError,
+    setDomicilioImpresaError, domicilioImpresaResult, setDomicilioImpresaResult,
+  } = memory.cercaDomicilio;
 
   // ── Arricchimento tracciati ──
   interface EnrichmentJobItem {
@@ -2243,16 +2148,12 @@ export function App(): React.JSX.Element {
   const [, setInitialVersion] = useState<string | null>(null);
   const [newVersionAvailable, setNewVersionAvailable] = useState<string | null>(null);
 
-  // Campaign list filter and pagination state
-  const [campaignSearch, setCampaignSearch] = useState('');
-  const [campaignTypeFilter, setCampaignTypeFilter] = useState('');
-  // Codice tassonomia delle campagne SEND; CAMPAIGN_TAXONOMY_NONE = SEND senza tassonomia.
-  const [campaignTaxonomyFilter, setCampaignTaxonomyFilter] = useState('');
-  const [campaignStatusFilter, setCampaignStatusFilter] = useState('');
-  const [campaignAuthorFilter, setCampaignAuthorFilter] = useState('');
-  const [campaignStartDate, setCampaignStartDate] = useState('');
-  const [campaignEndDate, setCampaignEndDate] = useState('');
-  const [campaignPage, setCampaignPage] = useState(1);
+  const {
+    campaignSearch, setCampaignSearch, campaignTypeFilter, setCampaignTypeFilter, campaignTaxonomyFilter,
+    setCampaignTaxonomyFilter, campaignStatusFilter, setCampaignStatusFilter, campaignAuthorFilter,
+    setCampaignAuthorFilter, campaignStartDate, setCampaignStartDate, campaignEndDate, setCampaignEndDate,
+    campaignPage, setCampaignPage, highlightCampaignId, setHighlightCampaignId,
+  } = memory.list;
   const CAMPAIGN_PAGE_SIZE = 20;
 
   // Form destinatario per invio singolo (step 2 fuso del wizard, wizSingleMode)
@@ -9299,7 +9200,6 @@ export function App(): React.JSX.Element {
 
   // Al ritorno dal dettaglio campagna alla lista, la riga della campagna appena
   // vista viene portata in vista ed evidenziata per qualche secondo.
-  const [highlightCampaignId, setHighlightCampaignId] = useState<string | null>(null);
   const prevViewRef = useRef(view);
   const highlightScrolledRef = useRef(false);
   useEffect(() => {
@@ -9310,7 +9210,7 @@ export function App(): React.JSX.Element {
       setHighlightCampaignId(null);
     }
     prevViewRef.current = view;
-  }, [view]);
+  }, [view, setHighlightCampaignId]);
   useEffect(() => {
     if (!highlightCampaignId || view !== 'invio-massivo' || highlightScrolledRef.current) return;
     // La lista può arrivare dopo il cambio vista: si riprova a ogni aggiornamento.
@@ -9323,7 +9223,7 @@ export function App(): React.JSX.Element {
     if (!highlightCampaignId) return;
     const t = setTimeout(() => setHighlightCampaignId(null), 4000);
     return () => clearTimeout(t);
-  }, [highlightCampaignId]);
+  }, [highlightCampaignId, setHighlightCampaignId]);
 
   // Valori del render più recente letti da navigate: scritti in un effetto
   // (mai letti durante il render), così anche i rinvii dopo un await vedono
@@ -9380,12 +9280,8 @@ export function App(): React.JSX.Element {
     }
     // Reset di stato d'ingresso: solo entrando da un'azione, mai con Indietro/Avanti.
     if (decision.resetViewState) {
-      if (next.view === 'audit-logs') setAuditPage(1);
-      else if (next.view === 'cerca-domicilio') {
-        setDomicilioCf('');
-        setDomicilioResult(null);
-        setDomicilioForzaImpresa(false);
-      }
+      if (next.view === 'audit-logs') memory.audit.reset();
+      else if (next.view === 'cerca-domicilio') memory.cercaDomicilio.reset();
     }
     if (decision.scrollTop) window.scrollTo(0, 0);
     setRoute(next);
@@ -10127,12 +10023,12 @@ export function App(): React.JSX.Element {
     token, role, username, displayName, canUsePostal, canSelectPostal, handleLogout, apiFetch,
     route, view, navigate, linkProps, currentRoute, captureEpoch,
     brandName, brandLogoUrl, brandSubtitle, backendStatus, appVersion, isLdapMock, sendIunLookup,
-    openGuida, guidaLink, config,
+    openGuida, guidaLink, config, memory,
   }), [
     token, role, username, displayName, canUsePostal, canSelectPostal, handleLogout, apiFetch,
     route, view, navigate, linkProps, currentRoute, captureEpoch,
     brandName, brandLogoUrl, brandSubtitle, backendStatus, appVersion, isLdapMock, sendIunLookup,
-    openGuida, guidaLink, config,
+    openGuida, guidaLink, config, memory,
   ]);
 
   // Render Guest Login View
