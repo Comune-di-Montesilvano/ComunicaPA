@@ -9,6 +9,7 @@ import type { Route, View } from './routes';
 import type { AppConfig } from './stores/app-config';
 import type { CampaignDetailStore } from './stores/campaign-detail';
 import type { CampaignsStore } from './stores/campaigns';
+import type { DomicileVerificationStore } from './stores/domicile-verification';
 import type { ViewMemory } from './stores/view-memory';
 import type { WizardStore } from './stores/wizard';
 
@@ -57,6 +58,11 @@ export interface AppContextValue {
   linkProps(target: Route, opts?: LinkPropsOpts): { href: string; onClick: (e: MouseEvent) => void };
   /** Ultima route impostata (anche dopo un await, non quella della closure). */
   currentRoute(): Route;
+  /**
+   * Contatore dei clic su un link alla route già aperta (es. voce di menu
+   * attiva): la route non cambia, chi vuole ricaricare lo osserva.
+   */
+  sameRouteClick: number;
   captureEpoch(): () => boolean;
   brandName: string;
   brandLogoUrl: string | null;
@@ -77,6 +83,7 @@ export interface AppContextValue {
   detail: CampaignDetailStore;
   campaignsStore: CampaignsStore;
   memory: ViewMemory;
+  domicileVerif: DomicileVerificationStore;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
