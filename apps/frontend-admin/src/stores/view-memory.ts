@@ -5,7 +5,7 @@
 // reset() azzera solo ciò che oggi si azzera entrando nella vista da
 // un'azione (navigate con resetViewState), mai con Indietro/Avanti.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { SearchFacets } from '../notification-search-filters';
 import type { TemplateItem } from './app-config';
 
@@ -209,12 +209,15 @@ export function useListMemory() {
   // Al ritorno dal dettaglio campagna alla lista, la riga della campagna appena
   // vista viene portata in vista ed evidenziata per qualche secondo.
   const [highlightCampaignId, setHighlightCampaignId] = useState<string | null>(null);
+  // La riga evidenziata è già stata portata in vista: la lista non scorre di
+  // nuovo a ogni aggiornamento (si riarma al prossimo ritorno dal dettaglio).
+  const highlightScrolledRef = useRef(false);
 
   return {
     campaignSearch, setCampaignSearch, campaignTypeFilter, setCampaignTypeFilter, campaignTaxonomyFilter,
     setCampaignTaxonomyFilter, campaignStatusFilter, setCampaignStatusFilter, campaignAuthorFilter,
     setCampaignAuthorFilter, campaignStartDate, setCampaignStartDate, campaignEndDate, setCampaignEndDate,
-    campaignPage, setCampaignPage, highlightCampaignId, setHighlightCampaignId,
+    campaignPage, setCampaignPage, highlightCampaignId, setHighlightCampaignId, highlightScrolledRef,
   };
 }
 
