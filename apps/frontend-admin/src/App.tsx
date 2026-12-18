@@ -22,21 +22,16 @@ import type { SignatureJobStatus } from './components/signature/types';
 import { COUNTRIES, matchCountry, isValidCap, abbreviateLongMunicipality, isPosteTrackableService, SEND_ENTITY_TYPES, SEND_TAXONOMY_CATALOG } from '@comunicapa/shared-types';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import {
-  Mail, MailOpen, MailCheck, Mails, Smartphone, Send, HelpCircle,
-  Hourglass, Truck, Inbox, Ban, Eye, EyeOff, CalendarCheck, Banknote, UserX, X, Clock,
-  RotateCcw, ChevronLeft, ChevronRight, Loader2, Download,
-  Pause, Check, MapPin, Settings2, Printer, ThumbsUp, RotateCw,
-  CheckCircle2, XCircle, AlertTriangle, AlertCircle, Trash2,
-  Plus, Server, User, TestTube, ToggleRight, ToggleLeft, Pencil, AtSign, Gauge,
-  ArrowLeft, ArrowRight, Menu, Building2, Megaphone, LineChart as LineChartIcon, PieChart as PieChartIcon,
-  Copy, CreditCard, FileSpreadsheet, FileText, Save, History, Info, Link, List,
-  Lock, Wand2, Search, Reply, LogOut, SlidersHorizontal,
-  RefreshCw, Tag, UserCheck, Sparkles,
-  CheckCheck, Shield, Paperclip, Upload, Filter, ExternalLink, Contact,
-  Play, FileArchive, Keyboard, Key,
-  Minus, Star, Stamp, CircleUserRound, BarChart3, ShieldCheck, Rocket, ArrowDown, ArrowUp, ArrowUpDown,
-  Users, Euro, ChevronDown, PenLine,
-  FileSearch,
+  Mail, MailOpen, Mails, Smartphone, Send, HelpCircle, Hourglass, Truck, Ban, EyeOff, X, Clock,
+  RotateCcw, ChevronLeft, ChevronRight, Loader2, Download, Pause, Check, MapPin, Settings2,
+  RotateCw, CheckCircle2, XCircle, AlertTriangle, AlertCircle, Trash2, Plus, Server, User,
+  TestTube, ToggleRight, ToggleLeft, Pencil, AtSign, Gauge, ArrowLeft, ArrowRight, Menu, Building2,
+  Megaphone, LineChart as LineChartIcon, PieChart as PieChartIcon, Copy, CreditCard,
+  FileSpreadsheet, FileText, Save, History, Info, Link, List, Lock, Wand2, Search, Reply, LogOut,
+  SlidersHorizontal, RefreshCw, Tag, UserCheck, Sparkles, CheckCheck, Shield, Paperclip, Upload,
+  Filter, ExternalLink, Contact, Play, FileArchive, Keyboard, Key, Minus, Star, Stamp,
+  CircleUserRound, BarChart3, ShieldCheck, Rocket, ArrowDown, ArrowUp, ArrowUpDown, Users, Euro,
+  ChevronDown, PenLine, FileSearch,
 } from 'lucide-react';
 
 const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile';
@@ -53,6 +48,14 @@ import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scoped
 import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from './send-recipient-status';
 import { useBackdropClose } from './backdrop-close';
 import { API_BASE, ADMIN_API_BASE, ApiAuthError, createApiFetch, type ApiFetch } from './api';
+import {
+  STATUS_META, SEND_STATUS_META, POSTAL_STATUS_META, POSTAL_DELIVERY_STATUS_META,
+  sendLastCheckedLabel, POSTAL_SERVICE_TYPE_META, postalServiceTypeLabel,
+  isChannelAlwaysLegalValue, postalBadgeExtra, formatEuroCents, isValidCfOrPiva,
+  formatExternalErrorMessage, isValidEmailFormat, resolvePostalContract, isJwtExpired,
+  DEFAULT_BRAND_NAME,
+} from './format';
+import { ChannelBadge, StatusBadge, SendStatusBadge, SendStatusSinceCell, PostalDeliveryStatusBadge } from './ui/badges';
 
 // ---------------------------------------------------------------------------
 // Definizione centralizzata delle voci di navigazione della pagina Impostazioni.
@@ -93,27 +96,6 @@ const SETTINGS_NAV: Array<SettingsNavSection | SettingsNavItem> = [
   { tab: 'motori',           icon: Settings2,              label: 'Motori di Invio' },
 ];
 
-function ChannelBadge({ channel, extra }: { channel: string; extra?: string | null }): React.JSX.Element {
-  const meta = getChannelMeta(channel);
-  const Icon = meta.icon;
-  return (
-    <span className={`badge ${meta.badge} d-inline-flex align-items-center`} title={meta.logoUrl ? meta.label : undefined}>
-      {meta.logoUrl ? (
-        // Logo ufficiale già leggibile: niente nome ripetuto accanto (resta come alt e title).
-        <span
-          className={`d-inline-flex align-items-center justify-content-center bg-white rounded-1 px-1.5 py-0.5${extra ? ' me-1.5' : ''}`}
-          style={{ height: 18, minWidth: 18 }}
-        >
-          <img src={meta.logoUrl} alt={meta.label} style={{ height: 14, width: 'auto', maxHeight: 14, display: 'block', objectFit: 'contain' }} />
-        </span>
-      ) : (
-        <Icon className="me-1" size={14} />
-      )}
-      {meta.logoUrl ? (extra ? `(${extra})` : '') : <>{meta.label}{extra ? ` (${extra})` : ''}</>}
-    </span>
-  );
-}
-
 // Sentinella filtro "Stato Consegna" per attempt SUCCESS senza send_status/postal_status
 // ancora sincronizzato — stringa concordata a mano col backend (campaigns.service.ts),
 // mai un valore reale emesso da PN/GlobalCom.
@@ -123,72 +105,10 @@ const PENDING_DELIVERY_STATUS_SENTINEL = '__PENDING__';
 // (postal_delivery_status ancora null) — deve combaciare col backend.
 const POSTAL_DELIVERY_PENDING_SENTINEL = '__POSTAL_DELIVERY_PENDING__';
 
-// Stati condivisi tra recipient/attempt/campaign: stessa parola, stesso
-// significato, stesso colore ovunque compaia in UI (coerenza grafica).
-const STATUS_META: Record<string, { label: string; badge: string }> = {
-  draft: { label: 'Bozza', badge: 'bg-secondary' },
-  // Stati derivati di una bozza SEND (campaignDisplayStatus): solo elenco campagne.
-  awaiting_signature: { label: 'In attesa di firma', badge: 'bg-warning text-dark' },
-  signed_ready: { label: 'Firmata, pronta', badge: 'bg-primary' },
-  pending: { label: 'In attesa', badge: 'bg-secondary' },
-  pending_review: { label: 'PEC da verificare', badge: 'bg-warning text-dark' },
-  queued: { label: 'In coda', badge: 'bg-info' },
-  processing: { label: 'In elaborazione', badge: 'bg-info' },
-  done: { label: 'Completata', badge: 'bg-success' },
-  running: { label: 'In corso', badge: 'bg-warning text-dark' },
-  checking_inad: { label: 'Verifica INAD', badge: 'bg-info' },
-  sent: { label: 'Inviato', badge: 'bg-success' },
-  // Stato derivato (canali digitali): inviato e documento scaricato.
-  read: { label: 'Letto', badge: 'bg-primary' },
-  success: { label: 'Riuscito', badge: 'bg-success' },
-  completed: { label: 'Completata', badge: 'bg-success' },
-  failed: { label: 'Fallito', badge: 'bg-danger' },
-  skipped: { label: 'Saltato', badge: 'bg-secondary' },
-  cancelled: { label: 'Annullato', badge: 'bg-dark' },
-};
-
 // Palette per il grafico "Canale Effettivo": derivata dal registro centralizzato.
 const EFFECTIVE_CHANNEL_COLORS: Record<string, string> = Object.fromEntries(
   Object.entries(CHANNELS_REGISTRY).map(([k, v]) => [k, v.color])
 );
-
-function StatusBadge({ status }: { status: string }): React.JSX.Element {
-  const sendMeta = SEND_RECIPIENT_STATUS_META[status];
-  if (sendMeta) return <span className={`badge ${sendMeta.badge}`} title={sendMeta.title}>{sendMeta.label}</span>;
-  const meta = STATUS_META[status] ?? { label: status, badge: 'bg-light text-dark border' };
-  return <span className={`badge ${meta.badge}`}>{meta.label}</span>;
-}
-
-// Stati SEND (campo sendStatus, popolato da SendStatusSyncService da PN
-// GET /delivery/v2.9/notifications/sent/{iun}) — spazio valori distinto da
-// STATUS_META sopra (quello è per recipient/attempt/campaign interni).
-// Fonte: NotificationStatusV26 nello spec ufficiale PN (pn-delivery,
-// api-external-b2b-pa-bundle.yaml), 11 valori, verificato 2026-07-14.
-const SEND_STATUS_META: Record<string, { label: string; badge: string; icon: React.ComponentType<{ className?: string; size?: number }> }> = {
-  FAILED: { label: 'Fallito', badge: 'bg-danger', icon: X },
-  IN_VALIDATION: { label: 'In validazione', badge: 'bg-secondary', icon: Hourglass },
-  ACCEPTED: { label: 'Accettata da SEND', badge: 'bg-info', icon: Inbox },
-  REFUSED: { label: 'Rifiutata', badge: 'bg-danger', icon: Ban },
-  DELIVERING: { label: 'In consegna', badge: 'bg-warning text-dark', icon: Truck },
-  DELIVERED: { label: 'Consegnata', badge: 'bg-primary', icon: MailCheck },
-  VIEWED: { label: 'Letta dal destinatario', badge: 'bg-success', icon: Eye },
-  EFFECTIVE_DATE: { label: 'Perfezionata per decorrenza termini', badge: 'bg-success', icon: CalendarCheck },
-  PAID: { label: 'Pagata (deprecato)', badge: 'bg-secondary', icon: Banknote },
-  UNREACHABLE: { label: 'Destinatario irreperibile', badge: 'bg-danger', icon: UserX },
-  CANCELLED: { label: 'Annullata', badge: 'bg-secondary text-white', icon: X },
-  RETURNED_TO_SENDER: { label: 'Restituita al mittente', badge: 'bg-danger', icon: RotateCcw },
-};
-
-function SendStatusBadge({ status }: { status: string | null | undefined }): React.JSX.Element {
-  if (!status) return <span className="text-muted">—</span>;
-  const meta = SEND_STATUS_META[status] ?? { label: status, badge: 'bg-light text-dark border', icon: HelpCircle };
-  const Icon = meta.icon;
-  return (
-    <span className={`badge ${meta.badge}`}>
-      <Icon className="me-1" size={14} />{meta.label}
-    </span>
-  );
-}
 
 type StatusMeta = { label: string; badge: string; icon: React.ComponentType<{ className?: string; size?: number }> };
 
@@ -355,61 +275,12 @@ function ChannelStatusBar({ breakdown, meta, pendingLabel, colorMap }: { breakdo
   );
 }
 
-// Stati POSTAL (campo postalStatus, popolato da PostalStatusSyncService da
-// GlobalCom) — 14 valori dell'enum GBCStatus.
-const POSTAL_STATUS_META: Record<string, { label: string; badge: string; icon: React.ComponentType<{ className?: string; size?: number }> }> = {
-  FAILED: { label: 'Fallito', badge: 'bg-danger', icon: X },
-  AppIoSostituito: { label: 'Sostituito da App IO', badge: 'bg-info-subtle text-info-emphasis border', icon: Smartphone },
-  DirottatoAPec: { label: 'Sostituito da PEC', badge: 'bg-info-subtle text-info-emphasis border', icon: MailOpen },
-  Accettato: { label: 'Accettato', badge: 'bg-secondary-subtle text-secondary-emphasis border', icon: Inbox },
-  Sospeso: { label: 'Sospeso', badge: 'bg-secondary-subtle text-secondary-emphasis border', icon: Pause },
-  Verificato: { label: 'Verificato', badge: 'bg-info-subtle text-info-emphasis border', icon: Check },
-  Normalizzazione: { label: 'Normalizzazione indirizzo', badge: 'bg-warning-subtle text-warning-emphasis border', icon: MapPin },
-  Inviato: { label: 'Inviato a Poste', badge: 'bg-info-subtle text-info-emphasis border', icon: Truck },
-  Elaborato: { label: 'Elaborato', badge: 'bg-info-subtle text-info-emphasis border', icon: Settings2 },
-  AttesaStampa: { label: 'Attesa stampa', badge: 'bg-info-subtle text-info-emphasis border', icon: Printer },
-  Confermato: { label: 'Confermato', badge: 'bg-primary-subtle text-primary-emphasis border', icon: ThumbsUp },
-  Rimandato: { label: 'Rimandato (ritento)', badge: 'bg-warning-subtle text-warning-emphasis border', icon: RotateCw },
-  Consegnato: { label: 'Consegnato', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  NonConsegnato: { label: 'Non consegnato', badge: 'bg-danger-subtle text-danger-emphasis border', icon: XCircle },
-  ConsegnaParziale: { label: 'Consegna parziale', badge: 'bg-warning-subtle text-warning-emphasis border', icon: AlertTriangle },
-  Errore: { label: 'Errore', badge: 'bg-danger', icon: AlertCircle },
-  Eliminato: { label: 'Eliminato', badge: 'bg-light text-dark border', icon: Trash2 },
-};
-
 function PostalStatusBadge({ status }: { status: string | null | undefined }): React.JSX.Element {
   if (!status) return <span className="badge bg-light text-dark border">In corso</span>;
   const meta = POSTAL_STATUS_META[status] ?? { label: status, badge: 'bg-light text-dark border', icon: HelpCircle };
   const Icon = meta.icon;
   return <span className={`badge ${meta.badge}`}><Icon className="me-1" size={14} />{meta.label}</span>;
 }
-
-const POSTAL_DELIVERY_STATUS_META: Record<string, { label: string; badge: string; icon: React.ComponentType<{ className?: string; size?: number }> }> = {
-  AppIoSostituito: { label: 'Sostituito da App IO', badge: 'bg-info-subtle text-info-emphasis border', icon: Smartphone },
-  DirottatoAPec: { label: 'Sostituito da PEC', badge: 'bg-info-subtle text-info-emphasis border', icon: MailOpen },
-  NonTracciato: { label: 'Non tracciato (nessuna AR)', badge: 'bg-light text-dark border', icon: HelpCircle },
-  ConsegnatoVerificaPoste: { label: 'Consegnato (verifica Poste)', badge: 'bg-success-subtle text-success-emphasis border border-success', icon: CheckCircle2 },
-  'Accettato online': { label: 'Accettato online', badge: 'bg-info-subtle text-info-emphasis border', icon: Inbox },
-  'Consegnato': { label: 'Consegnato', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  'Consegnato a persona abilitata': { label: 'Consegnato a persona abilitata', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  'Consegnato CAF': { label: 'Consegnato CAF', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  'Assente': { label: 'Assente', badge: 'bg-warning-subtle text-warning-emphasis border', icon: AlertTriangle },
-  'Assente – avviso lasciato': { label: 'Assente (avviso lasciato)', badge: 'bg-warning-subtle text-warning-emphasis border', icon: AlertTriangle },
-  'Giacenza': { label: 'In giacenza', badge: 'bg-warning-subtle text-warning-emphasis border', icon: Clock },
-  'In lavorazione': { label: 'In lavorazione Poste', badge: 'bg-info-subtle text-info-emphasis border', icon: Truck },
-  'Rifiuto': { label: 'Rifiutato', badge: 'bg-danger-subtle text-danger-emphasis border', icon: XCircle },
-  'Sconosciuto': { label: 'Destinatario sconosciuto', badge: 'bg-danger-subtle text-danger-emphasis border', icon: UserX },
-  'Trasferito': { label: 'Destinatario trasferito', badge: 'bg-danger-subtle text-danger-emphasis border', icon: MapPin },
-  'Deceduto': { label: 'Destinatario deceduto', badge: 'bg-secondary-subtle text-secondary-emphasis border', icon: X },
-  // Valori reali di StatoConsegna GlobalCom (verificati in produzione).
-  // Compiuta giacenza e rifiuto in verde: per legge valgono consegna.
-  'Consegnato a Domicilio': { label: 'Consegnato a domicilio', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  'Consegnato a Sportello': { label: 'Consegnato a sportello', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  'Consegnato in Digitale': { label: 'Consegnato in digitale', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  'Compiuta Giacenza': { label: 'Compiuta giacenza', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  'Invio Rifiutato': { label: 'Invio rifiutato', badge: 'bg-success-subtle text-success-emphasis border', icon: CheckCircle2 },
-  'In giacenza': { label: 'In giacenza', badge: 'bg-warning-subtle text-warning-emphasis border', icon: Clock },
-};
 
 // Esito legale POSTAL ("Stato Documento"): unico registro etichette/colori,
 // codici calcolati dal backend (campaigns/postal-legal-outcome.util.ts).
@@ -443,58 +314,9 @@ const SEND_ENTITY_DATE_HEADER_TITLE = "Data che conta per il Comune: messa a dis
 // non il momento in cui il nostro sync l'ha letto; gli eventi del percorso
 // dentro lo stesso stato non la spostano. Ultimo controllo nel tooltip.
 const SEND_STATUS_SINCE_TITLE = "Da quando la notifica è nello stato SEND attuale, secondo SEND. Gli eventi del percorso dentro lo stesso stato (es. stampa della raccomandata) non cambiano questa data. Passa il mouse sulla data per l'ultimo controllo su SEND";
-function sendLastCheckedLabel(at?: string | null): string {
-  return at ? `Ultimo controllo su SEND: ${new Date(at).toLocaleString('it-IT')}` : 'Non ancora ricontrollata su SEND';
-}
-function SendStatusSinceCell({ since, lastCheckedAt }: { since?: string | null; lastCheckedAt?: string | null }): React.JSX.Element {
-  return (
-    <td className="small text-muted text-nowrap" title={sendLastCheckedLabel(lastCheckedAt)}>
-      {since ? new Date(since).toLocaleString('it-IT') : '—'}
-    </td>
-  );
-}
-
 function LegalDateCell({ at }: { at?: string | null }): React.JSX.Element {
   if (!at) return <td className="small text-muted">—</td>;
   return <td className="small text-nowrap">{new Date(at).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' })}</td>;
-}
-
-function PostalDeliveryStatusBadge({
-  status,
-  code,
-  acceptanceId,
-}: {
-  status: string | null | undefined;
-  code?: number | null;
-  acceptanceId?: string | null;
-}): React.JSX.Element {
-  if (!status && !acceptanceId) return <span className="badge bg-light text-dark border">—</span>;
-  const meta = status ? (POSTAL_DELIVERY_STATUS_META[status] ?? { label: status, badge: 'bg-light text-dark border', icon: HelpCircle }) : null;
-
-  return (
-    <div className="d-inline-flex flex-column align-items-start gap-1">
-      {meta && (
-        <span className={`badge ${meta.badge}`} title={code !== null && code !== undefined ? `Codice recapito Poste: ${code}` : undefined}>
-          <meta.icon className="me-1" size={14} />{meta.label}
-        </span>
-      )}
-      {acceptanceId && (
-        <a
-          href={`https://www.poste.it/cerca/#/risultati-spedizioni/${encodeURIComponent(acceptanceId)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="badge bg-light text-dark border text-decoration-none d-inline-flex align-items-center gap-1 font-monospace"
-          style={{ fontSize: '0.7rem', padding: '3px 6px', fontWeight: 500 }}
-          title="Apri tracking spedizione Poste Italiane"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <span className="text-muted">ID:</span>
-          <span className="text-primary text-decoration-underline me-1">{acceptanceId}</span>
-          <ExternalLink size={10} className="text-primary" />
-        </a>
-      )}
-    </div>
-  );
 }
 
 // GlobalCom NonConsegnato ma consegnato secondo il tracking Poste: badge
@@ -922,64 +744,6 @@ function WizAddressAttachmentPreviewPanel({
   );
 }
 
-// Etichette/descrizioni italiane per i valori ServiceType di GlobalCom
-// (ProdottiDisponibili, scoperti da InformazioniUtenza — non tutti gli enum
-// del manuale sono pertinenti alla postalizzazione PA, solo quelli che
-// possono comparire nell'audit di un'utenza reale). Fallback sul valore
-// grezzo se un valore non mappato dovesse comparire (nuova tipologia
-// abilitata da GlobalCom non ancora vista).
-const POSTAL_SERVICE_TYPE_META: Record<string, { label: string; description: string }> = {
-  Lettera: { label: 'Lettera (posta ordinaria)', description: 'Invio economico via Poste Italiane, senza tracciamento della consegna.' },
-  Raccomandata: { label: 'Raccomandata', description: 'Consegna tracciata via Poste Italiane, con firma del destinatario.' },
-  LetteraP1: { label: 'Lettera Prioritaria', description: 'Posta prioritaria via Poste Italiane, consegna più rapida della lettera ordinaria.' },
-  Raccomandata1: { label: 'Raccomandata 1', description: 'Raccomandata via Poste Italiane, formato/tariffa "1".' },
-  LetteraMLN: { label: 'Lettera Millenium', description: 'Lettera tramite canale Millenium (non Poste Italiane diretta).' },
-  RaccomandataMLN: { label: 'Raccomandata Millenium', description: 'Raccomandata tramite canale Millenium (non Poste Italiane diretta).' },
-  LetteraContest4: { label: 'Lettera Contest 4', description: 'Invio massivo economico tramite canale Postel/Irideos, senza tracciamento consegna. Richiede un codice contratto specifico.' },
-  LetteraContest1: { label: 'Lettera Contest 1', description: 'Come Lettera Contest 4, formato/tariffa "1". Richiede un codice contratto specifico.' },
-  RaccomandataMarket4: { label: 'Raccomandata Market 4', description: 'Raccomandata tracciata tramite canale Postel/Irideos, tariffa dedicata da contratto. Richiede un codice contratto specifico.' },
-  RaccomandataMarket1: { label: 'Raccomandata Market 1', description: 'Come Raccomandata Market 4, formato/tariffa "1". Richiede un codice contratto specifico.' },
-  AgolMarket: { label: 'Atto Giudiziario Online (Market)', description: 'Notifica di atti giudiziari tramite canale Market. Richiede un codice contratto specifico.' },
-  AgolBusiness: { label: 'Atto Giudiziario Online (Business)', description: 'Notifica di atti giudiziari tramite canale Business. Richiede un codice contratto specifico.' },
-  Telegramma: { label: 'Telegramma', description: 'Telegramma postale.' },
-  Camerali: { label: 'Certificati Camerali', description: 'Certificati e visure delle Camere di Commercio.' },
-  InfoCamere: { label: 'Informazioni Camerali', description: 'Richieste informative verso le Camere di Commercio.' },
-  PagoPA: { label: 'Preparazione avviso PagoPA', description: 'Preparazione di avvisi di pagamento PagoPA.' },
-  NotificheDigitali: { label: 'Notifiche Digitali (SEND)', description: 'Piattaforma Notifiche Digitali nazionale — usare il canale SEND, non POSTAL, per questo tipo di invio.' },
-  Sms: { label: 'SMS', description: 'Messaggio SMS.' },
-  Fax: { label: 'Fax', description: 'Invio via fax.' },
-  ProcessoBatch: { label: 'Processo Batch', description: 'Elaborazione batch per uso interno GlobalCom.' },
-};
-
-function postalServiceTypeLabel(value: string): string {
-  return POSTAL_SERVICE_TYPE_META[value]?.label ?? value;
-}
-
-// Stessa logica di isCampaignLegalValue() in campaigns.service.ts — SEND e
-// POSTAL Servizio Agol (Atto Giudiziario) sono sempre a valore legale, non
-// disattivabile dall'operatore.
-function isChannelAlwaysLegalValue(channelType: string, postalServiceType?: string): boolean {
-  if (channelType === 'SEND') return true;
-  if (channelType === 'POSTAL' && (postalServiceType || '').startsWith('Agol')) return true;
-  return false;
-}
-
-// Etichetta breve per il badge canale nel dettaglio campagna — non la
-// descrizione completa di POSTAL_SERVICE_TYPE_META (troppo lunga per un
-// badge), solo la distinzione che conta all'operatore a colpo d'occhio.
-// fallbackEnabledServiceTypes: stesso fallback usato realmente all'invio
-// (postal.strategy.ts, `cfg.postalServiceType || provider.enabledServiceTypes[0]
-// || 'Raccomandata'`) — una campagna "invio semplice" senza Servizio esplicito
-// in channelConfig non deve mostrare un badge vuoto, ma lo stesso tipo che è
-// stato davvero usato per l'invio.
-function postalBadgeExtra(channelConfig: CampaignChannelConfig | undefined, fallbackEnabledServiceTypes?: string[]): string | undefined {
-  const servizio = (channelConfig?.['postalServiceType'] as string) || fallbackEnabledServiceTypes?.[0] || 'Raccomandata';
-  if (servizio.startsWith('Agol')) return 'Atto giudiziario';
-  if (servizio.startsWith('Raccomandata')) return channelConfig?.['postalReturnReceipt'] ? 'Raccomandata AR' : 'Raccomandata';
-  if (servizio.startsWith('Lettera')) return 'Ordinaria';
-  return postalServiceTypeLabel(servizio);
-}
-
 // Chiave stabile "tipo campagna" per il filtro Lista Campagne — per POSTAL
 // distingue Ordinaria/Raccomandata senza AR (nessun tracciamento Poste
 // possibile, stesso bucket "NonTracciato" lato backend) da Raccomandata AR e
@@ -1007,17 +771,6 @@ function campaignTypeLabel(key: string): string {
 function downloadComboLabel(channels: string[]): string {
   if (channels.length === 0) return 'Non scaricato';
   return channels.map((c) => channelLabel(c)).join(' + ');
-}
-
-// Notazione italiana (punto migliaia, virgola decimale) — importi in
-// centesimi (costCents) sempre passati direttamente, mai pre-divisi per 100
-// dal chiamante, per evitare arrotondamenti float incoerenti tra i vari punti.
-function formatEuroCents(cents: number): string {
-  // useGrouping esplicito: senza, il default 'auto' di alcune implementazioni
-  // Intl (verificato in Node — probabile anche in browser Chromium meno
-  // recenti) non applica il separatore delle migliaia, restituendo "2941,12"
-  // invece di "2.941,12" (bug reale segnalato dal vivo).
-  return `${(cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true })} €`;
 }
 
 function renderDonutCard(
@@ -1323,58 +1076,6 @@ function groupEnrichWarningsByCategory(
     .map((c) => ({ category: c, groups: byKey.get(c.key)! }));
 }
 
-// Codice Fiscale (16 alfanumerici) o Partita IVA (11 cifre) — stesso vincolo
-// già applicato riga per riga nella validazione CSV del wizard massivo.
-function isValidCfOrPiva(value: string): boolean {
-  const v = value.trim();
-  return /^[A-Z0-9]{16}$/i.test(v) || /^\d{11}$/.test(v);
-}
-
-// I servizi esterni (ANPR/INAD/App IO/Registro Imprese) restituiscono errori
-// come "<contesto>: HTTP <code> — <payload JSON/XML grezzo>" — utile nei log
-// backend, illeggibile in UI. Taglia via il payload grezzo dopo l'em-dash,
-// tiene solo contesto+codice, e aggiunge un suggerimento in italiano in base
-// al codice HTTP.
-function formatExternalErrorMessage(message?: string): string {
-  if (!message) return 'Errore sconosciuto.';
-  const prefix = message.split(' — ')[0].trim();
-  const httpMatch = /HTTP (\d{3})/.exec(prefix);
-  const code = httpMatch ? Number(httpMatch[1]) : undefined;
-  const hint =
-    code === 400 ? 'dati non validi (formato Codice Fiscale/Partita IVA non corretto per questo servizio).' :
-    code === 401 || code === 403 ? 'accesso negato — verificare la configurazione PDND in Impostazioni.' :
-    code === 404 ? 'nessun dato trovato.' :
-    code === 429 ? 'troppe richieste al servizio esterno, riprovare tra qualche minuto.' :
-    code && code >= 500 ? 'servizio esterno momentaneamente non disponibile, riprovare più tardi.' :
-    'riprovare più tardi o contattare l\'assistenza.';
-  return `${prefix} — ${hint}`;
-}
-
-// Stesso vincolo già applicato riga per riga nella validazione CSV del
-// wizard massivo — qui riusato per i campi diretti del wizard singolo
-// (Email/PEC/CAP non erano validati in formato, solo presenza).
-function isValidEmailFormat(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-}
-
-// Risolve LO STESSO contratto specifico usato sia dal banner di avviso
-// "contratto non supporta estero" sia dal gate di esclusione riga per riga
-// nella validazione CSV massiva — prima di questo fix i due punti usavano
-// notazioni diverse (banner: .every() su TUTTI i contratti della Tipologia,
-// gate: il contratto risolto/selezionato), potendo divergere quando esistono
-// più contratti per la stessa Tipologia e solo uno supporta l'estero.
-// Ritorna: 'none' se nessun contratto esiste per questa Tipologia (caso
-// legittimo per Raccomandata/Lettera senza H2H), altrimenti il contratto
-// risolto (override esplicito wizPostalCodiceContratto, o il primo match).
-function resolvePostalContract(
-  contrattiPerTipo: Array<{ codiceContratto: string; descrizione: string; tipologia: string; estero: boolean }>,
-  wizPostalCodiceContratto: string,
-): { codiceContratto: string; descrizione: string; tipologia: string; estero: boolean } | 'none' {
-  if (contrattiPerTipo.length === 0) return 'none';
-  const resolved = contrattiPerTipo.find((c) => c.codiceContratto === (wizPostalCodiceContratto || contrattiPerTipo[0]?.codiceContratto));
-  return resolved ?? 'none';
-}
-
 // NOTA: la sanificazione XSS dei valori sostituiti nei placeholder (colonne
 // CSV, extraData) è stata spostata a monte, nel backend
 // (apps/backend/src/channels/template.helper.ts, funzione escapeHtml lì
@@ -1632,23 +1333,8 @@ function stableColorForKey(key: string): string {
   return PIE_COLORS[Math.abs(hash) % PIE_COLORS.length];
 }
 
-function isJwtExpired(tokenStr: string): boolean {
-  try {
-    const payloadBase64 = tokenStr.split('.')[1];
-    if (!payloadBase64) return true;
-    const json = JSON.parse(atob(payloadBase64));
-    if (!json.exp) return false;
-    return Date.now() >= json.exp * 1000;
-  } catch {
-    return true;
-  }
-}
-
 /** Chiave di retryingGroup per "Rimetti in coda tutti i falliti" (non è un motivo d'errore). */
 const RETRY_ALL_FAILED_KEY = '__all__';
-
-/** Nome ente prima che arrivi il branding: non va nel titolo della scheda. */
-const DEFAULT_BRAND_NAME = 'ComunicaPA';
 
 export function App(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(localStorage.getItem('comunicapa_token'));
