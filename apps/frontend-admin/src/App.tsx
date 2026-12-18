@@ -3,15 +3,10 @@ import { SendIunLookupView } from './components/send-iun-lookup/SendIunLookupVie
 import { ResendScanView } from './components/resend-scan/ResendScanView';
 import { StatisticsView } from './components/StatisticsView';
 import { UnsignedDecisionModal } from './components/signature/UnsignedDecisionModal';
-import {
-  Mails, Send, HelpCircle, Loader2, MapPin, AlertTriangle, User, ArrowLeft, Menu, Building2,
-  LineChart as LineChartIcon, PieChart as PieChartIcon, FileText, History, List, Lock, Search, LogOut,
-  SlidersHorizontal, RefreshCw, UserCheck, Sparkles, ExternalLink, FileSearch,
-} from 'lucide-react';
+import { HelpCircle, Loader2, AlertTriangle, User, Building2, Lock, RefreshCw } from 'lucide-react';
 
 import { ADMIN_ONLY_VIEWS, documentTitle, isCanonicalPath, isPlainClick, pathToRoute, routeKey, routeToPath, settingsTabOf, type Route, type SettingsTab, type View } from './routes';
 import { browserHistory, resolveNavigation, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
-import { GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO } from './guida';
 import { GuidaView } from './views/GuidaView';
 import { AuditLogsView } from './views/AuditLogsView';
 import { CercaDomicilioView } from './views/CercaDomicilioView';
@@ -25,6 +20,8 @@ import { CampaignDetailView } from './views/campaign-detail/CampaignDetailView';
 import { OcrImportModal } from './views/campaign-detail/OcrImportModal';
 import { ArricchimentoView } from './views/ArricchimentoView';
 import { SettingsView } from './views/settings/SettingsView';
+import { Sidebar } from './shell/Sidebar';
+import { Topbar } from './shell/Topbar';
 import { WizardView } from './views/wizard/WizardView';
 import { useDomicileVerificationStore } from './stores/domicile-verification';
 import { useEnrichmentStore } from './stores/enrichment';
@@ -741,152 +738,7 @@ export function App(): React.JSX.Element {
   return (
     <AppContext value={appCtx}>
     <div className="bo-shell-root">
-      {/* Sidebar navigation */}
-      <aside className="bo-sidebar">
-        <a className="bo-sidebar-brand" style={{ cursor: 'pointer', color: 'inherit', textDecoration: 'none' }} {...linkProps({ view: 'dashboard' })}>
-          <span className="bo-sidebar-brand-mark">
-            {brandLogoUrl ? (
-              <img src={brandLogoUrl} alt={config.entityName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-            ) : (
-              <Building2 className="bo-brand-logo-fallback text-warning" />
-            )}
-          </span>
-          <span className="bo-sidebar-brand-copy">
-            <span className="bo-sidebar-brand-title">{config.entityName}</span>
-            <span className="bo-sidebar-brand-subtitle">{config.subtitle}</span>
-          </span>
-        </a>
-
-        <nav className="bo-nav" onClick={() => setSidebarOpen(false)}>
-          <div className="bo-nav-section-title">Operativo</div>
-          <a
-            className={`bo-nav-item ${view === 'dashboard' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'dashboard' })}
-          >
-            <LineChartIcon />
-            <span>Dashboard</span>
-          </a>
-          <a
-            className={`bo-nav-item ${view === 'invio-massivo-wizard' && wizSingleMode ? 'is-active' : ''}`}
-            {...linkProps({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'singolo' }, { intent: 'new-wizard' })}
-          >
-            <Send />
-            <span>Invio Manuale</span>
-          </a>
-          <a
-            className={`bo-nav-item ${view === 'invio-massivo-wizard' && !wizSingleMode ? 'is-active' : ''}`}
-            {...linkProps({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'new-wizard' })}
-          >
-            <Mails />
-            <span>Invio Massivo</span>
-          </a>
-          <a
-            className={`bo-nav-item ${(view === 'invio-massivo' || view === 'campaign-detail') ? 'is-active' : ''}`}
-            {...linkProps({ view: 'invio-massivo' })}
-          >
-            <List />
-            <span>Lista Campagne</span>
-          </a>
-          <a
-            className={`bo-nav-item ${view === 'notifiche-ricerca' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'notifiche-ricerca' })}
-          >
-            <Search />
-            <span>Ricerca Notifiche</span>
-          </a>
-          {sendIunLookup === 'yes' && (
-            <a
-              className={`bo-nav-item ${view === 'ricerca-iun-send' ? 'is-active' : ''}`}
-              {...linkProps({ view: 'ricerca-iun-send' })}
-            >
-              <FileSearch />
-              <span>Ricerca IUN SEND</span>
-            </a>
-          )}
-
-          <div className="bo-nav-section-title">Utility</div>
-          <a
-            className={`bo-nav-item ${view === 'statistiche' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'statistiche' })}
-          >
-            <PieChartIcon />
-            <span>Statistiche</span>
-          </a>
-          <a
-            className={`bo-nav-item ${view === 'cerca-domicilio' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'cerca-domicilio' })}
-          >
-            <MapPin />
-            <span>Verifica Anagrafica</span>
-          </a>
-          <a
-            className={`bo-nav-item ${view === 'verifica-domicili' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'verifica-domicili' })}
-          >
-            <UserCheck />
-            <span>Verifica Domicili Digitali</span>
-          </a>
-          <a
-            className={`bo-nav-item ${view === 'template-dashboard' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'template-dashboard' })}
-          >
-            <FileText />
-            <span>Template</span>
-          </a>
-          <a
-            className={`bo-nav-item ${view === 'arricchimento' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'arricchimento' })}
-          >
-            <Sparkles />
-            <span>Arricchimento Tracciati</span>
-          </a>
-
-          <div className="bo-nav-section-title">Sistema</div>
-          {role === 'admin' && (
-            <a
-              className={`bo-nav-item ${view === 'impostazioni' ? 'is-active' : ''}`}
-              href={routeToPath({ view: 'impostazioni', settingsTab: lastSettingsTab === 'personalizzazione' ? null : lastSettingsTab })}
-              onClick={(e) => { if (!isPlainClick(e)) return; e.preventDefault(); navigate({ view: 'impostazioni', settingsTab: lastSettingsTab === 'personalizzazione' ? null : lastSettingsTab }); }}
-            >
-              <SlidersHorizontal />
-              <span>Impostazioni</span>
-            </a>
-          )}
-          <a
-            className={`bo-nav-item ${view === 'audit-logs' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'audit-logs' })}
-          >
-            <History />
-            <span>Registro Attività</span>
-          </a>
-          <a
-            className={`bo-nav-item ${view === 'guida' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'guida', guidaAnchor: null })}
-          >
-            <HelpCircle />
-            <span>Guida</span>
-          </a>
-        </nav>
-
-        <div className="bo-sidebar-meta mt-auto">
-          <span className={`bo-sidebar-status-dot ${backendStatus}`}></span>
-          <span className={`bo-sidebar-meta-label ${backendStatus === 'offline' ? 'offline' : ''}`}>
-            {backendStatus === 'online' ? 'Online' : backendStatus === 'offline' ? 'Offline' : 'Verifica...'}
-            {import.meta.env.DEV ? ' (Dev Mode)' : ''}
-          </span>
-          {appVersion && (
-            <a
-              className="bo-sidebar-version"
-              href="https://github.com/Comune-di-Montesilvano/ComunicaPA"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Repository GitHub ComunicaPA"
-            >
-              <ExternalLink className="me-1" size={14} />{appVersion}
-            </a>
-          )}
-        </div>
-      </aside>
+      <Sidebar lastSettingsTab={lastSettingsTab} onNavigate={() => setSidebarOpen(false)} />
 
       {/* Backdrop mobile: chiude la sidebar toccando fuori */}
       <button
@@ -896,71 +748,7 @@ export function App(): React.JSX.Element {
         onClick={() => setSidebarOpen(false)}
       ></button>
 
-      {/* Topbar */}
-      <header className="bo-topbar">
-        <button
-          type="button"
-          className="bo-topbar-hamburger"
-          aria-label={sidebarOpen ? 'Chiudi menu' : 'Apri menu'}
-          aria-expanded={sidebarOpen}
-          onClick={() => setSidebarOpen((o) => !o)}
-        >
-          <Menu />
-        </button>
-        {/* Nome campagna libero fino a 255 caratteri: una riga sola, troncato con
-            i puntini (testo intero nel tooltip), così Guida e azioni restano visibili. */}
-        <h2
-          className="bo-topbar-title h5 mb-0 text-dark fw-bold"
-          title={view === 'campaign-detail' && detail.campaignName ? `Lista Campagne / ${detail.campaignName}` : undefined}
-        >
-          {view === 'dashboard' && 'Dashboard'}
-          {view === 'invio-massivo' && 'Lista Campagne'}
-          {view === 'invio-massivo-wizard' && (wizSingleMode ? 'Wizard Invio Singolo' : 'Wizard Nuova Campagna')}
-          {view === 'statistiche' && 'Statistiche e Andamento'}
-          {view === 'notifiche-ricerca' && 'Ricerca Notifiche'}
-          {view === 'template-dashboard' && 'Template'}
-          {view === 'arricchimento' && 'Arricchimento Tracciati'}
-          {view === 'impostazioni' && 'Impostazioni di Sistema'}
-          {view === 'audit-logs' && 'Registro Attività'}
-          {view === 'guida' && 'Guida'}
-          {view === 'reinvio-esito' && 'Reinvio con indirizzi aggiornati'}
-          {view === 'campaign-detail' && (
-            <>
-              <button type="button" className="btn btn-sm btn-outline-secondary bo-topbar-back" onClick={() => navigate({ view: 'invio-massivo' })} title="Torna a Lista Campagne">
-                <ArrowLeft size={14} aria-hidden="true" />Lista Campagne
-              </button>
-              {detail.campaignName || '...'}
-            </>
-          )}
-        </h2>
-        {view !== 'guida' && guidaLink(
-          view === 'invio-massivo-wizard'
-            ? (wizSingleMode ? GUIDA_WIZARD_SINGOLO : GUIDA_WIZARD_MASSIVO)
-            : (GUIDA_PER_VISTA[view] ?? ''),
-        )}
-
-        <div className="bo-topbar-actions ms-auto d-flex align-items-center gap-3">
-          <span className="bo-topbar-product">
-            <img src="/favicon.svg" alt="" width={22} height={22} />
-            ComunicaPA
-          </span>
-          <div className="d-flex align-items-center gap-2">
-            <span className="user-initials-avatar" style={{ width: '28px', height: '28px', fontSize: '10px' }}>
-              {(displayName || username)?.slice(0, 2).toUpperCase()}
-            </span>
-            <div className="d-none d-md-block" style={{ lineHeight: 1.1 }}>
-              <div className="small fw-bold text-dark">{displayName || username}</div>
-              <div className="small text-muted text-uppercase" style={{ fontSize: '9px' }}>{role}</div>
-            </div>
-          </div>
-          <button
-            onClick={() => handleLogout('voluntary')}
-            className="btn btn-outline-danger btn-sm border-0 px-2"
-          >
-            <LogOut /> Logout
-          </button>
-        </div>
-      </header>
+      <Topbar sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((o) => !o)} />
 
       {/* Main Content Area */}
       <main className="bo-content">
