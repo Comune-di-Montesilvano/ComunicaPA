@@ -3,7 +3,7 @@
 // useNotificationDetail().openNotificationDetail(recipientId); si chiude con
 // Esc, clic sullo sfondo e a ogni cambio di route (Indietro compreso).
 
-import React, { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import { COUNTRIES, matchCountry, isPosteTrackableService } from '@comunicapa/shared-types';
 import {
@@ -60,11 +60,9 @@ interface NotifDetail {
 
 /**
  * Possiede stato e finestra del Dettaglio Notifica; le viste lo aprono con
- * useNotificationDetail() (app-context.tsx). `apiRef` serve a chi
- * monta il provider e non può usare l'hook (App: Dashboard e dettaglio
- * campagna sono ancora nel suo JSX).
+ * useNotificationDetail() (app-context.tsx).
  */
-export function NotificationDetailProvider({ children, apiRef }: { children: ReactNode; apiRef?: Ref<NotificationDetailApi> }) {
+export function NotificationDetailProvider({ children }: { children: ReactNode }) {
   const { token, apiFetch, route, navigate, captureEpoch, openGuida, config } = useApp();
   const { postalProviders } = config;
   const [notifDetail, setNotifDetail] = useState<NotifDetail | null>(null);
@@ -481,7 +479,6 @@ export function NotificationDetailProvider({ children, apiRef }: { children: Rea
   };
 
   const api = useMemo<NotificationDetailApi>(() => ({ openNotificationDetail }), [openNotificationDetail]);
-  useImperativeHandle(apiRef, () => api, [api]);
 
   return (
     <NotificationDetailContext value={api}>
