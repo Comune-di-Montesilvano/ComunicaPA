@@ -5223,7 +5223,7 @@ export function App(): React.JSX.Element {
         setMailConfigs(data.configs || []);
       }
     } catch (err) {
-      console.error("Errore caricamento mail-configs:", err);
+      if (!(err instanceof ApiAuthError)) console.error("Errore caricamento mail-configs:", err);
     }
   };
 
@@ -5648,7 +5648,7 @@ export function App(): React.JSX.Element {
         setPostalProviders(data.providers || []);
       }
     } catch (err) {
-      console.error("Errore caricamento postal-providers:", err);
+      if (!(err instanceof ApiAuthError)) console.error("Errore caricamento postal-providers:", err);
     }
   };
 
@@ -5661,7 +5661,7 @@ export function App(): React.JSX.Element {
         setPostalAuthorizedUsers(data.users || []);
       }
     } catch (err) {
-      console.error("Errore caricamento postal-authorized-users:", err);
+      if (!(err instanceof ApiAuthError)) console.error("Errore caricamento postal-authorized-users:", err);
     }
   };
 
@@ -6289,7 +6289,7 @@ export function App(): React.JSX.Element {
         setExternalClients(await res.json());
       }
     } catch (err) {
-      console.error("Errore caricamento external-clients:", err);
+      if (!(err instanceof ApiAuthError)) console.error("Errore caricamento external-clients:", err);
     } finally {
       setExternalClientsLoading(false);
     }
