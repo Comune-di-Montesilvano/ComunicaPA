@@ -11,6 +11,7 @@ import type { CampaignDetailStore } from './stores/campaign-detail';
 import type { CampaignsStore } from './stores/campaigns';
 import type { DomicileVerificationStore } from './stores/domicile-verification';
 import type { EnrichmentStore } from './stores/enrichment';
+import type { SettingsStore } from './stores/settings';
 import type { ViewMemory } from './stores/view-memory';
 import type { WizardStore } from './stores/wizard';
 
@@ -86,6 +87,7 @@ export interface AppContextValue {
   memory: ViewMemory;
   domicileVerif: DomicileVerificationStore;
   enrichment: EnrichmentStore;
+  settings: SettingsStore;
 }
 
 /** Dettaglio Notifica (pannello di NotificationDetailProvider). */
