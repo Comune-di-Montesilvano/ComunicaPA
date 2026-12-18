@@ -52,7 +52,7 @@ export function resolveNavigation(target: Route | null, ctx: NavContext): NavDec
     resetWizard = !(mem && mem.campaignId === null && mem.mode === target.wizardMode);
   }
 
-  const passive = ctx.origin === 'pop' || ctx.origin === 'boot' || inWizard;
+  const passive = ctx.origin === 'pop' || ctx.origin === 'boot' || (inWizard && ctx.origin !== 'click');
   return { route: target, history, resetWizard, resetViewState: !passive, scrollTop: !passive };
 }
 
