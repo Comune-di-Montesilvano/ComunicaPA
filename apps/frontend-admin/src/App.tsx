@@ -7937,6 +7937,9 @@ export function App(): React.JSX.Element {
     // salvataggio, alla fine non si cambia step (l'id della bozza lo
     // registra comunque assignWizCampaignId, senza navigare).
     const epoch = navEpoch.current;
+    // Generazione del wizard all'inizio: se dopo un await il wizard in memoria
+    // è stato azzerato o precompilato (altro invio aperto), non si scrive più.
+    const generation = wizGenerationRef.current;
     setWizChannel(channel);
     if (!isFirstRowOfChannel(channel)) applyManualChannelConfig(channel);
 
@@ -7972,6 +7975,7 @@ export function App(): React.JSX.Element {
     const file = new File([csvContent], 'destinatari.csv', { type: 'text/csv' });
     setWizCsvFile(file);
     await parseCsvFile(file, true);
+    if (wizGenerationRef.current !== generation) return false;
 
     if (bucketNeedsPhysicalAddress) {
       setWizPostalAddressColumn('sd_indirizzo');
@@ -7993,7 +7997,7 @@ export function App(): React.JSX.Element {
 
     const recipientsCsvBlobOverride = new Blob([csvContent], { type: 'text/csv' });
     const campaignId = await syncWizDraftAndRecipients(targetStep, newWizAttachments, recipientsCsvBlobOverride, forceNewCampaign, groupId, channel);
-    if (!campaignId) return false;
+    if (!campaignId || wizGenerationRef.current !== generation) return false;
 
     try {
       if (!(await ensureWizSingleAttachmentsUploaded(campaignId, uploadFiles))) return false;
@@ -8002,7 +8006,7 @@ export function App(): React.JSX.Element {
       return false;
     }
 
-    if (navEpoch.current !== epoch) return false;
+    if (navEpoch.current !== epoch || wizGenerationRef.current !== generation) return false;
     setWizStep(targetStep);
     return true;
   };
@@ -8382,6 +8386,7 @@ export function App(): React.JSX.Element {
   // caricando un'altra bozza: il segnaposto di quel caricamento resta.
   const resetWizard = (opts: { keepLoadingDraft?: boolean } = {}) => {
     wizGenerationRef.current++;
+    wizSavedAfterLeavingRef.current = null;
     setWizCampaignId(null);
     if (!opts.keepLoadingDraft) setWizLoadingDraft(null);
     setWizStep(1);
@@ -8793,6 +8798,9 @@ export function App(): React.JSX.Element {
     const key = `${draftRouteId}|${token}`;
     if (draftLoadedFor.current === key) return;
     draftLoadedFor.current = key;
+    // Bozza riaperta dal suo indirizzo (Riprendi, resume): le vecchie voci
+    // /campagne/nuova non devono più riportare qui.
+    if (wizSavedAfterLeavingRef.current === draftRouteId) wizSavedAfterLeavingRef.current = null;
     if (wizCampaignId === draftRouteId) return;
     void loadDraft(draftRouteId, navEpoch.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- trigger: route + token; wizCampaignId letto al momento dell'ingresso
@@ -8816,6 +8824,7 @@ export function App(): React.JSX.Element {
     if (entry === 'resume' && wizCampaignId) {
       // Primo salvataggio concluso dopo l'uscita da qui: questa voce è ormai
       // la bozza (replace, il wizard in memoria resta).
+      wizSavedAfterLeavingRef.current = null;
       navigate({ view: 'invio-massivo-wizard', draftId: wizCampaignId }, { origin: 'auto', intent: 'redirect' });
       return;
     }
@@ -9853,6 +9862,8 @@ export function App(): React.JSX.Element {
     if (decision.history === 'push') history.push(path);
     else if (decision.history === 'replace') history.replace(path);
     // Il popstate che segue trova routeRef già allineato e non fa nulla.
+    // Accettato: Avanti dopo questo rinvio riapre una volta la pagina che
+    // ha fallito (la voce resta in avanti), che rinvia di nuovo.
     else if (decision.history === 'back') history.back();
     else if (origin === 'boot') {
       // Stessa route ma indirizzo non canonico (es. /impostazioni/personalizzazione, slash finale).
