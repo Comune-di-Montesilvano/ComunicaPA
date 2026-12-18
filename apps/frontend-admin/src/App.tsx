@@ -39,14 +39,6 @@ import {
   FileSearch,
 } from 'lucide-react';
 
-declare global {
-  interface Window {
-    __COMUNICAPA_CONFIG__?: { apiBase?: string; sentryDsn?: string; sentryEnvironment?: string };
-  }
-}
-
-const API_BASE = window.__COMUNICAPA_CONFIG__?.apiBase ?? 'http://localhost:8080';
-const ADMIN_API_BASE = `${API_BASE}/admin`;
 const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile';
 
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
@@ -60,6 +52,7 @@ import { sendTaxonomyLabel } from './send-taxonomy';
 import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scopedFiltersForChannel, type SearchFacets } from './notification-search-filters';
 import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from './send-recipient-status';
 import { useBackdropClose } from './backdrop-close';
+import { API_BASE, ADMIN_API_BASE, ApiAuthError, createApiFetch } from './api';
 
 // ---------------------------------------------------------------------------
 // Definizione centralizzata delle voci di navigazione della pagina Impostazioni.
@@ -3760,23 +3753,7 @@ export function App(): React.JSX.Element {
     if (reason === 'voluntary') navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'redirect' });
   };
 
-  class ApiAuthError extends Error {
-    constructor() {
-      super('Sessione scaduta. Effettua nuovamente il login.');
-      this.name = 'ApiAuthError';
-    }
-  }
-
-  const apiFetch = async (path: string, init: RequestInit = {}): Promise<Response> => {
-    const headers = new Headers(init.headers);
-    if (token) headers.set('Authorization', `Bearer ${token}`);
-    const res = await fetch(`${ADMIN_API_BASE}${path}`, { ...init, headers });
-    if (res.status === 401) {
-      handleLogout('expired');
-      throw new ApiAuthError();
-    }
-    return res;
-  };
+  const apiFetch = createApiFetch(() => token, () => handleLogout('expired'));
 
   // Reinvio destinatari filtrati: verifica ANPR/Registro Imprese aperta nella
   // vista "reinvio-esito" e ultima verifica della campagna aperta (avviso nel dettaglio).
