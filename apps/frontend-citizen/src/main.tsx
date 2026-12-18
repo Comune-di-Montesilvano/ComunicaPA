@@ -5,6 +5,7 @@ import './assets/css/tokens.css'
 import './assets/css/fo-components.css'
 import './assets/css/frontoffice.css'
 import './assets/css/app.css'
+import './assets/css/motion.css'
 import { App } from './App'
 import { ErrorBoundary } from './ErrorBoundary'
 

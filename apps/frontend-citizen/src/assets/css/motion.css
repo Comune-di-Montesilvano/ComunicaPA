@@ -1,0 +1,64 @@
+/* ============================================================================
+   ComunicaPA — Portale cittadini: animazioni e micro-interazioni
+   Importato per ultimo (main.tsx). Token in tokens.css (--motion-*, --ease-*).
+   Regole: azioni frequenti istantanee o --motion-fast; ingressi --motion-enter;
+   tutto si spegne con prefers-reduced-motion (blocco in fondo).
+   ============================================================================ */
+
+/* ---------- Keyframes ---------- */
+@keyframes mo-pop-in {
+  from { opacity: 0; transform: scale(.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes mo-reveal-down {
+  from { clip-path: inset(0 0 100% 0); opacity: .4; transform: translateY(-4px); }
+  to   { clip-path: inset(0 0 0 0);    opacity: 1;  transform: none; }
+}
+@keyframes mo-reveal-left {
+  from { clip-path: inset(0 100% 0 0); opacity: 0; }
+  to   { clip-path: inset(0 0 0 0);    opacity: 1; }
+}
+@keyframes mo-slide-in-right {
+  from { transform: translateX(24px); opacity: 0; }
+  to   { transform: none;             opacity: 1; }
+}
+@keyframes mo-pulse {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+@keyframes mo-shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+@keyframes mo-draw {
+  from { stroke-dashoffset: 24; }
+  to   { stroke-dashoffset: 0; }
+}
+
+/* ---------- View Transitions ---------- */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-group(notif-subject) {
+  animation-duration: var(--motion-enter);
+  animation-timing-function: var(--ease-out);
+}
+
+/* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    transition-delay: 0ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
