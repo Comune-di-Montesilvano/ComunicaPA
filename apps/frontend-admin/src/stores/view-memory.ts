@@ -1,11 +1,13 @@
 // Filtri, pagina e risultati delle viste che sopravvivono a Indietro/Avanti
-// (Lista Campagne, Registro Attività, Cerca Domicilio, Ricerca Notifiche):
-// creati una volta in App, restano anche quando la vista non è montata.
+// (Lista Campagne, Registro Attività, Cerca Domicilio, Ricerca Notifiche) e
+// modulo di modifica dei Template: creati una volta in App, restano anche
+// quando la vista non è montata.
 // reset() azzera solo ciò che oggi si azzera entrando nella vista da
 // un'azione (navigate con resetViewState), mai con Indietro/Avanti.
 
 import { useState } from 'react';
 import type { SearchFacets } from '../notification-search-filters';
+import type { TemplateItem } from './app-config';
 
 /** Riga del Registro Attività (GET admin/audit-logs). */
 export interface AuditLogRow {
@@ -175,6 +177,23 @@ export function useCercaDomicilioMemory() {
   };
 }
 
+export function useTemplateMemory() {
+  // Template in modifica (null = elenco): un modulo non salvato resta aperto
+  // all'uscita e al rientro nella vista, anche dal menu.
+  const [editingTemplate, setEditingTemplate] = useState<Partial<TemplateItem> & { type: 'MAIL' | 'APP_IO' } | null>(null);
+  const [tmplLastFocusedField, setTmplLastFocusedField] = useState<'subject' | 'body' | 'appio-subject' | 'appio-body'>('body');
+  const [tmplCreateAppIoPair, setTmplCreateAppIoPair] = useState<boolean>(true);
+  const [tmplDifferentiateAppIo, setTmplDifferentiateAppIo] = useState<boolean>(false);
+  const [tmplAppIoSubject, setTmplAppIoSubject] = useState<string>('');
+  const [tmplAppIoBody, setTmplAppIoBody] = useState<string>('');
+
+  return {
+    editingTemplate, setEditingTemplate, tmplLastFocusedField, setTmplLastFocusedField, tmplCreateAppIoPair,
+    setTmplCreateAppIoPair, tmplDifferentiateAppIo, setTmplDifferentiateAppIo, tmplAppIoSubject,
+    setTmplAppIoSubject, tmplAppIoBody, setTmplAppIoBody,
+  };
+}
+
 export function useListMemory() {
   // Campaign list filter and pagination state
   const [campaignSearch, setCampaignSearch] = useState('');
@@ -203,12 +222,14 @@ export type ListMemory = ReturnType<typeof useListMemory>;
 export type AuditMemory = ReturnType<typeof useAuditMemory>;
 export type CercaDomicilioMemory = ReturnType<typeof useCercaDomicilioMemory>;
 export type NotificationSearchMemory = ReturnType<typeof useNotificationSearchMemory>;
+export type TemplateMemory = ReturnType<typeof useTemplateMemory>;
 
 export interface ViewMemory {
   list: ListMemory;
   audit: AuditMemory;
   cercaDomicilio: CercaDomicilioMemory;
   notificationSearch: NotificationSearchMemory;
+  template: TemplateMemory;
 }
 
 export function useViewMemory(): ViewMemory {
@@ -216,5 +237,6 @@ export function useViewMemory(): ViewMemory {
   const audit = useAuditMemory();
   const cercaDomicilio = useCercaDomicilioMemory();
   const notificationSearch = useNotificationSearchMemory();
-  return { list, audit, cercaDomicilio, notificationSearch };
+  const template = useTemplateMemory();
+  return { list, audit, cercaDomicilio, notificationSearch, template };
 }
