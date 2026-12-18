@@ -891,7 +891,7 @@ export function useWizardStore(deps: WizardStoreDeps) {
     setWizPaymentPayeeType, wizPaymentPayeeStatic, setWizPaymentPayeeStatic, wizPaymentPayeeCol,
     setWizPaymentPayeeCol, wizAddTaxonomyCode, setWizAddTaxonomyCode, wizCampaignAccess,
     setWizCampaignAccess, wizCampaignAccessReload, setWizCampaignAccessReload, wizGenerationRef,
-    wizSavedAfterLeavingRef, draftLoadEpochRef, applyCsvText, resetWizard, prefillWizardFrom, loadDraft,
+    wizSavedAfterLeavingRef, applyCsvText, resetWizard, prefillWizardFrom, loadDraft,
     assignWizCampaignId, releaseLaunchedDraft,
   };
 }
