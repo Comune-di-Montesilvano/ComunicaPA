@@ -52,7 +52,7 @@ const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile'
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
 import { ADMIN_ONLY_VIEWS, documentTitle, isCanonicalPath, isPlainClick, pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
-import { browserHistory, resolveNavigation, shouldResetWizardOnEntry, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
+import { browserHistory, newWizardEntry, resolveNavigation, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
 import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
@@ -2109,7 +2109,12 @@ export function App(): React.JSX.Element {
     }
   };
 
+  // Richiesta di dettaglio più recente: solo lei spegne il caricamento, anche
+  // se nel frattempo l'epoca è cambiata senza cambiare route (altrimenti la
+  // finestra resterebbe in caricamento per sempre).
+  const notifDetailReqRef = useRef(0);
   const openNotificationDetail = async (recipientId: string) => {
+    const reqId = ++notifDetailReqRef.current;
     setNotifDetail(null);
     setSendLegalFacts(null);
     setSendLegalFactRetry({});
@@ -2134,7 +2139,7 @@ export function App(): React.JSX.Element {
       if (epoch !== navEpoch.current) return;
       setNotifDetail(detail);
     } finally {
-      if (epoch === navEpoch.current) setNotifDetailLoading(false);
+      if (reqId === notifDetailReqRef.current) setNotifDetailLoading(false);
     }
   };
 
@@ -3154,10 +3159,11 @@ export function App(): React.JSX.Element {
 
   // Tab delle Impostazioni: viene dall'indirizzo (/impostazioni/:tab).
   const activeSettingsTab: SettingsTab = route.view === 'impostazioni' ? (route.settingsTab ?? 'personalizzazione') : 'personalizzazione';
-  // Ultimo tab aperto: la voce di menu "Impostazioni" ci torna (letto solo nel clic).
-  const lastSettingsTabRef = useRef<SettingsTab>('personalizzazione');
+  // Ultimo tab aperto: la voce di menu "Impostazioni" ci torna, stessa fonte
+  // per href (Ctrl+clic, nuova scheda) e clic.
+  const [lastSettingsTab, setLastSettingsTab] = useState<SettingsTab>('personalizzazione');
   useEffect(() => {
-    if (route.view === 'impostazioni') lastSettingsTabRef.current = activeSettingsTab;
+    if (route.view === 'impostazioni') setLastSettingsTab(activeSettingsTab);
   }, [route.view, activeSettingsTab]);
   const selectSettingsTab = (tab: SettingsTab): void => {
     if (tab === activeSettingsTab) {
@@ -3297,6 +3303,9 @@ export function App(): React.JSX.Element {
   const [ocrImportCols, setOcrImportCols] = useState<{ cf: number; ocr: number }>({ cf: -1, ocr: -1 });
   const [ocrImportPreview, setOcrImportPreview] = useState<Record<string, number> | null>(null);
   const [ocrImportBusy, setOcrImportBusy] = useState(false);
+  // Scrittura OCR in corso: la finestra non si chiude cambiando route
+  // (Indietro durante l'invio), così l'esito resta visibile.
+  const ocrImportWritingRef = useRef(false);
   const notifDetailBackdrop = useBackdropClose(() => setNotifDetail(null));
   const ocrImportBackdrop = useBackdropClose(() => { if (!ocrImportBusy) setOcrImportOpen(false); });
   const [ocrImportDone, setOcrImportDone] = useState(false);
@@ -3672,6 +3681,18 @@ export function App(): React.JSX.Element {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
   useEffect(() => { fetchSettings(); }, [token]);
 
+  // Ultimo utente che ha avuto una sessione in questa scheda (sopravvive al
+  // logout): un login di un utente diverso azzera i dati in memoria.
+  const lastSessionUserRef = useRef<string | null>(username);
+  const clearSessionMemory = () => {
+    navEpoch.current++;
+    resetWizard();
+    wizSavedAfterLeavingRef.current = null;
+    selectedCampaignIdRef.current = null;
+    setSelectedCampaignId(null);
+    setCampaign(null);
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginLoading(true);
@@ -3689,6 +3710,12 @@ export function App(): React.JSX.Element {
       }
 
       const data = await res.json();
+      // Utente diverso dall'ultimo della scheda (sessione scaduta o Esci, poi
+      // login di un altro): wizard e dettaglio in memoria sono del precedente.
+      // Azzerati nello stesso batch del token, così gli effetti d'ingresso
+      // ricaricano la route per il nuovo utente.
+      if (lastSessionUserRef.current !== null && lastSessionUserRef.current !== data.username) clearSessionMemory();
+      lastSessionUserRef.current = data.username;
       localStorage.setItem('comunicapa_token', data.access_token);
       localStorage.setItem('comunicapa_username', data.username);
       if (data.displayName) {
@@ -3825,22 +3852,28 @@ export function App(): React.JSX.Element {
 
   // Ricerca IUN SEND: voce di menu solo con la apiKey PN di ricerca configurata
   // (Impostazioni → SEND). Riletto all'uscita dalle Impostazioni.
-  // Tre stati: 'unknown' finché non arriva una risposta (un errore di rete lo
-  // lascia 'unknown': la vista mostra il caricamento, nessun rinvio).
+  // Tre stati: 'unknown' finché non arriva una risposta valida. Errore di rete
+  // o risposta non ok (500, 403) non cambiano lo stato: niente rinvio, la
+  // vista mostra il caricamento; solo un "enabled: false" esplicito rinvia.
+  // Nuova sessione (login, cambio utente): si riparte da 'unknown'.
   const [sendIunLookup, setSendIunLookup] = useState<Tri>('unknown');
   const inSettingsView = view === 'impostazioni';
+  useEffect(() => { setSendIunLookup('unknown'); }, [token]);
   useEffect(() => {
     if (!token || inSettingsView) return;
+    let alive = true; // risposta per una sessione già chiusa: ignorata
     apiFetch('/send-iun-lookup/status')
-      .then((res) => (res.ok ? res.json() : { enabled: false }))
-      .then((d: { enabled?: boolean }) => setSendIunLookup(d.enabled === true ? 'yes' : 'no'))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d: { enabled?: boolean } | null) => { if (d && alive) setSendIunLookup(d.enabled === true ? 'yes' : 'no'); })
       .catch(() => { /* rete: resta lo stato precedente */ });
+    return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, inSettingsView]);
   // Guardie di vista (anche dopo Indietro/Avanti, che non passa da
   // resolveNavigation): IUN disattivata, vista solo admin per un operatore.
-  // Navigate in un effetto: questo, la correzione d'avvio e (eccezione accettata)
-  // la conversione dell'Arricchimento (job completato -> wizard). Solo con
+  // Navigate in un effetto: questo, la correzione d'avvio e (eccezioni
+  // accettate) la conversione dell'Arricchimento (job completato -> wizard) e
+  // il ritorno da /campagne/nuova alla bozza salvata dopo l'uscita. Solo con
   // sessione: da sloggati l'indirizzo resta dietro il login. Idempotenti
   // (StrictMode): navigate verso la dashboard già corrente non fa nulla.
   useEffect(() => {
@@ -7285,6 +7318,7 @@ export function App(): React.JSX.Element {
     if (!dryRun && ocrImportOverwrite && sovrascritti > 0
       && !confirm(`Verrà sostituito l'OCR già presente su ${sovrascritti} destinatari con quello del CSV. Procedere?`)) return;
     setOcrImportBusy(true);
+    if (!dryRun) ocrImportWritingRef.current = true;
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/maggioli-ocr-import`, {
         method: 'POST',
@@ -7304,6 +7338,7 @@ export function App(): React.JSX.Element {
     } catch {
       alert('Errore durante l\'abbinamento OCR');
     } finally {
+      if (!dryRun) ocrImportWritingRef.current = false;
       setOcrImportBusy(false);
     }
   };
@@ -8304,9 +8339,7 @@ export function App(): React.JSX.Element {
   const handleWizValidation = async () => {
     setWizPreviewIndex(0);
     if (wizValidationErrors.length === 0) {
-      if (await syncWizDraftAndRecipients(4)) {
-        setWizStep(4);
-      }
+      await syncAndGoToStep(4);
     }
   };
 
@@ -8341,9 +8374,16 @@ export function App(): React.JSX.Element {
     document.body.removeChild(link);
   };
 
-  const resetWizard = () => {
+  // Generazione del wizard in memoria: cresce a ogni azzeramento o
+  // precompilazione. Un flusso asincrono (lancio) sa così se il wizard in
+  // memoria è ancora il suo.
+  const wizGenerationRef = useRef(0);
+  // keepLoadingDraft: azzeramento chiesto da un flusso vecchio mentre si sta
+  // caricando un'altra bozza: il segnaposto di quel caricamento resta.
+  const resetWizard = (opts: { keepLoadingDraft?: boolean } = {}) => {
+    wizGenerationRef.current++;
     setWizCampaignId(null);
-    setWizLoadingDraft(null);
+    if (!opts.keepLoadingDraft) setWizLoadingDraft(null);
     setWizStep(1);
     setWizSingleMode(false);
     setWizName('');
@@ -8451,6 +8491,7 @@ export function App(): React.JSX.Element {
     channelConfig: CampaignChannelConfig;
     isLegalValue?: boolean;
   }, opts: { isDuplicate: boolean; campaignId?: string; csv?: { file: File; text: string } | null }) => {
+    wizGenerationRef.current++;
     setWizCampaignId(opts.isDuplicate ? null : (opts.campaignId || null));
     setWizSingleMode(opts.isDuplicate ? false : Boolean(source.channelConfig?.wizSingleMode));
     setWizName(opts.isDuplicate ? `${source.name} (Copia)` : source.name);
@@ -8676,7 +8717,20 @@ export function App(): React.JSX.Element {
   // naviga. Solo bozze: altro stato → dettaglio campagna.
   const draftLoadEpochRef = useRef<number | null>(null);
   const loadDraft = async (id: string, epoch: number): Promise<void> => {
-    const stale = () => navEpoch.current !== epoch;
+    // Epoca cambiata ma route ancora su questa bozza (Indietro+Avanti raccolti
+    // in un solo render: l'effetto d'ingresso non riparte) e nessun altro
+    // caricamento partito nel frattempo: si ricarica con l'epoca nuova,
+    // altrimenti il wizard resterebbe vuoto.
+    let restarted = false;
+    const stale = () => {
+      if (navEpoch.current === epoch) return false;
+      const cur = routeRef.current;
+      if (!restarted && cur.view === 'invio-massivo-wizard' && cur.draftId === id && draftLoadEpochRef.current === epoch) {
+        restarted = true;
+        void loadDraft(id, navEpoch.current);
+      }
+      return true;
+    };
     draftLoadEpochRef.current = epoch;
     setWizLoadingDraft(id);
     try {
@@ -8691,7 +8745,8 @@ export function App(): React.JSX.Element {
       if (!res.ok) throw new Error('duplicate-source');
       const source = await res.json();
       if (stale()) return;
-      if (source.status && source.status !== 'draft') {
+      // Stato assente = non bozza (mai aprire nel wizard una campagna già lanciata).
+      if (source.status !== 'draft') {
         navigate({ view: 'campaign-detail', campaignId: id }, { origin: 'auto', intent: 'redirect' });
         return;
       }
@@ -8745,7 +8800,9 @@ export function App(): React.JSX.Element {
 
   // Ingresso su /campagne/nuova[/singolo] con Indietro/Avanti o refresh: il
   // wizard resta com'è solo se in memoria c'è un wizard mai salvato della
-  // stessa modalità (stessa regola di resolveNavigation per 'pop'). I clic
+  // stessa modalità (stessa regola di resolveNavigation per 'pop'); se il
+  // primo salvataggio è finito dopo l'uscita da qui, la voce diventa la bozza
+  // (newWizardEntry 'resume', replace). I clic
   // del menu azzerano già in navigate (intent new-wizard), Duplica precompila
   // nello stesso tick: in entrambi i casi qui non scatta nulla.
   const newWizardEnteredFor = useRef<string | null>(null);
@@ -8754,7 +8811,14 @@ export function App(): React.JSX.Element {
     const key = `${newWizardRouteMode}|${token}`;
     if (newWizardEnteredFor.current === key) return;
     newWizardEnteredFor.current = key;
-    if (!shouldResetWizardOnEntry(newWizardRouteMode, { mode: wizSingleMode ? 'singolo' : 'massivo', campaignId: wizCampaignId })) return;
+    const entry = newWizardEntry(newWizardRouteMode, { mode: wizSingleMode ? 'singolo' : 'massivo', campaignId: wizCampaignId }, wizSavedAfterLeavingRef.current);
+    if (entry === 'keep') return;
+    if (entry === 'resume' && wizCampaignId) {
+      // Primo salvataggio concluso dopo l'uscita da qui: questa voce è ormai
+      // la bozza (replace, il wizard in memoria resta).
+      navigate({ view: 'invio-massivo-wizard', draftId: wizCampaignId }, { origin: 'auto', intent: 'redirect' });
+      return;
+    }
     resetWizard();
     if (newWizardRouteMode === 'singolo') setWizSingleMode(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- trigger: route + token; stato del wizard letto al momento dell'ingresso
@@ -8768,10 +8832,15 @@ export function App(): React.JSX.Element {
   // appartiene più al wizard in memoria e non si scrive; se è solo uscito
   // dal wizard, l'id si registra (niente doppia bozza al rientro) ma non si
   // naviga.
+  const wizSavedAfterLeavingRef = useRef<string | null>(null);
   const assignWizCampaignId = (id: string, epoch: number) => {
     const current = routeRef.current;
     if (navEpoch.current !== epoch) {
-      if (current.view !== 'invio-massivo-wizard') setWizCampaignId(id);
+      if (current.view !== 'invio-massivo-wizard') {
+        setWizCampaignId(id);
+        // Avanti verso /campagne/nuova riporterà su questa bozza.
+        wizSavedAfterLeavingRef.current = id;
+      }
       return;
     }
     setWizCampaignId(id);
@@ -9105,14 +9174,19 @@ export function App(): React.JSX.Element {
   // mai cliccato "Carica allegati e continua". Avanza solo se il salvataggio riesce
   // (stesso pattern di handleWizUploadAttachments: handleSaveWizardDraft mostra già
   // l'errore ed eventualmente ritorna null).
+  // Salva la bozza e passa allo step, solo se l'operatore è ancora nello
+  // stesso wizard (epoca invariata: il primo salvataggio nuova → bozza non la
+  // cambia). Uscito durante il salvataggio, lo step non si tocca.
+  const syncAndGoToStep = async (step: number): Promise<void> => {
+    const epoch = navEpoch.current;
+    if (await syncWizDraftAndRecipients(step) && navEpoch.current === epoch) setWizStep(step);
+  };
+
   const handleWizAdvanceToStep5 = async (): Promise<void> => {
     // In modalità singola lo Step 5 (Upload Allegati) non esiste nella step-bar
     // ([1,4,6], vedi "Steps Progress Header") — gli allegati sono già raccolti
     // allo Step 1 dell'invio singolo. Saltare direttamente allo Step 6.
-    const targetStep = wizSingleMode ? 6 : 5;
-    const campaignId = await syncWizDraftAndRecipients(targetStep);
-    if (!campaignId) return;
-    setWizStep(targetStep);
+    await syncAndGoToStep(wizSingleMode ? 6 : 5);
   };
 
   // Core condiviso di upload allegati (chunked, stesso pattern usato in precedenza da
@@ -9356,7 +9430,10 @@ export function App(): React.JSX.Element {
     const current = routeRef.current;
     const onLaunchedDraft = current.view === 'invio-massivo-wizard' && current.draftId === launchedId;
     const inMemory = navCtxRef.current.wizardInMemory?.campaignId === launchedId;
-    if (current.view !== 'invio-massivo-wizard' || onLaunchedDraft || inMemory) resetWizard();
+    // Il segnaposto di un'altra bozza in caricamento (es. Y aperta mentre X si
+    // lanciava) non va spento: Y comparirebbe vuota fino all'arrivo dei dati.
+    const loadingOther = current.view === 'invio-massivo-wizard' && current.draftId !== null && current.draftId !== launchedId;
+    if (current.view !== 'invio-massivo-wizard' || onLaunchedDraft || inMemory) resetWizard({ keepLoadingDraft: loadingOther });
     if (onLaunchedDraft) navigate({ view: 'campaign-detail', campaignId: launchedId }, { origin: 'auto', intent: 'redirect' });
   };
 
@@ -9381,6 +9458,7 @@ export function App(): React.JSX.Element {
     // Epoca all'inizio del lancio: alla fine si esce dal wizard verso la
     // dashboard solo se l'operatore è ancora qui.
     const epoch = navEpoch.current;
+    const generation = wizGenerationRef.current;
     setWizSending(true);
 
     try {
@@ -9607,9 +9685,25 @@ export function App(): React.JSX.Element {
         // popolato perché la costruzione avveniva solo dal form (Step 1),
         // mai attraversato per i bucket 2+.
         const needsTemplateStep = nextChannel === 'EMAIL' || nextChannel === 'PEC' || nextChannel === 'APP_IO';
-        await syncManualBucket(nextChannel, wizManualRows, needsTemplateStep ? 4 : 6, true, true, wizGroupId ?? undefined);
-        if (navEpoch.current !== epoch) releaseLaunchedDraft(campaignObj.id);
-        alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. Procedi con il prossimo canale: "${nextChannel}".`);
+        // Bozza del canale successivo: nel wizard ancora aperto, oppure in
+        // memoria se l'operatore è uscito dal wizard senza aprirne un altro
+        // ("Riprendi" dalla Lista la riapre con il gruppo). "Procedi" solo se
+        // è ancora qui; se nel frattempo è entrato in un wizard, la campagna
+        // lanciata non resta modificabile (releaseLaunchedDraft).
+        const stillHere = navEpoch.current === epoch;
+        if (stillHere || (routeRef.current.view !== 'invio-massivo-wizard' && wizGenerationRef.current === generation)) {
+          await syncManualBucket(nextChannel, wizManualRows, needsTemplateStep ? 4 : 6, true, true, wizGroupId ?? undefined);
+          if (navEpoch.current === epoch) {
+            alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. Procedi con il prossimo canale: "${nextChannel}".`);
+          } else {
+            if (routeRef.current.view === 'invio-massivo-wizard') releaseLaunchedDraft(campaignObj.id);
+            alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. La bozza del canale "${nextChannel}" è in Lista Campagne: riprendila da lì.`);
+          }
+        } else {
+          // Nel frattempo è stato aperto un altro wizard: non si tocca.
+          releaseLaunchedDraft(campaignObj.id);
+          alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. Il canale "${nextChannel}" non è stato preparato perché è stato aperto un altro invio: crealo con "Nuova campagna".`);
+        }
       } else {
         fetchCampaigns();
         if (navEpoch.current === epoch) {
@@ -9780,6 +9874,12 @@ export function App(): React.JSX.Element {
     }
     if (decision.scrollTop) window.scrollTo(0, 0);
     setRoute(next);
+    // Clic su un link alla campagna già aperta: la route non cambia, quindi
+    // l'effetto del dettaglio non riparte; si aggiornano i dati (stessa
+    // campagna: filtri e pagina restano).
+    if (origin === 'click' && next.view === 'campaign-detail' && routeKey(next) === prevKey && token) {
+      void loadCampaignDetail(next.campaignId, navEpoch.current);
+    }
   };
 
   // Indietro/Avanti: solo route dall'indirizzo + epoca, nessuno stato dalla closure.
@@ -9802,13 +9902,14 @@ export function App(): React.JSX.Element {
   }, []);
 
   // Ogni cambio di route (navigate o Indietro/Avanti) chiude le finestre
-  // globali: Dettaglio Notifica (e il suo caricamento), Abbinamento OCR da CSV,
-  // menu tag destinatari, sidebar mobile.
+  // globali: Dettaglio Notifica (e il suo caricamento), Abbinamento OCR da CSV
+  // (non durante la scrittura: resta aperta con l'esito), menu tag
+  // destinatari, sidebar mobile.
   const currentRouteKey = routeKey(route);
   useEffect(() => {
     setNotifDetail(null);
     setNotifDetailLoading(false);
-    setOcrImportOpen(false);
+    if (!ocrImportWritingRef.current) setOcrImportOpen(false);
     setRecipientsTagsMenuOpen(false);
     setSidebarOpen(false);
   }, [currentRouteKey]);
@@ -9821,7 +9922,7 @@ export function App(): React.JSX.Element {
 
   // Correzione d'avvio dell'indirizzo (route sconosciuta, vista non permessa,
   // forma non canonica), una volta per token: all'avvio con sessione e dopo
-  // ogni login. Unico navigate in un effetto oltre al rinvio IUN.
+  // ogni login. Navigate in un effetto: vedi l'elenco sopra le guardie di vista.
   const bootCorrectedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!token || bootCorrectedFor.current === token) return;
@@ -10693,7 +10794,7 @@ export function App(): React.JSX.Element {
           </a>
           <a
             className={`bo-nav-item ${view === 'verifica-domicili' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'verifica-domicili' })}
+            {...linkProps({ view: 'verifica-domicili' }, { after: () => { if (view === 'verifica-domicili') { fetchDomicileVerifJobs(); fetchDomicileVerifOptions(); } } })}
           >
             <UserCheck />
             <span>Verifica Domicili Digitali</span>
@@ -10717,8 +10818,8 @@ export function App(): React.JSX.Element {
           {role === 'admin' && (
             <a
               className={`bo-nav-item ${view === 'impostazioni' ? 'is-active' : ''}`}
-              href={routeToPath({ view: 'impostazioni', settingsTab: activeSettingsTab === 'personalizzazione' ? null : activeSettingsTab })}
-              onClick={(e) => { if (!isPlainClick(e)) return; e.preventDefault(); const tab = lastSettingsTabRef.current; navigate({ view: 'impostazioni', settingsTab: tab === 'personalizzazione' ? null : tab }); }}
+              href={routeToPath({ view: 'impostazioni', settingsTab: lastSettingsTab === 'personalizzazione' ? null : lastSettingsTab })}
+              onClick={(e) => { if (!isPlainClick(e)) return; e.preventDefault(); navigate({ view: 'impostazioni', settingsTab: lastSettingsTab === 'personalizzazione' ? null : lastSettingsTab }); }}
             >
               <SlidersHorizontal />
               <span>Impostazioni</span>
@@ -11331,8 +11432,8 @@ export function App(): React.JSX.Element {
                             // un click in avanti sulla tab-bar dopo un'edit allo Step 1 perdeva
                             // silenziosamente la modifica (finding 3 review finale).
                             await handleWizManualSubmit(n);
-                          } else if (await syncWizDraftAndRecipients(n)) {
-                            setWizStep(n);
+                          } else {
+                            await syncAndGoToStep(n);
                           }
                         }
                       }}
@@ -12679,9 +12780,7 @@ export function App(): React.JSX.Element {
                     <button
                       className="btn btn-primary"
                       onClick={async () => {
-                        if (await syncWizDraftAndRecipients(3)) {
-                          setWizStep(3);
-                        }
+                        await syncAndGoToStep(3);
                       }}
                       disabled={!wizCsvFile}
                     >
@@ -12752,9 +12851,7 @@ export function App(): React.JSX.Element {
                     <button
                       className="btn btn-primary"
                       onClick={async () => {
-                        if (await syncWizDraftAndRecipients(3)) {
-                          setWizStep(3);
-                        }
+                        await syncAndGoToStep(3);
                       }}
                       disabled={!wizCsvFile}
                     >
@@ -12776,9 +12873,7 @@ export function App(): React.JSX.Element {
                     <button
                       className="btn btn-primary"
                       onClick={async () => {
-                        if (await syncWizDraftAndRecipients(4)) {
-                          setWizStep(4);
-                        }
+                        await syncAndGoToStep(4);
                       }}
                       disabled={
                         wizValidRows.length === 0
@@ -13292,9 +13387,7 @@ export function App(): React.JSX.Element {
                     <button
                       className="btn btn-primary"
                       onClick={async () => {
-                        if (await syncWizDraftAndRecipients(4)) {
-                          setWizStep(4);
-                        }
+                        await syncAndGoToStep(4);
                       }}
                       disabled={
                         wizValidRows.length === 0
@@ -13668,9 +13761,7 @@ export function App(): React.JSX.Element {
                         <button
                           className="btn btn-primary"
                           onClick={async () => {
-                            if (await syncWizDraftAndRecipients(6)) {
-                              setWizStep(6);
-                            }
+                            await syncAndGoToStep(6);
                           }}
                           disabled={isAvantiDisabled}
                         >
@@ -13882,9 +13973,7 @@ export function App(): React.JSX.Element {
                         <button
                           className="btn btn-primary"
                           onClick={async () => {
-                            if (await syncWizDraftAndRecipients(6)) {
-                              setWizStep(6);
-                            }
+                            await syncAndGoToStep(6);
                           }}
                           disabled={isAvantiDisabled}
                         >
@@ -13945,9 +14034,7 @@ export function App(): React.JSX.Element {
                             // bottone "Avanti", il test veniva lanciato con il channelConfig
                             // ancora persistito (stale) mentre l'anteprima mostrava già il nuovo
                             // valore in locale — invio disallineato dalla preview.
-                            if (await syncWizDraftAndRecipients(7)) {
-                              setWizStep(7);
-                            }
+                            await syncAndGoToStep(7);
                           }}
                           disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady}
                           title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : undefined)}
@@ -14119,9 +14206,7 @@ export function App(): React.JSX.Element {
                             // bottone "Avanti", il test veniva lanciato con il channelConfig
                             // ancora persistito (stale) mentre l'anteprima mostrava già il nuovo
                             // valore in locale — invio disallineato dalla preview.
-                            if (await syncWizDraftAndRecipients(7)) {
-                              setWizStep(7);
-                            }
+                            await syncAndGoToStep(7);
                           }}
                           disabled={wizSending || !wizCampaignId || !wizTestAttachmentReady}
                           title={!wizCampaignId ? (wizSingleMode ? 'Completa prima il Passo 1 (Allegati)' : 'Completa prima il passo Upload Allegati') : (!wizTestAttachmentReady ? `Allegato mancante per il primo destinatario — verifica il Passo ${wizSingleMode ? 1 : 5}` : undefined)}
@@ -15485,7 +15570,7 @@ export function App(): React.JSX.Element {
             </div>
           )}
 
-          {ocrImportOpen && campaign && (
+          {ocrImportOpen && (campaign || ocrImportBusy || ocrImportDone) && (
             <div className="modal d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} {...ocrImportBackdrop}>
               <div className="modal-dialog modal-lg">
                 <div className="modal-content">
