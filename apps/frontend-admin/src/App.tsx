@@ -52,7 +52,7 @@ import { sendTaxonomyLabel } from './send-taxonomy';
 import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scopedFiltersForChannel, type SearchFacets } from './notification-search-filters';
 import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from './send-recipient-status';
 import { useBackdropClose } from './backdrop-close';
-import { API_BASE, ADMIN_API_BASE, ApiAuthError, createApiFetch } from './api';
+import { API_BASE, ADMIN_API_BASE, ApiAuthError, createApiFetch, type ApiFetch } from './api';
 
 // ---------------------------------------------------------------------------
 // Definizione centralizzata delle voci di navigazione della pagina Impostazioni.
@@ -738,7 +738,7 @@ function WizRecipientPreviewPanel({
 }
 
 // Anteprima inline di un allegato per il record CSV corrente nel wizard
-// (Step "Anteprima e Invio"). Fetch autenticato (Bearer, non un <embed src>
+// (Step "Anteprima e Invio"). Fetch autenticato (apiFetch, non un <embed src>
 // nudo — l'endpoint richiede il JWT) + conversione Blob -> Object URL,
 // stesso pattern di isolamento locale (nessuno stato esterno) di
 // WizRecipientPreviewPanel sopra. Non montato da nessuna parte in questo
@@ -747,14 +747,14 @@ function WizAttachmentInlinePreview({
   campaignId,
   row,
   attachmentEntry,
-  token,
+  apiFetch,
   bordered = true,
   singleMode = false,
 }: {
   campaignId: string | null;
   row: Record<string, string>;
   attachmentEntry: { key: string; label: string; labelColumn?: string };
-  token: string | null;
+  apiFetch: ApiFetch;
   /** Separatore superiore (margine+bordo): sì quando il pannello è impilato
    * sotto altro contenuto (es. indirizzo SEND/POSTAL), no quando è l'unico
    * contenuto della propria colonna (step6 EMAIL/PEC/APP_IO affiancato). */
@@ -780,9 +780,7 @@ function WizAttachmentInlinePreview({
 
     let cancelled = false;
     setLoading(true);
-    fetch(`${ADMIN_API_BASE}/campaigns/${campaignId}/attachments/preview-file?filename=${encodeURIComponent(filename)}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
+    apiFetch(`/campaigns/${campaignId}/attachments/preview-file?filename=${encodeURIComponent(filename)}`)
       .then(async (res) => {
         if (res.ok) return res.blob();
         if (res.status === 403) {
@@ -860,7 +858,7 @@ function WizAddressAttachmentPreviewPanel({
   wizPostalProvinceColumn,
   wizAttachments,
   campaignId,
-  token,
+  apiFetch,
   singleMode = false,
 }: {
   wizValidRows: Record<string, string>[];
@@ -872,7 +870,7 @@ function WizAddressAttachmentPreviewPanel({
   wizPostalProvinceColumn: string;
   wizAttachments: Array<{ key: string; label: string; labelColumn?: string }>;
   campaignId: string | null;
-  token: string | null;
+  apiFetch: ApiFetch;
   singleMode?: boolean;
 }): React.JSX.Element {
   const row = wizValidRows[wizPreviewIndex];
@@ -914,7 +912,7 @@ function WizAddressAttachmentPreviewPanel({
               campaignId={campaignId}
               row={row}
               attachmentEntry={entry}
-              token={token}
+              apiFetch={apiFetch}
               singleMode={singleMode}
             />
           ))}
@@ -2090,13 +2088,13 @@ export function App(): React.JSX.Element {
       const params = notificationSearchParams();
       params.set('page', String(page));
       params.set('pageSize', String(SEARCH_PAGE_SIZE));
-      const res = await fetch(`${ADMIN_API_BASE}/notifications-search?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/notifications-search?${params.toString()}`);
       const data = await res.json();
       setSearchResults(data.rows || []);
       setSearchTotal(data.total || 0);
       setSearchPage(page);
+    } catch (err) {
+      if (!(err instanceof ApiAuthError)) throw err;
     } finally {
       setSearchLoading(false);
     }
@@ -2120,9 +2118,7 @@ export function App(): React.JSX.Element {
     // già stata chiusa, la risposta in ritardo non la riapre.
     const epoch = navEpoch.current;
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/notifications-search/${recipientId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/notifications-search/${recipientId}`);
       if (epoch !== navEpoch.current) return;
       if (!res.ok) {
         alert('Impossibile caricare il dettaglio della notifica.');
@@ -2131,6 +2127,8 @@ export function App(): React.JSX.Element {
       const detail = await res.json();
       if (epoch !== navEpoch.current) return;
       setNotifDetail(detail);
+    } catch (err) {
+      if (!(err instanceof ApiAuthError)) throw err;
     } finally {
       if (reqId === notifDetailReqRef.current) setNotifDetailLoading(false);
     }
@@ -2501,11 +2499,12 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     if (view !== 'notifiche-ricerca' || !token) return;
     let cancelled = false;
-    fetch(`${ADMIN_API_BASE}/operators`, { headers: { Authorization: `Bearer ${token}` } })
+    apiFetch(`/operators`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => { if (!cancelled) setSearchOperators(Array.isArray(list) ? list : []); })
       .catch(() => { if (!cancelled) setSearchOperators([]); });
     return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- apiFetch non memoizzata: il trigger è token
   }, [view, token]);
 
   // Conteggi delle tendine ricalcolati a ogni cambio di filtro (attesa breve
@@ -2514,7 +2513,7 @@ export function App(): React.JSX.Element {
     if (view !== 'notifiche-ricerca' || !token) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      fetch(`${ADMIN_API_BASE}/notifications-search/filter-options?${notificationSearchParams().toString()}`, { headers: { Authorization: `Bearer ${token}` } })
+      apiFetch(`/notifications-search/filter-options?${notificationSearchParams().toString()}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => { if (!cancelled) setSearchFacets(data); })
         .catch(() => { if (!cancelled) setSearchFacets(null); });
@@ -2843,9 +2842,9 @@ export function App(): React.JSX.Element {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setWizPreviewLoading(true);
-      fetch(`${ADMIN_API_BASE}/campaigns/preview`, {
+      apiFetch(`/campaigns/preview`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
           campaignId: wizCampaignId || undefined,
@@ -2897,7 +2896,7 @@ export function App(): React.JSX.Element {
         })
         .then((data) => setWizPreviewResult(data))
         .catch((err) => {
-          if (err.name !== 'AbortError') {
+          if (err.name !== 'AbortError' && !(err instanceof ApiAuthError)) {
             console.error('Preview fetch error:', err);
             setWizPreviewResult(null);
           }
@@ -2909,6 +2908,7 @@ export function App(): React.JSX.Element {
       clearTimeout(timer);
       controller.abort();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- apiFetch non memoizzata: il trigger è token
   }, [wizStep, wizPreviewIndex, wizSubject, wizBody, wizChannel, wizAttachments, wizValidRows, wizMapping, token, wizPreviewChannelTab, wizAppIoDifferentiate, wizAppIoSubjectOverride, wizAppIoBodyOverride, wizProtocolla, getWizRowFullName, wizAppIoMode, wizCampaignId, wizPostalAddressColumn, wizPostalCountryColumn, wizPostalMunicipalityColumn, wizPostalProvinceColumn, wizPostalZipColumn]);
 
   // Step 7: precompila il form di test dal primo record CSV valido, usando
@@ -3467,15 +3467,14 @@ export function App(): React.JSX.Element {
     const recipientId = notifDetailRecipientId;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`${ADMIN_API_BASE}/notifications-search/${recipientId}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await apiFetch(`/notifications-search/${recipientId}`);
         if (res.ok) setNotifDetail(await res.json());
       } catch {
         // silenzioso: un errore di rete transitorio non deve chiudere il modale
       }
     }, 3000);
     return () => clearInterval(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- apiFetch non memoizzata: il trigger è token
   }, [token, notifDetailRecipientId]);
 
   // Ricarica la pagina destinatari su cambio pagina/ricerca/filtri/ordinamento
@@ -3580,13 +3579,9 @@ export function App(): React.JSX.Element {
   // fetch fallito durante il down (bug reale segnalato dal vivo).
   const fetchSettings = () => {
     if (!token) return;
-    fetch(`${ADMIN_API_BASE}/settings`, { headers: { Authorization: `Bearer ${token}` } })
+    apiFetch(`/settings`)
       .then((r) => {
-        if (r.status === 401) {
-          // Token scaduto/invalido: torna al login invece di mostrare campi vuoti
-          handleLogout('expired');
-          return Promise.reject(new Error('401'));
-        }
+        // 401: apiFetch torna al login invece di mostrare campi vuoti
         return r.ok ? r.json() : Promise.reject(new Error(String(r.status)));
       })
       .then((d: { settings: Record<string, string | number | boolean> }) => {
@@ -4795,19 +4790,13 @@ export function App(): React.JSX.Element {
     setLoadingCampaigns(true);
     setDashboardError(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/campaigns`, {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        // Token scaduto/invalido: torna al login invece di fallire in silenzio
-        handleLogout('expired');
-        return;
-      }
+      // 401: apiFetch torna al login (ApiAuthError, nessun errore a video)
+      const res = await apiFetch(`/campaigns`);
       if (!res.ok) throw new Error('Impossibile caricare le campagne.');
       const data = await res.json();
       setCampaigns(data);
     } catch (err) {
-      setDashboardError(errorMessage(err));
+      if (!(err instanceof ApiAuthError)) setDashboardError(errorMessage(err));
     } finally {
       setLoadingCampaigns(false);
     }
@@ -5096,9 +5085,8 @@ export function App(): React.JSX.Element {
   };
 
   const handleSetDefaultIoService = async (id: string) => {
-    await fetch(`${ADMIN_API_BASE}/io-services/${id}/default`, {
+    await apiFetch(`/io-services/${id}/default`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}` },
     });
     await fetchIoServices();
   };
@@ -5109,9 +5097,8 @@ export function App(): React.JSX.Element {
     if (!confirm(`Sei sicuro di voler eliminare il servizio "${svcToDelete.nome}"?`)) {
       return;
     }
-    const res = await fetch(`${ADMIN_API_BASE}/io-services/${id}`, {
+    const res = await apiFetch(`/io-services/${id}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok && res.status !== 204) {
       const body = await res.json().catch(() => null);
@@ -5129,9 +5116,9 @@ export function App(): React.JSX.Element {
     setIoTestBusyId(id);
     setIoTestMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/io-services/${id}/test`, {
+      const res = await apiFetch(`/io-services/${id}/test`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ codiceFiscale: ioTestCf.toUpperCase().trim() }),
       });
       let errMsg = 'Test fallito';
@@ -5420,15 +5407,11 @@ export function App(): React.JSX.Element {
     setLoadingEngines(true);
     setEnginesError(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/engines`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/engines`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setEngines(data.engines || []);
-      const stageRes = await fetch(`${ADMIN_API_BASE}/engines/send/stage-counts`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const stageRes = await apiFetch(`/engines/send/stage-counts`);
       if (stageRes.ok) setSendStageCounts(await stageRes.json());
     } catch (err) {
       setEnginesError(`Errore nel caricamento dei motori: ${errorMessage(err)}`);
@@ -5444,17 +5427,13 @@ export function App(): React.JSX.Element {
   const fetchPostalQueueHealth = async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/engines/postal/queue-health`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/engines/postal/queue-health`);
       if (res.ok) setPostalQueueHealth(await res.json());
     } catch {
       // silenzioso: pannello secondario, non deve bloccare/segnalare errore sulla tab Motori
     }
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/engines/poste/queue-health`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/engines/poste/queue-health`);
       if (res.ok) setPosteQueueHealth(await res.json());
     } catch {
       // silenzioso, come sopra
@@ -5466,9 +5445,8 @@ export function App(): React.JSX.Element {
     setLoadingEngines(true);
     setEnginesError(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/engines/${channel.toLowerCase()}/${action}`, {
+      const res = await apiFetch(`/engines/${channel.toLowerCase()}/${action}`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
         const data = await res.json();
@@ -5486,9 +5464,8 @@ export function App(): React.JSX.Element {
     setLoadingEngines(true);
     setEnginesError(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/engines/${channel.toLowerCase()}/reconcile-orphans`, {
+      const res = await apiFetch(`/engines/${channel.toLowerCase()}/reconcile-orphans`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
       if (!res.ok) {
@@ -5519,9 +5496,7 @@ export function App(): React.JSX.Element {
     setEngineJobsChannel(channel);
     setEngineJobsStatus(status);
     setExpandedJobLogs(null);
-    const res = await fetch(`${ADMIN_API_BASE}/engines/${channel.toLowerCase()}/jobs?status=${status}&limit=50`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await apiFetch(`/engines/${channel.toLowerCase()}/jobs?status=${status}&limit=50`);
     const data = await res.json();
     setEngineJobs(data.jobs || []);
   };
@@ -5533,9 +5508,7 @@ export function App(): React.JSX.Element {
     }
     setLoadingJobLogs(true);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/engines/${channel.toLowerCase()}/jobs/${jobId}/logs`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/engines/${channel.toLowerCase()}/jobs/${jobId}/logs`);
       const data = await res.json();
       setExpandedJobLogs({ jobId, logs: data.logs || [] });
     } finally {
@@ -5546,9 +5519,8 @@ export function App(): React.JSX.Element {
   const handleUploadBranding = async (kind: 'logo' | 'favicon', file: File) => {
     const form = new FormData();
     form.append('file', file);
-    const res = await fetch(`${ADMIN_API_BASE}/settings/branding/${kind}`, {
+    const res = await apiFetch(`/settings/branding/${kind}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
       body: form,
     });
     if (res.ok) {
@@ -5567,9 +5539,7 @@ export function App(): React.JSX.Element {
   const fetchMailConfigs = async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/mail-configs`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/mail-configs`);
       if (res.ok) {
         const data = await res.json();
         setMailConfigs(data.configs || []);
@@ -5580,9 +5550,13 @@ export function App(): React.JSX.Element {
   };
 
   const fetchTemplates = async () => {
-    const res = await fetch(`${ADMIN_API_BASE}/templates`, { headers: { Authorization: `Bearer ${token}` } });
-    const data = await res.json();
-    setTemplates(data.templates || []);
+    try {
+      const res = await apiFetch(`/templates`);
+      const data = await res.json();
+      setTemplates(data.templates || []);
+    } catch (err) {
+      if (!(err instanceof ApiAuthError)) throw err;
+    }
   };
 
   const convertHtmlToMarkdown = (html: string): string => {
@@ -5621,9 +5595,9 @@ export function App(): React.JSX.Element {
         const appIoSubject = tmplDifferentiateAppIo ? tmplAppIoSubject : (editingTemplate.subject || '');
         const appIoBody = tmplDifferentiateAppIo ? tmplAppIoBody : convertHtmlToMarkdown(editingTemplate.bodyHtml || '');
 
-        const appIoRes = await fetch(`${ADMIN_API_BASE}/templates`, {
+        const appIoRes = await apiFetch(`/templates`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             type: 'APP_IO',
             name: `${editingTemplate.name || ''} (App IO)`,
@@ -5639,9 +5613,9 @@ export function App(): React.JSX.Element {
         const appIoCopy = await appIoRes.json();
 
         // Step 2: Crea il template Mail principale accoppiato al gemello
-        const mailRes = await fetch(`${ADMIN_API_BASE}/templates`, {
+        const mailRes = await apiFetch(`/templates`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...editingTemplate,
             pairedTemplateId: appIoCopy.id,
@@ -5653,9 +5627,9 @@ export function App(): React.JSX.Element {
         const mailCopy = await mailRes.json();
 
         // Step 3: Collega il gemello App IO alla Mail per stabilire la relazione mutua
-        const linkRes = await fetch(`${ADMIN_API_BASE}/templates/${appIoCopy.id}`, {
+        const linkRes = await apiFetch(`/templates/${appIoCopy.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             pairedTemplateId: mailCopy.id,
           }),
@@ -5666,10 +5640,10 @@ export function App(): React.JSX.Element {
       } else {
         // Salvataggio standard (singolo o modifica)
         const method = editingTemplate.id ? 'PUT' : 'POST';
-        const url = editingTemplate.id ? `${ADMIN_API_BASE}/templates/${editingTemplate.id}` : `${ADMIN_API_BASE}/templates`;
-        const res = await fetch(url, {
+        const url = editingTemplate.id ? `/templates/${editingTemplate.id}` : `/templates`;
+        const res = await apiFetch(url, {
           method,
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(editingTemplate),
         });
         if (!res.ok) {
@@ -5681,7 +5655,7 @@ export function App(): React.JSX.Element {
       setEditingTemplate(null);
       fetchTemplates();
     } catch (err) {
-      alert(errorMessage(err, 'Errore durante il salvataggio'));
+      if (!(err instanceof ApiAuthError)) alert(errorMessage(err, 'Errore durante il salvataggio'));
     }
   };
 
@@ -5734,9 +5708,9 @@ export function App(): React.JSX.Element {
 
       if (paired) {
         // Step 1: Duplica prima il template gemello (senza collegarlo ancora)
-        const pairedRes = await fetch(`${ADMIN_API_BASE}/templates`, {
+        const pairedRes = await apiFetch(`/templates`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             type: paired.type,
             name: `${paired.name} (Copia)`,
@@ -5752,9 +5726,9 @@ export function App(): React.JSX.Element {
         const pairedCopy = await pairedRes.json();
 
         // Step 2: Duplica il template principale e collegalo alla copia appena creata
-        const targetRes = await fetch(`${ADMIN_API_BASE}/templates`, {
+        const targetRes = await apiFetch(`/templates`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             type: t.type,
             name: `${t.name} (Copia)`,
@@ -5770,9 +5744,9 @@ export function App(): React.JSX.Element {
         const targetCopy = await targetRes.json();
 
         // Step 3: Collega la copia gemella alla copia del principale per stabilire il link bidirezionale/mutuo
-        const linkRes = await fetch(`${ADMIN_API_BASE}/templates/${pairedCopy.id}`, {
+        const linkRes = await apiFetch(`/templates/${pairedCopy.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             pairedTemplateId: targetCopy.id,
           }),
@@ -5782,9 +5756,9 @@ export function App(): React.JSX.Element {
         }
       } else {
         // Duplicazione singola (senza template gemello accoppiato)
-        const res = await fetch(`${ADMIN_API_BASE}/templates`, {
+        const res = await apiFetch(`/templates`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             type: t.type,
             name: `${t.name} (Copia)`,
@@ -5801,13 +5775,13 @@ export function App(): React.JSX.Element {
 
       fetchTemplates();
     } catch (err) {
-      alert(errorMessage(err, 'Errore durante la duplicazione del template'));
+      if (!(err instanceof ApiAuthError)) alert(errorMessage(err, 'Errore durante la duplicazione del template'));
     }
   };
 
   const handleDeleteTemplate = async (id: string) => {
     if (!confirm('Eliminare questo template?')) return;
-    await fetch(`${ADMIN_API_BASE}/templates/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    await apiFetch(`/templates/${id}`, { method: 'DELETE' });
     fetchTemplates();
   };
 
@@ -5854,12 +5828,12 @@ export function App(): React.JSX.Element {
     };
 
     try {
-      const url = isEdit ? `${ADMIN_API_BASE}/mail-configs/${editingMailConfig.id}` : `${ADMIN_API_BASE}/mail-configs`;
+      const url = isEdit ? `/mail-configs/${editingMailConfig.id}` : `/mail-configs`;
       const method = isEdit ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 
@@ -5885,9 +5859,8 @@ export function App(): React.JSX.Element {
     setMailConfigBusyId(id);
     setMailConfigMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/mail-configs/${id}`, {
+      const res = await apiFetch(`/mail-configs/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
 
       if (!res.ok) {
@@ -5909,9 +5882,9 @@ export function App(): React.JSX.Element {
     setMailConfigBusyId(id);
     setMailConfigMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/mail-configs/${id}/active`, {
+      const res = await apiFetch(`/mail-configs/${id}/active`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ active: !currentActive }),
       });
 
@@ -5934,9 +5907,8 @@ export function App(): React.JSX.Element {
     setMailConfigBusyId(id);
     setMailConfigMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/mail-configs/${id}/default`, {
+      const res = await apiFetch(`/mail-configs/${id}/default`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
         const data = await res.json();
@@ -5957,9 +5929,9 @@ export function App(): React.JSX.Element {
     setMailConfigBusyId(id);
     setMailConfigMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/mail-configs/${id}/test`, {
+      const res = await apiFetch(`/mail-configs/${id}/test`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ to: mailConfigTestTo }),
       });
 
@@ -5992,9 +5964,7 @@ export function App(): React.JSX.Element {
   const fetchPostalProviders = async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/postal-providers`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/postal-providers`);
       if (res.ok) {
         const data = await res.json();
         setPostalProviders(data.providers || []);
@@ -6007,9 +5977,7 @@ export function App(): React.JSX.Element {
   const fetchPostalAuthorizedUsers = async () => {
     if (!token || role !== 'admin') return;
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/postal-authorized-users`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/postal-authorized-users`);
       if (res.ok) {
         const data = await res.json();
         setPostalAuthorizedUsers(data.users || []);
@@ -6024,9 +5992,9 @@ export function App(): React.JSX.Element {
     setPostalAuthorizedUserBusy(true);
     setPostalAuthorizedUserMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/postal-authorized-users`, {
+      const res = await apiFetch(`/postal-authorized-users`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: newPostalAuthorizedUsername.trim() }),
       });
       const data = await res.json().catch(() => ({}));
@@ -6048,9 +6016,8 @@ export function App(): React.JSX.Element {
     setPostalAuthorizedUserBusy(true);
     setPostalAuthorizedUserMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/postal-authorized-users/${id}`, {
+      const res = await apiFetch(`/postal-authorized-users/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok && res.status !== 204) {
         const data = await res.json().catch(() => ({}));
@@ -6088,10 +6055,10 @@ export function App(): React.JSX.Element {
     };
 
     try {
-      const url = isEdit ? `${ADMIN_API_BASE}/postal-providers/${editingPostalProvider.id}` : `${ADMIN_API_BASE}/postal-providers`;
-      const res = await fetch(url, {
+      const url = isEdit ? `/postal-providers/${editingPostalProvider.id}` : `/postal-providers`;
+      const res = await apiFetch(url, {
         method: isEdit ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       if (!res.ok) {
@@ -6113,9 +6080,8 @@ export function App(): React.JSX.Element {
     setPostalProviderBusyId(id);
     setPostalProviderMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/postal-providers/${id}`, {
+      const res = await apiFetch(`/postal-providers/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok && res.status !== 204) {
         const data = await res.json().catch(() => ({}));
@@ -6135,9 +6101,9 @@ export function App(): React.JSX.Element {
     setPostalProviderBusyId(id);
     setPostalProviderMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/postal-providers/${id}/active`, {
+      const res = await apiFetch(`/postal-providers/${id}/active`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ active: !currentActive }),
       });
       if (!res.ok) {
@@ -6158,9 +6124,8 @@ export function App(): React.JSX.Element {
     setPostalProviderBusyId(id);
     setPostalProviderMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/postal-providers/${id}/test`, {
+      const res = await apiFetch(`/postal-providers/${id}/test`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success === false) {
@@ -6641,9 +6606,7 @@ export function App(): React.JSX.Element {
     if (!token) return;
     setExternalClientsLoading(true);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/external-clients`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/external-clients`);
       if (res.ok) {
         setExternalClients(await res.json());
       }
@@ -6666,9 +6629,9 @@ export function App(): React.JSX.Element {
     setExternalClientBusyId('new');
     setExternalClientMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/external-clients`, {
+      const res = await apiFetch(`/external-clients`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newExternalClientName.trim() }),
       });
       if (!res.ok) {
@@ -6692,9 +6655,8 @@ export function App(): React.JSX.Element {
     setExternalClientBusyId(id);
     setExternalClientMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/external-clients/${id}/regenerate-key`, {
+      const res = await apiFetch(`/external-clients/${id}/regenerate-key`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -6715,9 +6677,8 @@ export function App(): React.JSX.Element {
     setExternalClientBusyId(id);
     setExternalClientMsg(null);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/external-clients/${id}`, {
+      const res = await apiFetch(`/external-clients/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok && res.status !== 204) {
         const data = await res.json().catch(() => ({}));
@@ -8241,9 +8202,7 @@ export function App(): React.JSX.Element {
 
   useEffect(() => {
     if (wizStep === 5 && wizCampaignId) {
-      fetch(`${ADMIN_API_BASE}/campaigns/${wizCampaignId}/attachments/progress`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      apiFetch(`/campaigns/${wizCampaignId}/attachments/progress`)
         .then(res => {
           if (res.ok) return res.json();
           throw new Error();
@@ -8261,6 +8220,7 @@ export function App(): React.JSX.Element {
           setWizAttachmentProgress(null);
         });
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- apiFetch non memoizzata: il trigger è token
   }, [wizStep, wizCampaignId, token]);
 
   // Dati di accesso della bozza SEND per il pannello firma (step 6):
@@ -9092,9 +9052,8 @@ export function App(): React.JSX.Element {
       if (wizCsvFile && !alreadySynced) {
         const formData = new FormData();
         formData.append('file', wizCsvFile);
-        const csvUploadRes = await fetch(`${ADMIN_API_BASE}/campaigns/${activeCampaignId}/recipients/draft-csv`, {
+        const csvUploadRes = await apiFetch(`/campaigns/${activeCampaignId}/recipients/draft-csv`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
           body: formData,
         });
         if (!csvUploadRes.ok) throw new Error('Errore durante il caricamento del file CSV in bozza');
@@ -9576,9 +9535,9 @@ export function App(): React.JSX.Element {
 
       let campaignObj: { id: string };
       if (wizCampaignId) {
-        const patchRes = await fetch(`${ADMIN_API_BASE}/campaigns/${wizCampaignId}`, {
+        const patchRes = await apiFetch(`/campaigns/${wizCampaignId}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             name: wizName,
             description: wizDesc || wizSubject || wizName,
@@ -9589,11 +9548,10 @@ export function App(): React.JSX.Element {
         if (!patchRes.ok) throw new Error('Errore durante l\'aggiornamento della bozza');
         campaignObj = { id: wizCampaignId };
       } else {
-        const res = await fetch(`${ADMIN_API_BASE}/campaigns`, {
+        const res = await apiFetch(`/campaigns`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
           },
           body: JSON.stringify({
             name: wizName,
@@ -9631,9 +9589,9 @@ export function App(): React.JSX.Element {
       // handleWizUploadAttachments) che gira PRIMA di arrivare a questo riepilogo,
       // in modo che gli allegati siano già sul server quando serve un "Avvia Test".
 
-      const launchRes = await fetch(`${ADMIN_API_BASE}/campaigns/${campaignObj.id}/launch`, {
+      const launchRes = await apiFetch(`/campaigns/${campaignObj.id}/launch`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(forceUnsignedAttachments ? { forceUnsignedAttachments: true } : {}),
       });
 
@@ -9705,7 +9663,7 @@ export function App(): React.JSX.Element {
         );
       }
     } catch (err) {
-      alert(errorMessage(err, 'Errore durante l\'invio della campagna.'));
+      if (!(err instanceof ApiAuthError)) alert(errorMessage(err, 'Errore durante l\'invio della campagna.'));
     } finally {
       setWizSending(false);
       setWizUploadProgress(null);
@@ -9738,9 +9696,9 @@ export function App(): React.JSX.Element {
       if (wizChannel === 'EMAIL' && wizMapping.email) extraData[wizMapping.email] = wizTestForm.email;
       if (wizChannel === 'PEC' && wizMapping.pec) extraData[wizMapping.pec] = wizTestForm.pec;
 
-      const res = await fetch(`${ADMIN_API_BASE}/campaigns/${wizCampaignId}/test-send`, {
+      const res = await apiFetch(`/campaigns/${wizCampaignId}/test-send`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           codiceFiscale: wizTestForm.codiceFiscale,
           email: wizChannel === 'EMAIL' ? wizTestForm.email : undefined,
@@ -10397,9 +10355,8 @@ export function App(): React.JSX.Element {
     }
     setLaunching(true);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/campaigns/${campaign.id}/launch`, {
+      const res = await apiFetch(`/campaigns/${campaign.id}/launch`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
       });
       if (!res.ok) {
         const errData = await res.json();
@@ -10415,7 +10372,7 @@ export function App(): React.JSX.Element {
       await fetchCampaignDetail(campaign.id);
       await fetchCampaigns();
     } catch (err) {
-      alert(errorMessage(err));
+      if (!(err instanceof ApiAuthError)) alert(errorMessage(err));
     } finally {
       setLaunching(false);
     }
@@ -10465,9 +10422,8 @@ export function App(): React.JSX.Element {
     }
     setCancelling(true);
     try {
-      const res = await fetch(`${ADMIN_API_BASE}/campaigns/${campaign.id}/cancel`, {
+      const res = await apiFetch(`/campaigns/${campaign.id}/cancel`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
       });
       if (!res.ok) {
         const errData = await res.json();
@@ -10478,7 +10434,7 @@ export function App(): React.JSX.Element {
       await fetchCampaignDetail(campaign.id);
       await fetchCampaigns();
     } catch (err) {
-      alert(errorMessage(err));
+      if (!(err instanceof ApiAuthError)) alert(errorMessage(err));
     } finally {
       setCancelling(false);
     }
@@ -14132,7 +14088,7 @@ export function App(): React.JSX.Element {
                                     campaignId={wizCampaignId}
                                     row={currentRow}
                                     attachmentEntry={entry}
-                                    token={token}
+                                    apiFetch={apiFetch}
                                     bordered={false}
                                     singleMode={wizSingleMode}
                                   />
@@ -14152,7 +14108,7 @@ export function App(): React.JSX.Element {
                           wizPostalProvinceColumn={wizPostalProvinceColumn}
                           wizAttachments={wizAttachments}
                           campaignId={wizCampaignId}
-                          token={token}
+                          apiFetch={apiFetch}
                           singleMode={wizSingleMode}
                         />
                       )}
