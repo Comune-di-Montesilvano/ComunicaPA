@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import { TemplateEditor } from './components/TemplateEditor';
 import { CampaignSummary, type OutcomeSegment, type OutcomeTone, type KeyFigure } from './components/campaign-detail/CampaignSummary';
@@ -50,6 +50,8 @@ import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scoped
 import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from './send-recipient-status';
 import { useBackdropClose } from './backdrop-close';
 import { API_BASE, ADMIN_API_BASE, ApiAuthError, createApiFetch, type ApiFetch } from './api';
+import { AppContext, makeEpoch, useLatestCallback, type AppContextValue } from './app-context';
+import { parseSendTaxonomies, useAppConfig, type IoService, type MailConfigItem, type PostalProviderItem, type TemplateItem } from './stores/app-config';
 import {
   STATUS_META, SEND_STATUS_META, POSTAL_STATUS_META, POSTAL_DELIVERY_STATUS_META,
   sendLastCheckedLabel, POSTAL_SERVICE_TYPE_META, postalServiceTypeLabel,
@@ -1089,16 +1091,6 @@ function groupEnrichWarningsByCategory(
 // reale — rimosso invece di lasciarlo come dead code (audit ESLint
 // 2026-09-06, bug corretto nel backend).
 
-interface TemplateItem {
-  id: string;
-  type: 'MAIL' | 'APP_IO';
-  name: string;
-  subject: string;
-  bodyHtml: string;
-  bodyMarkdown: string;
-  pairedTemplateId: string | null;
-}
-
 interface Campaign {
   id: string;
   name: string;
@@ -1186,36 +1178,6 @@ interface Recipient {
   }>;
 }
 
-interface IoService {
-  id: string;
-  nome: string;
-  idService: string;
-  descrizione: string;
-  apiKeyPrimaria: string; // valore mascherato (••••••••) quando impostato, mai in chiaro
-  apiKeySecondaria: string;
-  codiceCatalogo: string;
-  isDefault: boolean;
-  testedAt: string | null;
-}
-
-type MailConfigItem = {
-  id: string;
-  type: 'EMAIL' | 'PEC';
-  name: string;
-  host: string;
-  port: number;
-  secure: boolean;
-  authEnabled: boolean;
-  username: string;
-  password: string;
-  fromAddress: string;
-  batchSize: number;
-  batchIntervalSeconds: number;
-  testedAt: string | null;
-  active: boolean;
-  isDefault: boolean;
-};
-
 const EMPTY_MAIL_CONFIG: Omit<MailConfigItem, 'id' | 'testedAt' | 'active'> = {
   type: 'EMAIL', name: '', host: '', port: 587, secure: false,
   authEnabled: true, username: '', password: '', fromAddress: '',
@@ -1228,26 +1190,6 @@ type PostalAuthorizedUserItem = {
   addedBy: string;
   addedByDisplayName?: string;
   createdAt: string;
-};
-
-type PostalProviderItem = {
-  id: string;
-  type: 'GLOBALCOM';
-  name: string;
-  baseUrl: string;
-  username: string;
-  password: string;
-  group: string;
-  centroDiCosto: string;
-  mittenteDenominazione1: string;
-  mittenteIndirizzo1: string;
-  mittenteCap: string;
-  mittenteCitta: string;
-  mittenteProvincia: string;
-  enabledServiceTypes: string[];
-  contratti: Array<{ codiceContratto: string; descrizione: string; tipologia: string; estero: boolean }>;
-  testedAt: string | null;
-  active: boolean;
 };
 
 const EMPTY_POSTAL_PROVIDER: Omit<PostalProviderItem, 'id' | 'testedAt' | 'active' | 'enabledServiceTypes' | 'contratti'> = {
@@ -1344,6 +1286,19 @@ export function App(): React.JSX.Element {
   const [displayName, setDisplayName] = useState<string | null>(localStorage.getItem('comunicapa_display_name'));
   const [role, setRole] = useState<string | null>(localStorage.getItem('comunicapa_role'));
   const [canUsePostal, setCanUsePostal] = useState<boolean>(localStorage.getItem('comunicapa_can_use_postal') === 'true');
+  // apiFetch con identità stabile: legge il token dell'ultimo render (ref
+  // aggiornato nel primo layout effect di App, prima di qualunque altro).
+  const tokenRef = useRef(token);
+  useLayoutEffect(() => { tokenRef.current = token; }, [token]);
+  const [apiFetch] = useState<ApiFetch>(() => createApiFetch(() => tokenRef.current, () => handleLogout('expired')));
+  // Configurazione SALVATA (shell e viste fuori da Impostazioni): i moduli di
+  // Impostazioni restano stato proprio e la aggiornano solo dopo un salvataggio.
+  const config = useAppConfig(apiFetch, token);
+  const { mailConfigs, ioServices, ioServicesLoaded, postalProviders, templates } = config;
+  const fetchMailConfigs = config.reloadMailConfigs;
+  const fetchTemplates = config.reloadTemplates;
+  const fetchIoServices = config.reloadIoServices;
+  const fetchPostalProviders = config.reloadPostalProviders;
   // La route (dall'indirizzo) è l'unica fonte della vista: cambia solo con
   // navigate() o con Indietro/Avanti (listener popstate).
   const [route, setRoute] = useState<Route>(() => pathToRoute(window.location.pathname, window.location.hash) ?? { view: 'dashboard' });
@@ -1392,7 +1347,7 @@ export function App(): React.JSX.Element {
     return () => cancelAnimationFrame(raf);
   }, [view, guidaMd, guidaAnchor]);
 
-  const openGuida = (anchor?: string) => {
+  const openGuida = useLatestCallback((anchor?: string) => {
     const target: Route = { view: 'guida', guidaAnchor: anchor || null };
     // Stessa ancora già aperta: la route non cambia, si riporta la sezione in vista.
     if (anchor && routeKey(routeRef.current) === routeKey(target)) {
@@ -1400,7 +1355,7 @@ export function App(): React.JSX.Element {
       return;
     }
     navigate(target);
-  };
+  });
 
   // Indice laterale: evidenzia il titolo appena sotto la topbar mentre si
   // scorre (scroll della finestra, la topbar è fixed).
@@ -1421,7 +1376,7 @@ export function App(): React.JSX.Element {
     return () => window.removeEventListener('scroll', update);
   }, [view, guidaMd]);
 
-  const guidaLink = (anchor: string) => (
+  const guidaLink = useCallback((anchor: string) => (
     <a
       className="btn btn-link btn-sm p-0 ms-2 align-baseline text-decoration-none"
       title="Apri la guida su questo argomento"
@@ -1430,7 +1385,7 @@ export function App(): React.JSX.Element {
     >
       <HelpCircle size={14} className="me-1" />Guida
     </a>
-  );
+  ), [openGuida]);
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   // Campagna aperta, aggiornata in modo sincrono da loadCampaignDetail: i
   // fetch del dettaglio la confrontano prima di scrivere lo state. Bug reale:
@@ -1439,7 +1394,6 @@ export function App(): React.JSX.Element {
   // Controllati su Poste a zero) finché non si usciva e rientrava.
   const selectedCampaignIdRef = useRef<string | null>(null);
   const isCurrentCampaign = (id: string) => selectedCampaignIdRef.current === id;
-  const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [editingTemplate, setEditingTemplate] = useState<Partial<TemplateItem> & { type: 'MAIL' | 'APP_IO' } | null>(null);
   const [tmplLastFocusedField, setTmplLastFocusedField] = useState<'subject' | 'body' | 'appio-subject' | 'appio-body'>('body');
   const tmplSubjectInputRef = useRef<HTMLInputElement>(null);
@@ -2660,15 +2614,12 @@ export function App(): React.JSX.Element {
   const [settFaviconValue, setSettFaviconValue] = useState('');
 
   // Configurazioni mail/PEC multiple (tabella mail_server_configs)
-  const [mailConfigs, setMailConfigs] = useState<MailConfigItem[]>([]);
   const [editingMailConfig, setEditingMailConfig] = useState<(Partial<MailConfigItem> & { type: 'EMAIL' | 'PEC' }) | null>(null);
   const [mailConfigTestTo, setMailConfigTestTo] = useState('');
   const [mailConfigBusyId, setMailConfigBusyId] = useState<string | null>(null);
   const [mailConfigMsg, setMailConfigMsg] = useState<{ text: string; error: boolean } | null>(null);
 
   // App IO Settings — persistiti lato server (IoServiceConfig), non più in localStorage
-  const [ioServices, setIoServices] = useState<IoService[]>([]);
-  const [ioServicesLoaded, setIoServicesLoaded] = useState(false);
 
   // Passo 1 wizard: mittente predefinito anche quando EMAIL/PEC è già il canale
   // all'apertura (non solo al cambio canale) e mai un mittente dell'altro tipo
@@ -2726,7 +2677,6 @@ export function App(): React.JSX.Element {
   // Postalizzazione — provider multi-riga (postal_provider_configs), stesso
   // pattern di mailConfigs: CRUD + test (InformazioniUtenza, auto-discovery
   // tipologie/contratti) + attiva/disattiva. Non più app_settings postal.*.
-  const [postalProviders, setPostalProviders] = useState<PostalProviderItem[]>([]);
   const [editingPostalProvider, setEditingPostalProvider] = useState<(Partial<PostalProviderItem> & { type: 'GLOBALCOM' }) | null>(null);
   const [postalProviderBusyId, setPostalProviderBusyId] = useState<string | null>(null);
   const [postalProviderMsg, setPostalProviderMsg] = useState<{ text: string; error: boolean } | null>(null);
@@ -2763,7 +2713,7 @@ export function App(): React.JSX.Element {
   // Postalizzazione solo con App IO o controllo INAD attivi, e la prova arriva
   // solo da lì (la raccomandata non parte mai). Mai SEND.
   const wizPostalTestAppIo = wizChannel === 'POSTAL' && wizAppIoMode !== 'none' && !!wizAppIoServiceId;
-  const wizPostalTestInad = wizChannel === 'POSTAL' && settInadCheckEnabled && !wizSingleMode;
+  const wizPostalTestInad = wizChannel === 'POSTAL' && config.inadCheckEnabled && !wizSingleMode;
   const wizTestSendAllowed = wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO' || wizPostalTestAppIo || wizPostalTestInad;
   const [settPostalPosteTrackingEnabled, setSettPostalPosteTrackingEnabled] = useState(true);
   const [settPostalPosteIntervalSeconds, setSettPostalPosteIntervalSeconds] = useState('15');
@@ -2869,12 +2819,12 @@ export function App(): React.JSX.Element {
     if (wizChannel === 'POSTAL' && wizAppIoMode !== 'none' && !wizAppIoDifferentiate) {
       // Se INAD è disattivo (né globalmente né per la campagna via PEC di riserva),
       // o se è un invio singolo, la POSTAL non ha un template PEC da riusare.
-      const hasInad = settInadCheckEnabled || !!wizPecReserveMailConfigId;
+      const hasInad = config.inadCheckEnabled || !!wizPecReserveMailConfigId;
       if (!hasInad || wizSingleMode) {
         setWizAppIoDifferentiate(true);
       }
     }
-  }, [wizChannel, wizAppIoMode, wizAppIoDifferentiate, settInadCheckEnabled, wizSingleMode, wizPecReserveMailConfigId]);
+  }, [wizChannel, wizAppIoMode, wizAppIoDifferentiate, config.inadCheckEnabled, wizSingleMode, wizPecReserveMailConfigId]);
 
   useEffect(() => {
     document.body.classList.toggle('bo-sidebar-open', sidebarOpen);
@@ -3254,15 +3204,12 @@ export function App(): React.JSX.Element {
   // riconnessione backend (vedi checkBackend sotto): senza refetch al
   // ritorno online, la pagina Impostazioni resta bloccata sull'ultimo
   // fetch fallito durante il down (bug reale segnalato dal vivo).
+  // Una sola GET: config.reloadSettings aggiorna la configurazione salvata e
+  // restituisce i valori grezzi, da cui si (re)inizializzano i moduli.
   const fetchSettings = () => {
-    if (!token) return;
-    apiFetch(`/settings`)
-      .then((r) => {
-        // 401: apiFetch torna al login invece di mostrare campi vuoti
-        return r.ok ? r.json() : Promise.reject(new Error(String(r.status)));
-      })
-      .then((d: { settings: Record<string, string | number | boolean> }) => {
-        const s = d.settings;
+    void config.reloadSettings().then((s) => {
+        // null: 401 (apiFetch torna al login) o backend non raggiungibile — la pagina resta editabile
+        if (!s) return;
         setSettEntityName(String(s['brand.name'] ?? ''));
         setSettSubtitle(String(s['brand.subtitle'] ?? ''));
         setSettLogoValue(String(s['brand.logo'] ?? ''));
@@ -3277,11 +3224,7 @@ export function App(): React.JSX.Element {
         setSettSendSenderTaxId(String(s['send.senderTaxId'] ?? ''));
         setSettSendRequireSignedAttachments(s['send.requireSignedAttachments'] === true);
         setSettSendEntityType(String(s['send.entityType'] ?? ''));
-        try {
-          setSettSendTaxonomies(JSON.parse(String(s['send.enabledTaxonomyCodes'] ?? '[]')));
-        } catch {
-          setSettSendTaxonomies([]);
-        }
+        setSettSendTaxonomies(parseSendTaxonomies(s['send.enabledTaxonomyCodes']));
         setSettDenominazioneAbbreviationsText(String(s['notifiche.denominazioneAbbreviations'] ?? '[]'));
         setSettSendProdBaseUrl(String(s['send.prod.baseUrl'] ?? ''));
         setSettSendProdApiKey(String(s['send.prod.apiKey'] ?? ''));
@@ -3340,8 +3283,7 @@ export function App(): React.JSX.Element {
         setSettRemoteSignCertId(String(s['remoteSign.certId'] ?? 'AS0'));
         setSettOidcLegalEntityScope(String(s['oidc.legalEntityScope'] || 'legal_entity'));
         setSettCitizenPublicUrl(String(s['system.citizenPublicUrl'] ?? ''));
-      })
-      .catch(() => { /* backend non raggiungibile: la pagina resta editabile */ });
+    });
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
   useEffect(() => { fetchSettings(); }, [token]);
@@ -3412,7 +3354,7 @@ export function App(): React.JSX.Element {
 
   // voluntary (Esci): torna a "/" con replace. expired (401/token scaduto):
   // l'indirizzo resta, dopo il nuovo login si torna lì.
-  const handleLogout = (reason: 'voluntary' | 'expired') => {
+  const handleLogout = useLatestCallback((reason: 'voluntary' | 'expired') => {
     localStorage.removeItem('comunicapa_token');
     localStorage.removeItem('comunicapa_username');
     localStorage.removeItem('comunicapa_display_name');
@@ -3424,9 +3366,8 @@ export function App(): React.JSX.Element {
     setRole(null);
     setCanUsePostal(false);
     if (reason === 'voluntary') navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'redirect' });
-  };
+  });
 
-  const apiFetch = createApiFetch(() => token, () => handleLogout('expired'));
 
   // Reinvio destinatari filtrati: verifica ANPR/Registro Imprese aperta nella
   // vista "reinvio-esito" e ultima verifica della campagna aperta (avviso nel dettaglio).
@@ -4935,6 +4876,7 @@ export function App(): React.JSX.Element {
         setSettingsSavedMessage({ text: `Errore salvataggio: ${err.message ?? res.status}`, error: true });
       } else {
         setSettingsSavedMessage({ text: 'Impostazioni salvate con successo!', error: false });
+        void config.reloadSettings();
       }
     } catch (err) {
       if (err instanceof ApiAuthError) return;
@@ -4963,6 +4905,7 @@ export function App(): React.JSX.Element {
         setResult({ env, ok: false, message: `Errore salvataggio: ${err.message ?? saveRes.status}` });
         return;
       }
+      void config.reloadSettings();
 
       const res = await apiFetch(endpoint, { method: 'POST' });
       const data = await res.json() as { success: boolean; message: string };
@@ -4996,6 +4939,7 @@ export function App(): React.JSX.Element {
         setSettSendGroupsError(prev => ({ ...prev, [env]: `Errore salvataggio: ${err.message ?? saveRes.status}` }));
         return;
       }
+      void config.reloadSettings();
       const res = await apiFetch(`/settings/send/${env}/groups`);
       const data = await res.json() as { groups: Array<{ id: string; name: string; description: string }>; error?: string };
       setSettSendGroups(prev => ({ ...prev, [env]: data.groups }));
@@ -5025,6 +4969,7 @@ export function App(): React.JSX.Element {
         setSettAnprTestResult({ key, ok: false, message: `Errore salvataggio: ${err.message ?? saveRes.status}` });
         return;
       }
+      void config.reloadSettings();
       const res = await apiFetch(`/settings/anpr/${key}/test-connection`, { method: 'POST' });
       const data = (await res.json()) as { success: boolean; message: string };
       setSettAnprTestResult({ key, ok: data.success, message: data.message });
@@ -5212,29 +5157,6 @@ export function App(): React.JSX.Element {
       ? { text: `${kind === 'logo' ? 'Logo' : 'Favicon'} caricato.`, error: false }
       : { text: 'Errore upload.', error: true });
     setTimeout(() => setSettingsSavedMessage(null), 3000);
-  };
-
-  const fetchMailConfigs = async () => {
-    if (!token) return;
-    try {
-      const res = await apiFetch(`/mail-configs`);
-      if (res.ok) {
-        const data = await res.json();
-        setMailConfigs(data.configs || []);
-      }
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) console.error("Errore caricamento mail-configs:", err);
-    }
-  };
-
-  const fetchTemplates = async () => {
-    try {
-      const res = await apiFetch(`/templates`);
-      const data = await res.json();
-      setTemplates(data.templates || []);
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) throw err;
-    }
   };
 
   const convertHtmlToMarkdown = (html: string): string => {
@@ -5463,21 +5385,6 @@ export function App(): React.JSX.Element {
     fetchTemplates();
   };
 
-  const fetchIoServices = async () => {
-    if (!token) return;
-    try {
-      const res = await apiFetch('/io-services');
-      if (res.ok) {
-        const data = await res.json();
-        setIoServices(data.configs || []);
-        setIoServicesLoaded(true);
-      }
-    } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      console.error("Errore caricamento io-services:", err);
-    }
-  };
-
   const handleSaveMailConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingMailConfig || !token) return;
@@ -5636,19 +5543,6 @@ export function App(): React.JSX.Element {
       setMailConfigMsg({ text: errorMessage(err, 'Errore di rete'), error: true });
     } finally {
       setMailConfigBusyId(null);
-    }
-  };
-
-  const fetchPostalProviders = async () => {
-    if (!token) return;
-    try {
-      const res = await apiFetch(`/postal-providers`);
-      if (res.ok) {
-        const data = await res.json();
-        setPostalProviders(data.providers || []);
-      }
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) console.error("Errore caricamento postal-providers:", err);
     }
   };
 
@@ -9453,7 +9347,7 @@ export function App(): React.JSX.Element {
   // non accessibile aperto dalla Lista) torna indietro invece di aggiungere
   // una seconda voce uguale.
   const lastPushRef = useRef<{ from: string; to: string } | null>(null);
-  const navigate = (target: Route | null, opts: { origin?: NavOrigin; intent?: NavIntent; keepEpoch?: boolean } = {}): void => {
+  const navigate = useLatestCallback((target: Route | null, opts: { origin?: NavOrigin; intent?: NavIntent; keepEpoch?: boolean } = {}): void => {
     const origin = opts.origin ?? 'click';
     const decision = resolveNavigation(target, {
       origin,
@@ -9501,7 +9395,7 @@ export function App(): React.JSX.Element {
     if (origin === 'click' && next.view === 'campaign-detail' && routeKey(next) === prevKey && token) {
       void loadCampaignDetail(next.campaignId, navEpoch.current);
     }
-  };
+  });
 
   // Indietro/Avanti: solo route dall'indirizzo + epoca, nessuno stato dalla closure.
   useEffect(() => {
@@ -10213,6 +10107,34 @@ export function App(): React.JSX.Element {
     }
   };
 
+  // Link vero: href reale (Ctrl/Maiusc/clic centrale li gestisce il browser),
+  // clic semplice navigazione interna. `after` = effetti extra del clic semplice.
+  const linkProps = useCallback((target: Route, opts: { origin?: NavOrigin; intent?: NavIntent; after?: () => void } = {}) => ({
+    href: routeToPath(target),
+    onClick: (e: React.MouseEvent) => {
+      if (!isPlainClick(e)) return;
+      e.preventDefault();
+      navigate(target, { origin: opts.origin, intent: opts.intent });
+      opts.after?.();
+    },
+  }), [navigate]);
+
+  // Contesto per shell e viste: identità stabili per i callback, valore nuovo
+  // solo quando cambia uno dei dati esposti.
+  const [{ captureEpoch }] = useState(() => makeEpoch(navEpoch));
+  const currentRoute = useCallback(() => routeRef.current, []);
+  const appCtx = useMemo<AppContextValue>(() => ({
+    token, role, username, displayName, canUsePostal, canSelectPostal, handleLogout, apiFetch,
+    route, view, navigate, linkProps, currentRoute, captureEpoch,
+    brandName, brandLogoUrl, brandSubtitle, backendStatus, appVersion, isLdapMock, sendIunLookup,
+    openGuida, guidaLink, config,
+  }), [
+    token, role, username, displayName, canUsePostal, canSelectPostal, handleLogout, apiFetch,
+    route, view, navigate, linkProps, currentRoute, captureEpoch,
+    brandName, brandLogoUrl, brandSubtitle, backendStatus, appVersion, isLdapMock, sendIunLookup,
+    openGuida, guidaLink, config,
+  ]);
+
   // Render Guest Login View
   if (!token) {
     return (
@@ -10318,34 +10240,23 @@ export function App(): React.JSX.Element {
           return expectedFilename && (wizUploadedAttachmentFiles?.includes(expectedFilename) ?? false);
         }));
 
-  // Link vero: href reale (Ctrl/Maiusc/clic centrale li gestisce il browser),
-  // clic semplice navigazione interna. `after` = effetti extra del clic semplice.
-  const linkProps = (target: Route, opts: { origin?: NavOrigin; intent?: NavIntent; after?: () => void } = {}) => ({
-    href: routeToPath(target),
-    onClick: (e: React.MouseEvent) => {
-      if (!isPlainClick(e)) return;
-      e.preventDefault();
-      navigate(target, { origin: opts.origin, intent: opts.intent });
-      opts.after?.();
-    },
-  });
-
   // Render Shell Layout for Authenticated Users
   return (
+    <AppContext value={appCtx}>
     <div className="bo-shell-root">
       {/* Sidebar navigation */}
       <aside className="bo-sidebar">
         <a className="bo-sidebar-brand" style={{ cursor: 'pointer', color: 'inherit', textDecoration: 'none' }} {...linkProps({ view: 'dashboard' })}>
           <span className="bo-sidebar-brand-mark">
             {brandLogoUrl ? (
-              <img src={brandLogoUrl} alt={settEntityName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+              <img src={brandLogoUrl} alt={config.entityName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             ) : (
               <Building2 className="bo-brand-logo-fallback text-warning" />
             )}
           </span>
           <span className="bo-sidebar-brand-copy">
-            <span className="bo-sidebar-brand-title">{settEntityName}</span>
-            <span className="bo-sidebar-brand-subtitle">{settSubtitle}</span>
+            <span className="bo-sidebar-brand-title">{config.entityName}</span>
+            <span className="bo-sidebar-brand-subtitle">{config.subtitle}</span>
           </span>
         </a>
 
@@ -10564,7 +10475,7 @@ export function App(): React.JSX.Element {
               apiFetch={apiFetch}
               formatEuroCents={formatEuroCents}
               userName={displayName || username || ''}
-              entityName={settEntityName}
+              entityName={config.entityName}
               onlineCount={onlineCount}
               onlineUserNames={role === 'admin' ? onlineUsers.map((u) => u.displayName) : []}
               engines={engines}
@@ -11448,11 +11359,11 @@ export function App(): React.JSX.Element {
                                 value={wizTaxonomyCode}
                                 onChange={setWizTaxonomyCode}
                                 placeholder="-- Seleziona tassonomia --"
-                                options={settSendTaxonomies
+                                options={config.sendTaxonomies
                                   .filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N'))
                                   .map(t => ({ value: t.code, label: `${t.label} - ${t.code}`, isDefault: t.isDefault }))}
                               />
-                              {settSendTaxonomies.filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N')).length === 0 && (
+                              {config.sendTaxonomies.filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N')).length === 0 && (
                                 <div className="form-text text-danger small mt-1">
                                   Nessuna tassonomia {wizPaymentEnabled ? 'con pagamento (P)' : 'senza pagamento (N)'} abilitata. Configurale in Impostazioni → SEND.
                                 </div>
@@ -12114,11 +12025,11 @@ export function App(): React.JSX.Element {
                           value={wizTaxonomyCode}
                           onChange={setWizTaxonomyCode}
                           placeholder="-- Seleziona tassonomia --"
-                          options={settSendTaxonomies
+                          options={config.sendTaxonomies
                             .filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N'))
                             .map(t => ({ value: t.code, label: `${t.label} - ${t.code}`, isDefault: t.isDefault }))}
                         />
-                        {settSendTaxonomies.filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N')).length === 0 && (
+                        {config.sendTaxonomies.filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N')).length === 0 && (
                           <div className="form-text text-danger small">
                             Nessuna tassonomia {wizPaymentEnabled ? 'con pagamento (P)' : 'senza pagamento (N)'} abilitata. Configurale in Impostazioni → SEND.
                           </div>
@@ -13040,11 +12951,11 @@ export function App(): React.JSX.Element {
                       onClick={handleWizAdvanceToStep5}
                       disabled={
                         wizDraftSaving || (
-                          wizChannel === 'POSTAL' && wizAppIoMode === 'none' && !((settInadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)
+                          wizChannel === 'POSTAL' && wizAppIoMode === 'none' && !((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)
                             ? false
                             : (
                                 !wizSubject ||
-                                ((wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((settInadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode))) && isWizBodyEmpty(wizBody)) ||
+                                ((wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode))) && isWizBodyEmpty(wizBody)) ||
                                 wizAppIoBodyLenInvalid ||
                                 wizAppIoSubjectLenInvalid ||
                                 wizSubjectHasAttachmentPlaceholder ||
@@ -13064,7 +12975,7 @@ export function App(): React.JSX.Element {
                   <div className="col-lg-6 border-end">
                     <h4 className="h6 fw-bold text-dark mb-3">{wizChannel === 'SEND' ? `Passo ${wizDisplayStep(4, wizSingleMode)}: Oggetto della Comunicazione` : `Passo ${wizDisplayStep(4, wizSingleMode)}: Scrittura Template & Jolly Fields`}</h4>
 
-                    {(wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO' || (wizChannel === 'POSTAL' && (settInadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)) && templates.filter(t => t.type === 'MAIL').length > 0 && (
+                    {(wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO' || (wizChannel === 'POSTAL' && (config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)) && templates.filter(t => t.type === 'MAIL').length > 0 && (
                       <div className="mb-3">
                         <label className="form-label small">Carica da template</label>
                         <select
@@ -13117,7 +13028,7 @@ export function App(): React.JSX.Element {
                       )}
                     </div>
 
-                    {wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((settInadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)) && (
+                    {wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)) && (
                       <>
                         <div className="mb-3">
                           <label className="form-label small fw-bold">Corpo del Messaggio (Template)</label>
@@ -13191,7 +13102,7 @@ export function App(): React.JSX.Element {
                       <div className="card mt-3 border-light shadow-sm" style={{ background: '#f8f9fc' }}>
                         <div className="card-body p-3">
                           <h6 className="small fw-bold text-dark mb-3"><Smartphone className="me-2 text-primary" size={16} />Co-consegna su App IO</h6>
-                          {wizChannel === 'POSTAL' && ((!settInadCheckEnabled && !wizPecReserveMailConfigId) || wizSingleMode) ? (
+                          {wizChannel === 'POSTAL' && ((!config.inadCheckEnabled && !wizPecReserveMailConfigId) || wizSingleMode) ? (
                             <div className="form-text small text-muted mb-2">
                               La lettera cartacea non ha un formato riutilizzabile per una notifica push: oggetto e testo App IO vanno definiti a parte.
                             </div>
@@ -13277,11 +13188,11 @@ export function App(): React.JSX.Element {
                         onClick={handleWizAdvanceToStep5}
                         disabled={
                           wizDraftSaving || (
-                            wizChannel === 'POSTAL' && wizAppIoMode === 'none' && !((settInadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)
+                            wizChannel === 'POSTAL' && wizAppIoMode === 'none' && !((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)
                               ? false
                               : (
                                   !wizSubject ||
-                                  ((wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((settInadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode))) && isWizBodyEmpty(wizBody)) ||
+                                  ((wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode))) && isWizBodyEmpty(wizBody)) ||
                                   wizAppIoBodyLenInvalid ||
                                   wizAppIoSubjectLenInvalid ||
                                   wizSubjectHasAttachmentPlaceholder ||
@@ -13311,7 +13222,7 @@ export function App(): React.JSX.Element {
                     wizChannel={wizChannel}
                     wizAppIoMode={wizAppIoMode}
                     wizMapping={wizMapping}
-                    settInadCheckEnabled={settInadCheckEnabled}
+                    settInadCheckEnabled={config.inadCheckEnabled}
                     wizPecReserveMailConfigId={wizPecReserveMailConfigId}
                     wizSingleMode={wizSingleMode}
                     wizPdfFiles={wizPdfFiles}
@@ -13749,7 +13660,7 @@ export function App(): React.JSX.Element {
                               wizChannel={wizChannel}
                               wizAppIoMode={wizAppIoMode}
                               wizMapping={wizMapping}
-                              settInadCheckEnabled={settInadCheckEnabled}
+                              settInadCheckEnabled={config.inadCheckEnabled}
                               wizSingleMode={wizSingleMode}
                               wizPdfFiles={wizPdfFiles}
                               fullWidth={effectiveAttachments.length === 0 || !currentRow}
@@ -20802,5 +20713,6 @@ export function App(): React.JSX.Element {
         />
       )}
     </div>
+    </AppContext>
   );
 }

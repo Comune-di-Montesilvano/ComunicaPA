@@ -291,3 +291,31 @@ test('i filtri di Lista Campagne e Registro Attività restano anche rientrando d
   await expect(auditSearch).toHaveValue(`Audit-${suffix}`);
   expect(errors).toEqual([]);
 });
+
+test('modifica non salvata di Impostazioni non cambia la sidebar', async ({ page }) => {
+  const errors = collectErrors(page);
+  const api = await Api.login('admin', 'admin');
+  const { settings } = await api.get<{ settings: Record<string, unknown> }>('/admin/settings');
+  const saved = String(settings['brand.name'] ?? '');
+  const draft = `E2E Ente non salvato ${runSuffix()}`;
+
+  // Impostazioni caricate dal login: un fill prima della risposta verrebbe sovrascritto.
+  const settingsLoaded = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/admin/settings'));
+  await loginAdmin(page, 'admin', 'admin');
+  await settingsLoaded;
+  const brandTitle = page.locator('.bo-sidebar-brand-title');
+  await expect(brandTitle).toHaveText(saved);
+
+  await sidebarLink(page, 'Impostazioni').click();
+  await expect(page.getByRole('heading', { name: "Personalizzazione dell'Ente", level: 3 })).toBeVisible();
+  const entityName = page.getByLabel("Nome dell'Amministrazione Pubblica");
+  await expect(entityName).toHaveValue(saved);
+  await entityName.fill(draft);
+  await expect(brandTitle).toHaveText(saved);
+
+  // Niente Salva: lo stack E2E e' condiviso tra gli scenari.
+  await sidebarLink(page, 'Statistiche').click();
+  await expect(page.locator('h2.bo-topbar-title')).toHaveText('Statistiche e Andamento');
+  await expect(brandTitle).toHaveText(saved);
+  expect(errors).toEqual([]);
+});
