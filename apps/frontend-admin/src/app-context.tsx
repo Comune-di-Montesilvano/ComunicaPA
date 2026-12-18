@@ -7,6 +7,7 @@ import type { ApiFetch } from './api';
 import type { NavIntent, NavOrigin, Tri } from './navigation';
 import type { Route, View } from './routes';
 import type { AppConfig } from './stores/app-config';
+import type { CampaignDetailStore } from './stores/campaign-detail';
 import type { CampaignsStore } from './stores/campaigns';
 import type { ViewMemory } from './stores/view-memory';
 
@@ -71,6 +72,7 @@ export interface AppContextValue {
    * Store creati una volta in App, vivi anche a vista smontata. Oggetti nuovi
    * a ogni render di App (non memoizzati): il contesto cambia con loro.
    */
+  detail: CampaignDetailStore;
   campaignsStore: CampaignsStore;
   memory: ViewMemory;
 }
