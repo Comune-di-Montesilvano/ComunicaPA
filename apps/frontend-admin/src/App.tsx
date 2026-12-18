@@ -51,7 +51,7 @@ const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile'
 
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
-import { ADMIN_ONLY_VIEWS, documentTitle, pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
+import { ADMIN_ONLY_VIEWS, documentTitle, isPlainClick, pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
 import { browserHistory, resolveNavigation, shouldResetWizardOnEntry, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
 import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
@@ -1743,14 +1743,14 @@ export function App(): React.JSX.Element {
   }, [view, guidaMd]);
 
   const guidaLink = (anchor: string) => (
-    <button
-      type="button"
+    <a
       className="btn btn-link btn-sm p-0 ms-2 align-baseline text-decoration-none"
       title="Apri la guida su questo argomento"
-      onClick={() => openGuida(anchor)}
+      href={routeToPath({ view: 'guida', guidaAnchor: anchor || null })}
+      onClick={(e) => { if (!isPlainClick(e)) return; e.preventDefault(); openGuida(anchor); }}
     >
       <HelpCircle size={14} className="me-1" />Guida
-    </button>
+    </a>
   );
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   // Campagna aperta, aggiornata in modo sincrono da loadCampaignDetail: i
@@ -10576,12 +10576,24 @@ export function App(): React.JSX.Element {
           return expectedFilename && (wizUploadedAttachmentFiles?.includes(expectedFilename) ?? false);
         }));
 
+  // Link vero: href reale (Ctrl/Maiusc/clic centrale li gestisce il browser),
+  // clic semplice navigazione interna. `after` = effetti extra del clic semplice.
+  const linkProps = (target: Route, opts: { origin?: NavOrigin; intent?: NavIntent; after?: () => void } = {}) => ({
+    href: routeToPath(target),
+    onClick: (e: React.MouseEvent) => {
+      if (!isPlainClick(e)) return;
+      e.preventDefault();
+      navigate(target, { origin: opts.origin, intent: opts.intent });
+      opts.after?.();
+    },
+  });
+
   // Render Shell Layout for Authenticated Users
   return (
     <div className="bo-shell-root">
       {/* Sidebar navigation */}
       <aside className="bo-sidebar">
-        <div className="bo-sidebar-brand" style={{ cursor: 'pointer' }} onClick={() => navigate({ view: 'dashboard' })}>
+        <a className="bo-sidebar-brand" style={{ cursor: 'pointer', color: 'inherit', textDecoration: 'none' }} {...linkProps({ view: 'dashboard' })}>
           <span className="bo-sidebar-brand-mark">
             {brandLogoUrl ? (
               <img src={brandLogoUrl} alt={settEntityName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
@@ -10593,46 +10605,41 @@ export function App(): React.JSX.Element {
             <span className="bo-sidebar-brand-title">{settEntityName}</span>
             <span className="bo-sidebar-brand-subtitle">{settSubtitle}</span>
           </span>
-        </div>
+        </a>
 
         <nav className="bo-nav" onClick={() => setSidebarOpen(false)}>
           <div className="bo-nav-section-title">Operativo</div>
           <a
             className={`bo-nav-item ${view === 'dashboard' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'dashboard' }); }}
+            {...linkProps({ view: 'dashboard' })}
           >
             <LineChartIcon />
             <span>Dashboard</span>
           </a>
           <a
             className={`bo-nav-item ${view === 'invio-massivo-wizard' && wizSingleMode ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'singolo' }, { intent: 'new-wizard' }); }}
+            {...linkProps({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'singolo' }, { intent: 'new-wizard' })}
           >
             <Send />
             <span>Invio Manuale</span>
           </a>
           <a
             className={`bo-nav-item ${view === 'invio-massivo-wizard' && !wizSingleMode ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'new-wizard' }); }}
+            {...linkProps({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'new-wizard' })}
           >
             <Mails />
             <span>Invio Massivo</span>
           </a>
           <a
             className={`bo-nav-item ${(view === 'invio-massivo' || view === 'campaign-detail') ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'invio-massivo' }); }}
+            {...linkProps({ view: 'invio-massivo' })}
           >
             <List />
             <span>Lista Campagne</span>
           </a>
           <a
             className={`bo-nav-item ${view === 'notifiche-ricerca' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'notifiche-ricerca' }); }}
+            {...linkProps({ view: 'notifiche-ricerca' })}
           >
             <Search />
             <span>Ricerca Notifiche</span>
@@ -10640,8 +10647,7 @@ export function App(): React.JSX.Element {
           {sendIunLookup === 'yes' && (
             <a
               className={`bo-nav-item ${view === 'ricerca-iun-send' ? 'is-active' : ''}`}
-              href="#"
-              onClick={(e) => { e.preventDefault(); navigate({ view: 'ricerca-iun-send' }); }}
+              {...linkProps({ view: 'ricerca-iun-send' })}
             >
               <FileSearch />
               <span>Ricerca IUN SEND</span>
@@ -10651,40 +10657,35 @@ export function App(): React.JSX.Element {
           <div className="bo-nav-section-title">Utility</div>
           <a
             className={`bo-nav-item ${view === 'statistiche' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'statistiche' }); }}
+            {...linkProps({ view: 'statistiche' })}
           >
             <PieChartIcon />
             <span>Statistiche</span>
           </a>
           <a
             className={`bo-nav-item ${view === 'cerca-domicilio' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'cerca-domicilio' }); }}
+            {...linkProps({ view: 'cerca-domicilio' })}
           >
             <MapPin />
             <span>Verifica Anagrafica</span>
           </a>
           <a
             className={`bo-nav-item ${view === 'verifica-domicili' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'verifica-domicili' }); fetchDomicileVerifJobs(); fetchDomicileVerifOptions(); }}
+            {...linkProps({ view: 'verifica-domicili' }, { after: () => { fetchDomicileVerifJobs(); fetchDomicileVerifOptions(); } })}
           >
             <UserCheck />
             <span>Verifica Domicili Digitali</span>
           </a>
           <a
             className={`bo-nav-item ${view === 'template-dashboard' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'template-dashboard' }); }}
+            {...linkProps({ view: 'template-dashboard' })}
           >
             <FileText />
             <span>Template</span>
           </a>
           <a
             className={`bo-nav-item ${view === 'arricchimento' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'arricchimento' }); }}
+            {...linkProps({ view: 'arricchimento' })}
           >
             <Sparkles />
             <span>Arricchimento Tracciati</span>
@@ -10694,8 +10695,8 @@ export function App(): React.JSX.Element {
           {role === 'admin' && (
             <a
               className={`bo-nav-item ${view === 'impostazioni' ? 'is-active' : ''}`}
-              href="#"
-              onClick={(e) => { e.preventDefault(); const tab = lastSettingsTabRef.current; navigate({ view: 'impostazioni', settingsTab: tab === 'personalizzazione' ? null : tab }); }}
+              href={routeToPath({ view: 'impostazioni', settingsTab: activeSettingsTab === 'personalizzazione' ? null : activeSettingsTab })}
+              onClick={(e) => { if (!isPlainClick(e)) return; e.preventDefault(); const tab = lastSettingsTabRef.current; navigate({ view: 'impostazioni', settingsTab: tab === 'personalizzazione' ? null : tab }); }}
             >
               <SlidersHorizontal />
               <span>Impostazioni</span>
@@ -10703,16 +10704,14 @@ export function App(): React.JSX.Element {
           )}
           <a
             className={`bo-nav-item ${view === 'audit-logs' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'audit-logs' }); }}
+            {...linkProps({ view: 'audit-logs' })}
           >
             <History />
             <span>Registro Attività</span>
           </a>
           <a
             className={`bo-nav-item ${view === 'guida' ? 'is-active' : ''}`}
-            href="#"
-            onClick={(e) => { e.preventDefault(); navigate({ view: 'guida', guidaAnchor: null }); }}
+            {...linkProps({ view: 'guida', guidaAnchor: null })}
           >
             <HelpCircle />
             <span>Guida</span>
@@ -14358,12 +14357,14 @@ export function App(): React.JSX.Element {
                           <td className="small">{r.fullName || '—'}</td>
                           <td className="small">
                             <a
-                              href="#"
+                              href={routeToPath({ view: 'campaign-detail', campaignId: r.campaignId })}
                               className="text-decoration-none"
                               title="Apri la campagna"
                               onClick={(e) => {
-                                e.preventDefault();
+                                // La riga apre il dettaglio notifica: il link non deve attivarlo.
                                 e.stopPropagation();
+                                if (!isPlainClick(e)) return;
+                                e.preventDefault();
                                 navigate({ view: 'campaign-detail', campaignId: r.campaignId });
                               }}
                             >
@@ -14421,10 +14422,11 @@ export function App(): React.JSX.Element {
                           <span className="nd-cf">{notifDetail.recipient.codiceFiscale}</span>
                           <ChannelBadge channel={notifDetail.campaign.channelType} extra={notifDetail.campaign.channelType === 'POSTAL' ? postalBadgeExtra({ postalServiceType: notifDetail.campaign.postalServiceType ?? undefined, postalReturnReceipt: notifDetail.campaign.postalReturnReceipt }, postalProviders.find((p) => p.active)?.enabledServiceTypes) : undefined} />
                           <a
-                            href="#"
+                            href={routeToPath({ view: 'campaign-detail', campaignId: notifDetail.campaign.id })}
                             className="text-decoration-none"
                             title="Apri la campagna"
                             onClick={(e) => {
+                              if (!isPlainClick(e)) return;
                               e.preventDefault();
                               const campaignId = notifDetail.campaign.id;
                               setNotifDetail(null);
@@ -19031,9 +19033,10 @@ export function App(): React.JSX.Element {
                                 <td>
                                   {log.campaignId && log.action !== 'DELETE' ? (
                                     <a
-                                      href="#"
+                                      href={routeToPath({ view: 'campaign-detail', campaignId: log.campaignId })}
                                       className="text-decoration-none fw-semibold"
                                       onClick={(e) => {
+                                        if (!isPlainClick(e)) return;
                                         e.preventDefault();
                                         // Bug reale: bypassava il reset dei filtri destinatari
                                         // (oggi in loadCampaignDetail) — stesso sintomo "0 destinatari"
@@ -20503,9 +20506,8 @@ export function App(): React.JSX.Element {
                               {siblings.map(s => (
                                 <a
                                   key={s.id}
-                                  href="#"
                                   className="small"
-                                  onClick={(e) => { e.preventDefault(); navigate({ view: 'campaign-detail', campaignId: s.id }); }}
+                                  {...linkProps({ view: 'campaign-detail', campaignId: s.id })}
                                 >
                                   {getChannelMeta(s.channelType).label} — {s.totalRecipients} destinatari — {s.status}
                                 </a>
