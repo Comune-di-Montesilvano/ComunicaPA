@@ -41,7 +41,8 @@ import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from 
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
 import { ADMIN_ONLY_VIEWS, documentTitle, isCanonicalPath, isPlainClick, pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
 import { browserHistory, newWizardEntry, resolveNavigation, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
-import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
+import { GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI } from './guida';
+import { GuidaView } from './views/GuidaView';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
 import { sendTaxonomyLabel } from './send-taxonomy';
@@ -1122,33 +1123,6 @@ export function App(): React.JSX.Element {
   // Vista "Esito reinvio": il job viene dall'indirizzo (refresh, Indietro/Avanti).
   const resendJobId = route.view === 'reinvio-esito' ? route.resendJobId : null;
 
-  // Guida operatori (public/guida/guida.md): scaricata alla prima apertura
-  // della vista, poi tenuta in memoria. L'ancora (/aiuto#<slug>) viene
-  // dall'indirizzo: sezione mostrata dopo il caricamento, all'ingresso e con
-  // Indietro/Avanti (link "?" della topbar e link contestuali).
-  const [guidaMd, setGuidaMd] = useState<string | null>(null);
-  const [guidaError, setGuidaError] = useState(false);
-  const guidaAnchor = route.view === 'guida' ? route.guidaAnchor : null;
-
-  useEffect(() => {
-    if (view !== 'guida' || guidaMd !== null || guidaError) return;
-    fetch(GUIDA_URL, { cache: 'no-cache' })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.text();
-      })
-      .then(setGuidaMd)
-      .catch(() => setGuidaError(true));
-  }, [view, guidaMd, guidaError]);
-
-  useEffect(() => {
-    if (view !== 'guida' || guidaMd === null || !guidaAnchor) return;
-    // Al frame successivo: la vista appena montata ha già l'altezza finale.
-    const id = guidaAnchor;
-    const raf = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
-    return () => cancelAnimationFrame(raf);
-  }, [view, guidaMd, guidaAnchor]);
-
   const openGuida = useLatestCallback((anchor?: string) => {
     const target: Route = { view: 'guida', guidaAnchor: anchor || null };
     // Stessa ancora già aperta: la route non cambia, si riporta la sezione in vista.
@@ -1158,25 +1132,6 @@ export function App(): React.JSX.Element {
     }
     navigate(target);
   });
-
-  // Indice laterale: evidenzia il titolo appena sotto la topbar mentre si
-  // scorre (scroll della finestra, la topbar è fixed).
-  const [guidaActiveId, setGuidaActiveId] = useState<string | null>(null);
-  useEffect(() => {
-    if (view !== 'guida' || guidaMd === null) return;
-    const update = () => {
-      const top = (document.querySelector('.bo-topbar')?.getBoundingClientRect().bottom ?? 0) + 24;
-      let current: string | null = null;
-      for (const h of document.querySelectorAll<HTMLElement>('.bo-guida .wmde-markdown :is(h2, h3)[id]')) {
-        if (h.getBoundingClientRect().top <= top) current = h.id;
-        else break;
-      }
-      setGuidaActiveId(current);
-    };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    return () => window.removeEventListener('scroll', update);
-  }, [view, guidaMd]);
 
   const guidaLink = useCallback((anchor: string) => (
     <a
@@ -5266,72 +5221,6 @@ export function App(): React.JSX.Element {
     } finally {
       setPostalProviderBusyId(null);
     }
-  };
-
-  const renderGuidaView = () => {
-    if (guidaError) {
-      return (
-        <div className="alert alert-warning d-flex align-items-center gap-2">
-          Impossibile caricare la guida.
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setGuidaError(false)}>
-            Riprova
-          </button>
-        </div>
-      );
-    }
-    if (guidaMd === null) {
-      return (
-        <div className="text-center text-muted small py-5">
-          <Loader2 className="icon-spin me-1" size={16} /> Caricamento guida...
-        </div>
-      );
-    }
-
-    return (
-      <div className="bo-guida-layout">
-        <nav className="card shadow-sm border-0 rounded-3 bo-guida-toc" aria-label="Indice della guida">
-          <div className="card-body p-3">
-            <h5 className="h6 fw-bold text-secondary text-uppercase tracking-wider mb-2">Indice</h5>
-            <ul className="list-unstyled mb-0">
-              {guidaSections(guidaMd).map((s) => (
-                <li key={s.id} className={s.level === 2 ? 'bo-guida-toc-l2' : 'bo-guida-toc-l3'}>
-                  <a
-                    href={`#${s.id}`}
-                    className={guidaActiveId === s.id ? 'is-active' : undefined}
-                    aria-current={guidaActiveId === s.id ? 'location' : undefined}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      document.getElementById(s.id)?.scrollIntoView({ block: 'start' });
-                      setGuidaActiveId(s.id);
-                    }}
-                  >
-                    {s.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </nav>
-
-        <div className="card shadow-sm border-0 rounded-3 bo-guida-body">
-          <div className="card-body p-4 bo-guida" data-color-mode="light">
-            {/* skipHtml={false} = HTML grezzo scartato: per react-markdown-preview
-                il default (true) significa "rendi l'HTML" (vedi preview.js). */}
-            <MDEditor.Markdown
-              source={guidaMd}
-              skipHtml={false}
-              rehypeRewrite={(node) => {
-                if (node.type !== 'element' || node.tagName !== 'a') return;
-                const href = String(node.properties?.href ?? '');
-                if (/^https?:\/\//.test(href)) {
-                  node.properties = { ...node.properties, target: '_blank', rel: ['noopener', 'noreferrer'] };
-                }
-              }}
-            />
-          </div>
-        </div>
-      </div>
-    );
   };
 
   const renderPostalProvidersTab = () => {
@@ -17658,7 +17547,7 @@ export function App(): React.JSX.Element {
           )}
 
           {/* VIEW: GUIDA */}
-          {view === 'guida' && renderGuidaView()}
+          {view === 'guida' && <GuidaView />}
 
           {/* VIEW: CAMPAIGN DETAIL */}
           {view === 'campaign-detail' && (
