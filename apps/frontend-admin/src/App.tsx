@@ -51,7 +51,8 @@ const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile'
 
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
-import type { SettingsTab } from './routes';
+import { pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
+import { browserHistory, resolveNavigation, type NavIntent, type NavOrigin } from './navigation';
 import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
@@ -1661,7 +1662,16 @@ export function App(): React.JSX.Element {
   const [displayName, setDisplayName] = useState<string | null>(localStorage.getItem('comunicapa_display_name'));
   const [role, setRole] = useState<string | null>(localStorage.getItem('comunicapa_role'));
   const [canUsePostal, setCanUsePostal] = useState<boolean>(localStorage.getItem('comunicapa_can_use_postal') === 'true');
-  const [view, setView] = useState<'dashboard' | 'invio-massivo' | 'invio-massivo-wizard' | 'statistiche' | 'notifiche-ricerca' | 'cerca-domicilio' | 'verifica-domicili' | 'template-dashboard' | 'impostazioni' | 'campaign-detail' | 'audit-logs' | 'arricchimento' | 'guida' | 'ricerca-iun-send' | 'reinvio-esito'>('dashboard');
+  // La route (dall'indirizzo) è l'unica fonte della vista: cambia solo con
+  // navigate() o con Indietro/Avanti (listener popstate).
+  const [route, setRoute] = useState<Route>(() => pathToRoute(window.location.pathname, window.location.hash) ?? { view: 'dashboard' });
+  const view: View = route.view;
+  // Epoca di navigazione: cresce a ogni cambio di route; i flussi asincroni la
+  // confrontano per non scrivere/navigare dopo che l'utente è andato altrove.
+  const navEpoch = useRef(0);
+  // Chiave dell'ultima route impostata: il listener popstate la confronta
+  // senza leggere stato dalla closure.
+  const routeKeyRef = useRef(routeKey(route));
 
   // Guida operatori (public/guida/guida.md): scaricata alla prima apertura
   // della vista, poi tenuta in memoria. guidaAnchor = sezione da mostrare
@@ -1692,8 +1702,8 @@ export function App(): React.JSX.Element {
   }, [view, guidaMd, guidaAnchor]);
 
   const openGuida = (anchor?: string) => {
+    navigate({ view: 'guida', guidaAnchor: anchor || null });
     setGuidaAnchor(anchor || null);
-    setView('guida');
   };
 
   // Indice laterale: evidenzia il titolo appena sotto la topbar mentre si
@@ -3452,7 +3462,7 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     if (token) {
       if (isJwtExpired(token)) {
-        handleLogout();
+        handleLogout('expired');
         return;
       }
       fetchCampaigns();
@@ -3518,7 +3528,7 @@ export function App(): React.JSX.Element {
       .then((r) => {
         if (r.status === 401) {
           // Token scaduto/invalido: torna al login invece di mostrare campi vuoti
-          handleLogout();
+          handleLogout('expired');
           return Promise.reject(new Error('401'));
         }
         return r.ok ? r.json() : Promise.reject(new Error(String(r.status)));
@@ -3641,7 +3651,8 @@ export function App(): React.JSX.Element {
       setUsername(data.username);
       setRole(data.role);
       setCanUsePostal(!!data.canUsePostal);
-      setView('dashboard');
+      // Nessuna navigazione: la route resta quella dell'indirizzo (link diretto
+      // o sessione scaduta); la correzione d'avvio gira all'arrivo del token.
     } catch (err) {
       if (err instanceof TypeError) {
         setLoginError('Impossibile contattare il server. Verificare che il backend sia avviato.');
@@ -3653,7 +3664,9 @@ export function App(): React.JSX.Element {
     }
   };
 
-  const handleLogout = () => {
+  // voluntary (Esci): torna a "/" con replace. expired (401/token scaduto):
+  // l'indirizzo resta, dopo il nuovo login si torna lì.
+  const handleLogout = (reason: 'voluntary' | 'expired') => {
     localStorage.removeItem('comunicapa_token');
     localStorage.removeItem('comunicapa_username');
     localStorage.removeItem('comunicapa_display_name');
@@ -3663,7 +3676,7 @@ export function App(): React.JSX.Element {
     setUsername(null);
     setDisplayName(null);
     setRole(null);
-    setView('dashboard');
+    if (reason === 'voluntary') navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'redirect' });
   };
 
   class ApiAuthError extends Error {
@@ -3678,7 +3691,7 @@ export function App(): React.JSX.Element {
     if (token) headers.set('Authorization', `Bearer ${token}`);
     const res = await fetch(`${ADMIN_API_BASE}${path}`, { ...init, headers });
     if (res.status === 401) {
-      handleLogout();
+      handleLogout('expired');
       throw new ApiAuthError();
     }
     return res;
@@ -3708,7 +3721,6 @@ export function App(): React.JSX.Element {
 
   const openResendJob = (jobId: string) => {
     setResendJobId(jobId);
-    setView('reinvio-esito');
   };
 
   const handleStartResend = async () => {
@@ -3744,6 +3756,7 @@ export function App(): React.JSX.Element {
       if (data.expectedTotal != null && data.total !== data.expectedTotal) {
         alert(`Nel frattempo i destinatari filtrati sono cambiati: la verifica riguarda ${data.total} destinatari invece di ${data.expectedTotal}.`);
       }
+      navigate({ view: 'reinvio-esito', resendJobId: data.jobId }, { origin: 'auto' });
       openResendJob(data.jobId);
     } catch (err) {
       if (!(err instanceof ApiAuthError)) alert('Avvio della verifica non riuscito.');
@@ -3775,7 +3788,9 @@ export function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, inSettingsView]);
   useEffect(() => {
-    if (view === 'ricerca-iun-send' && !sendIunLookupEnabled) setView('dashboard');
+    // Unico navigate in un effetto oltre alla correzione d'avvio (Task 6: flag a tre stati).
+    if (view === 'ricerca-iun-send' && !sendIunLookupEnabled) navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'redirect' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- navigate non memoizzata: il trigger sono vista e flag
   }, [view, sendIunLookupEnabled]);
 
   useEffect(() => {
@@ -4298,6 +4313,8 @@ export function App(): React.JSX.Element {
     if (!job) return;
     if (job.campaignConversionStatus === 'done' && job.campaignId) {
       setEnrichAwaitingConversionJobId(null);
+      // Navigava già da qui (via prefillWizardFrom); Task 5 aggiunge il controllo d'epoca.
+      navigate({ view: 'invio-massivo-wizard', draftId: job.campaignId }, { origin: 'auto' });
       handleResumeDraft(job.campaignId);
     } else if (job.campaignConversionStatus === 'failed') {
       setEnrichAwaitingConversionJobId(null);
@@ -4712,7 +4729,7 @@ export function App(): React.JSX.Element {
       });
       if (res.status === 401) {
         // Token scaduto/invalido: torna al login invece di fallire in silenzio
-        handleLogout();
+        handleLogout('expired');
         return;
       }
       if (!res.ok) throw new Error('Impossibile caricare le campagne.');
@@ -4758,7 +4775,7 @@ export function App(): React.JSX.Element {
         if (!isCurrentCampaign(id)) return;
         setDetailError(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
         alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
-        setView('invio-massivo');
+        navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
         void fetchCampaigns();
         return;
       }
@@ -8550,7 +8567,6 @@ export function App(): React.JSX.Element {
     // navigare allo step salvato: evita di montare uno step6 con wizValidRows
     // ancora vuoto mentre il parse è in corso.
     setWizStep(initialStep);
-    setView('invio-massivo-wizard');
   };
 
   const handleDuplicateCampaign = async (campaignId: string) => {
@@ -8562,7 +8578,8 @@ export function App(): React.JSX.Element {
       return;
     }
     const source = await res.json();
-    prefillWizardFrom(source, { isDuplicate: true });
+    navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'duplicate' });
+    void prefillWizardFrom(source, { isDuplicate: true });
   };
 
   const handleResumeDraft = async (campaignId: string) => {
@@ -8571,12 +8588,13 @@ export function App(): React.JSX.Element {
     });
     if (res.status === 404) {
       alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
-      setView('invio-massivo');
+      navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
       void fetchCampaigns();
       return;
     }
     if (!res.ok) {
       alert('Impossibile leggere i dati della bozza.');
+      navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
       return;
     }
     const source = await res.json();
@@ -8617,7 +8635,7 @@ export function App(): React.JSX.Element {
     }
     fetchCampaigns();
     if (selectedCampaignId === id) {
-      setView('invio-massivo');
+      navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
     }
   };
 
@@ -9399,7 +9417,7 @@ export function App(): React.JSX.Element {
       } else {
         resetWizard();
         fetchCampaigns();
-        setView('dashboard');
+        navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'leave-wizard' });
         alert(
           wizGroupChannels.length > 0
             ? 'Gruppo multicanale completato: tutte le campagne sono state avviate.'
@@ -9500,10 +9518,98 @@ export function App(): React.JSX.Element {
     return () => clearTimeout(t);
   }, [highlightCampaignId]);
 
+  // Unico punto che cambia indirizzo e vista: decisione da resolveNavigation
+  // (navigation.ts), poi epoca, cronologia, reset d'azione, scroll, route.
+  const navigate = (target: Route | null, opts: { origin?: NavOrigin; intent?: NavIntent } = {}): void => {
+    const origin = opts.origin ?? 'click';
+    const decision = resolveNavigation(target, {
+      origin,
+      intent: opts.intent,
+      current: route,
+      role,
+      // Task 6: flag a tre stati ('unknown' durante il caricamento).
+      sendIunLookup: sendIunLookupEnabled ? 'yes' : 'no',
+      wizardInMemory: { mode: wizSingleMode ? 'singolo' : 'massivo', campaignId: wizCampaignId },
+    });
+    const next = decision.route;
+    const nextKey = routeKey(next);
+    if (nextKey !== routeKeyRef.current || decision.resetWizard || decision.resetViewState) navEpoch.current++;
+    routeKeyRef.current = nextKey;
+    const history = browserHistory();
+    const path = routeToPath(next);
+    if (decision.history === 'push') history.push(path);
+    else if (decision.history === 'replace') history.replace(path);
+    else if (origin === 'boot') {
+      // Stessa route ma indirizzo non canonico (es. /impostazioni/personalizzazione, slash finale).
+      const cur = history.current();
+      if (cur.pathname + cur.hash !== path) history.replace(path);
+    }
+    if (decision.resetWizard) {
+      resetWizard();
+      if (next.view === 'invio-massivo-wizard' && 'wizardMode' in next && next.wizardMode === 'singolo') setWizSingleMode(true);
+    }
+    // Reset di stato d'ingresso: solo entrando da un'azione, mai con Indietro/Avanti.
+    if (decision.resetViewState) {
+      if (next.view === 'audit-logs') setAuditPage(1);
+      else if (next.view === 'cerca-domicilio') {
+        setDomicilioCf('');
+        setDomicilioResult(null);
+        setDomicilioForzaImpresa(false);
+      } else if (next.view === 'campaign-detail' && next.campaignId !== selectedCampaignId) {
+        // Stessa campagna già in memoria (es. ritorno dal reinvio): filtri intatti.
+        setRecipientsSearch('');
+        setRecipientsPageNum(1);
+        setRecipientsStatusFilter('');
+        setRecipientsDeliveryStatusFilter('');
+        setRecipientsPostalDeliveryStatusFilter('');
+        // Bug reale segnalato dal vivo: questi due restavano impostati passando
+        // da una campagna all'altra (es. "Tipo invio" con un tag specifico
+        // della campagna precedente) — la nuova campagna mostrava "Nessun
+        // destinatario associato" perché il filtro non trovava mai match,
+        // scambiato per una perdita di dati reale.
+        setRecipientsTagsFilter([]);
+        setRecipientsDownloadFilter('');
+        setRecipientsDownloadChannelFilter('');
+        setRecipientsResentFilter('');
+        setRecipientsSortBy('alphabetical');
+        setRecipientsSortDir('ASC');
+      }
+    }
+    if (decision.scrollTop) window.scrollTo(0, 0);
+    setRoute(next);
+  };
+
+  // Indietro/Avanti: solo route dall'indirizzo + epoca, nessuno stato dalla closure.
+  useEffect(() => {
+    const history = browserHistory();
+    return history.onPop(() => {
+      const cur = history.current();
+      const parsed = pathToRoute(cur.pathname, cur.hash);
+      const next: Route = parsed ?? { view: 'dashboard' };
+      if (!parsed) history.replace(routeToPath(next));
+      const key = routeKey(next);
+      if (key === routeKeyRef.current) return;
+      routeKeyRef.current = key;
+      navEpoch.current++;
+      setRoute(next);
+    });
+  }, []);
+
+  // Correzione d'avvio dell'indirizzo (route sconosciuta, vista non permessa,
+  // forma non canonica), una volta per token: all'avvio con sessione e dopo
+  // ogni login. Unico navigate in un effetto oltre al rinvio IUN.
+  const bootCorrectedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!token || bootCorrectedFor.current === token) return;
+    bootCorrectedFor.current = token;
+    const cur = browserHistory().current();
+    navigate(pathToRoute(cur.pathname, cur.hash), { origin: 'boot' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per token; navigate legge ruolo e route del render corrente
+  }, [token]);
+
   const handleCampaignClick = (id: string) => {
     selectedCampaignIdRef.current = id;
     setSelectedCampaignId(id);
-    setView('campaign-detail');
     setCampaign(null);
     setResendLatestJob(null);
     setResendJobHistory([]);
@@ -9525,22 +9631,6 @@ export function App(): React.JSX.Element {
     setDownloadCombinations(null);
     setPostalNoDigitalDownloaded(0);
     setRecipientsPage(null);
-    setRecipientsSearch('');
-    setRecipientsPageNum(1);
-    setRecipientsStatusFilter('');
-    setRecipientsDeliveryStatusFilter('');
-    setRecipientsPostalDeliveryStatusFilter('');
-    // Bug reale segnalato dal vivo: questi due restavano impostati passando
-    // da una campagna all'altra (es. "Tipo invio" con un tag specifico
-    // della campagna precedente) — la nuova campagna mostrava "Nessun
-    // destinatario associato" perché il filtro non trovava mai match,
-    // scambiato per una perdita di dati reale.
-    setRecipientsTagsFilter([]);
-    setRecipientsDownloadFilter('');
-    setRecipientsDownloadChannelFilter('');
-    setRecipientsResentFilter('');
-    setRecipientsSortBy('alphabetical');
-    setRecipientsSortDir('ASC');
     setRecipientsFilterOptions(null);
     fetchCampaignDetail(id);
     fetchFailureGroups(id);
@@ -10251,7 +10341,7 @@ export function App(): React.JSX.Element {
     <div className="bo-shell-root">
       {/* Sidebar navigation */}
       <aside className="bo-sidebar">
-        <div className="bo-sidebar-brand" style={{ cursor: 'pointer' }} onClick={() => setView('dashboard')}>
+        <div className="bo-sidebar-brand" style={{ cursor: 'pointer' }} onClick={() => navigate({ view: 'dashboard' })}>
           <span className="bo-sidebar-brand-mark">
             {brandLogoUrl ? (
               <img src={brandLogoUrl} alt={settEntityName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
@@ -10270,7 +10360,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'dashboard' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('dashboard'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'dashboard' }); }}
           >
             <LineChartIcon />
             <span>Dashboard</span>
@@ -10278,7 +10368,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'invio-massivo-wizard' && wizSingleMode ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); resetWizard(); setWizSingleMode(true); setView('invio-massivo-wizard'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'singolo' }, { intent: 'new-wizard' }); }}
           >
             <Send />
             <span>Invio Manuale</span>
@@ -10286,7 +10376,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'invio-massivo-wizard' && !wizSingleMode ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); resetWizard(); setView('invio-massivo-wizard'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'new-wizard' }); }}
           >
             <Mails />
             <span>Invio Massivo</span>
@@ -10294,7 +10384,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${(view === 'invio-massivo' || view === 'campaign-detail') ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('invio-massivo'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'invio-massivo' }); }}
           >
             <List />
             <span>Lista Campagne</span>
@@ -10302,7 +10392,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'notifiche-ricerca' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('notifiche-ricerca'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'notifiche-ricerca' }); }}
           >
             <Search />
             <span>Ricerca Notifiche</span>
@@ -10311,7 +10401,7 @@ export function App(): React.JSX.Element {
             <a
               className={`bo-nav-item ${view === 'ricerca-iun-send' ? 'is-active' : ''}`}
               href="#"
-              onClick={(e) => { e.preventDefault(); setView('ricerca-iun-send'); }}
+              onClick={(e) => { e.preventDefault(); navigate({ view: 'ricerca-iun-send' }); }}
             >
               <FileSearch />
               <span>Ricerca IUN SEND</span>
@@ -10322,7 +10412,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'statistiche' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('statistiche'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'statistiche' }); }}
           >
             <PieChartIcon />
             <span>Statistiche</span>
@@ -10330,7 +10420,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'cerca-domicilio' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('cerca-domicilio'); setDomicilioCf(''); setDomicilioResult(null); setDomicilioForzaImpresa(false); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'cerca-domicilio' }); }}
           >
             <MapPin />
             <span>Verifica Anagrafica</span>
@@ -10338,7 +10428,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'verifica-domicili' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('verifica-domicili'); fetchDomicileVerifJobs(); fetchDomicileVerifOptions(); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'verifica-domicili' }); fetchDomicileVerifJobs(); fetchDomicileVerifOptions(); }}
           >
             <UserCheck />
             <span>Verifica Domicili Digitali</span>
@@ -10346,7 +10436,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'template-dashboard' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('template-dashboard'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'template-dashboard' }); }}
           >
             <FileText />
             <span>Template</span>
@@ -10354,7 +10444,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'arricchimento' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('arricchimento'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'arricchimento' }); }}
           >
             <Sparkles />
             <span>Arricchimento Tracciati</span>
@@ -10365,7 +10455,7 @@ export function App(): React.JSX.Element {
             <a
               className={`bo-nav-item ${view === 'impostazioni' ? 'is-active' : ''}`}
               href="#"
-              onClick={(e) => { e.preventDefault(); setView('impostazioni'); }}
+              onClick={(e) => { e.preventDefault(); navigate({ view: 'impostazioni', settingsTab: activeSettingsTab === 'personalizzazione' ? null : activeSettingsTab }); }}
             >
               <SlidersHorizontal />
               <span>Impostazioni</span>
@@ -10374,7 +10464,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'audit-logs' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('audit-logs'); setAuditPage(1); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'audit-logs' }); }}
           >
             <History />
             <span>Registro Attività</span>
@@ -10382,7 +10472,7 @@ export function App(): React.JSX.Element {
           <a
             className={`bo-nav-item ${view === 'guida' ? 'is-active' : ''}`}
             href="#"
-            onClick={(e) => { e.preventDefault(); setView('guida'); }}
+            onClick={(e) => { e.preventDefault(); navigate({ view: 'guida', guidaAnchor: null }); }}
           >
             <HelpCircle />
             <span>Guida</span>
@@ -10447,7 +10537,7 @@ export function App(): React.JSX.Element {
           {view === 'reinvio-esito' && 'Reinvio con indirizzi aggiornati'}
           {view === 'campaign-detail' && (
             <>
-              <button type="button" className="btn btn-sm btn-outline-secondary bo-topbar-back" onClick={() => setView('invio-massivo')} title="Torna a Lista Campagne">
+              <button type="button" className="btn btn-sm btn-outline-secondary bo-topbar-back" onClick={() => navigate({ view: 'invio-massivo' })} title="Torna a Lista Campagne">
                 <ArrowLeft size={14} aria-hidden="true" />Lista Campagne
               </button>
               {campaign?.name || '...'}
@@ -10475,7 +10565,7 @@ export function App(): React.JSX.Element {
             </div>
           </div>
           <button
-            onClick={handleLogout}
+            onClick={() => handleLogout('voluntary')}
             className="btn btn-outline-danger btn-sm border-0 px-2"
           >
             <LogOut /> Logout
@@ -10503,12 +10593,12 @@ export function App(): React.JSX.Element {
               recentLoading={recentActivityLoading}
               recentError={recentActivityError}
               onRefreshRecent={fetchRecentActivity}
-              onNewCampaign={() => setView('invio-massivo-wizard')}
-              onSearch={() => setView('notifiche-ricerca')}
-              onOpenStatistics={() => setView('statistiche')}
-              onOpenCampaign={handleCampaignClick}
-              onOpenEngines={() => { setView('impostazioni'); setActiveSettingsTab('motori'); fetchEngines(); }}
-              onSeeAllCampaigns={() => setView('invio-massivo')}
+              onNewCampaign={() => navigate(wizCampaignId ? { view: 'invio-massivo-wizard', draftId: wizCampaignId } : { view: 'invio-massivo-wizard', draftId: null, wizardMode: wizSingleMode ? 'singolo' : 'massivo' })}
+              onSearch={() => navigate({ view: 'notifiche-ricerca' })}
+              onOpenStatistics={() => navigate({ view: 'statistiche' })}
+              onOpenCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); handleCampaignClick(id); }}
+              onOpenEngines={() => { navigate({ view: 'impostazioni', settingsTab: 'motori' }); setActiveSettingsTab('motori'); fetchEngines(); }}
+              onSeeAllCampaigns={() => navigate({ view: 'invio-massivo' })}
               isAdmin={role === 'admin'}
               onOpenNotification={(recipientId) => { void openNotificationDetail(recipientId); }}
             />
@@ -10530,7 +10620,7 @@ export function App(): React.JSX.Element {
                     <div className="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                       <h3 className="h6 mb-0 fw-bold text-dark"><List className="me-2 text-primary" />Lista Campagne</h3>
                       <div className="d-flex align-items-center gap-2">
-                        <button className="btn btn-sm btn-primary" onClick={() => { resetWizard(); setView('invio-massivo-wizard'); }}>
+                        <button className="btn btn-sm btn-primary" onClick={() => navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'new-wizard' })}>
                           <Wand2 className="me-1" /> Crea Nuova Campagna (Wizard)
                         </button>
                         <button className="btn btn-outline-secondary btn-sm border-0" onClick={fetchCampaigns}><RefreshCw /></button>
@@ -10739,7 +10829,7 @@ export function App(): React.JSX.Element {
 
                                 if (isChildOfPair) {
                                   return (
-                                    <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => handleCampaignClick(c.id)}>
+                                    <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); handleCampaignClick(c.id); }}>
                                       <td
                                         colSpan={6}
                                         className="text-primary"
@@ -10755,7 +10845,7 @@ export function App(): React.JSX.Element {
                                 }
 
                                 return (
-                                  <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => handleCampaignClick(c.id)}>
+                                  <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); handleCampaignClick(c.id); }}>
                                     <td className="fw-bold text-primary" style={{ ...cellStyle, borderLeft: pairBorderLeft }}>
                                       {isParentOfPair && <span title="Collegata a una campagna di prova"><Link className="text-primary me-2" /></span>}
                                       {c.name}
@@ -10797,7 +10887,7 @@ export function App(): React.JSX.Element {
                                           type="button"
                                           className="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
                                           title="Riprendi wizard campagna"
-                                          onClick={() => handleResumeDraft((c.groupActionMember ?? c).id)}
+                                          onClick={() => { navigate({ view: 'invio-massivo-wizard', draftId: (c.groupActionMember ?? c).id }); void handleResumeDraft((c.groupActionMember ?? c).id); }}
                                         >
                                           <Pencil /> Riprendi
                                         </button>
@@ -10904,7 +10994,11 @@ export function App(): React.JSX.Element {
                   <button className="btn btn-outline-primary btn-sm" onClick={handleSaveWizardDraft} disabled={wizDraftSaving}>
                     <Save className="me-1" />{wizDraftSaving ? 'Salvataggio...' : 'Salva bozza'}
                   </button>
-                  <button className="btn btn-outline-secondary btn-sm" onClick={() => { setWizCampaignId(null); setView('invio-massivo'); }}>
+                  <button className="btn btn-outline-secondary btn-sm" onClick={() => {
+                    // Wizard mai salvato: la sua voce esce dalla cronologia (replace).
+                    navigate({ view: 'invio-massivo' }, wizCampaignId ? undefined : { origin: 'auto', intent: 'leave-wizard' });
+                    setWizCampaignId(null);
+                  }}>
                     <X className="me-1" /> Annulla
                   </button>
                 </div>
@@ -13877,7 +13971,7 @@ export function App(): React.JSX.Element {
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-primary"
-                            onClick={() => handleCampaignClick(wizTestCampaignId)}
+                            onClick={() => { navigate({ view: 'campaign-detail', campaignId: wizTestCampaignId }); handleCampaignClick(wizTestCampaignId); }}
                             title="La campagna di prova riusa lo stesso destinatario tra invii successivi: qui vedi lo storico completo, non solo quello di questa sessione"
                           >
                             <ExternalLink className="me-1" size={16} />Vedi dettaglio test
@@ -13901,7 +13995,7 @@ export function App(): React.JSX.Element {
 
           {/* VIEW: STATISTICHE */}
           {view === 'statistiche' && (
-            <StatisticsView apiFetch={apiFetch} onOpenCampaign={handleCampaignClick} formatEuroCents={formatEuroCents} />
+            <StatisticsView apiFetch={apiFetch} onOpenCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); handleCampaignClick(id); }} formatEuroCents={formatEuroCents} />
           )}
 
           {view === 'notifiche-ricerca' && (
@@ -14024,6 +14118,7 @@ export function App(): React.JSX.Element {
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
+                                navigate({ view: 'campaign-detail', campaignId: r.campaignId });
                                 handleCampaignClick(r.campaignId);
                               }}
                             >
@@ -14088,6 +14183,7 @@ export function App(): React.JSX.Element {
                               e.preventDefault();
                               const campaignId = notifDetail.campaign.id;
                               setNotifDetail(null);
+                              navigate({ view: 'campaign-detail', campaignId });
                               handleCampaignClick(campaignId);
                             }}
                           >
@@ -15208,8 +15304,8 @@ export function App(): React.JSX.Element {
               key={resendJobId}
               apiFetch={apiFetch}
               jobId={resendJobId}
-              onBackToCampaign={(id) => handleCampaignClick(id)}
-              onOpenDraft={(id) => { void handleResumeDraft(id); }}
+              onBackToCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); handleCampaignClick(id); }}
+              onOpenDraft={(id) => { navigate({ view: 'invio-massivo-wizard', draftId: id }); void handleResumeDraft(id); }}
             />
           )}
 
@@ -16060,15 +16156,15 @@ export function App(): React.JSX.Element {
                         <span className="stx-job-links-label">Bozze create</span>
                         {job.secondaryCampaignId ? (
                           <>
-                            <button type="button" className="stx-link-chip" onClick={() => handleCampaignClick(job.campaignId!)}>
+                            <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.campaignId! }); handleCampaignClick(job.campaignId!); }}>
                               <CreditCard size={13} />Con PagoPA<ChevronRight size={13} />
                             </button>
-                            <button type="button" className="stx-link-chip" onClick={() => handleCampaignClick(job.secondaryCampaignId!)}>
+                            <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.secondaryCampaignId! }); handleCampaignClick(job.secondaryCampaignId!); }}>
                               <FileText size={13} />Senza PagoPA<ChevronRight size={13} />
                             </button>
                           </>
                         ) : (
-                          <button type="button" className="stx-link-chip" onClick={() => handleCampaignClick(job.campaignId!)}>
+                          <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.campaignId! }); handleCampaignClick(job.campaignId!); }}>
                             <Megaphone size={13} />Campagna<ChevronRight size={13} />
                           </button>
                         )}
@@ -18699,6 +18795,7 @@ export function App(): React.JSX.Element {
                                         // Bug reale: bypassava handleCampaignClick, nessun filtro
                                         // destinatari resettato — stesso sintomo "0 destinatari"
                                         // di una campagna precedente con un filtro attivo.
+                                        navigate({ view: 'campaign-detail', campaignId: log.campaignId! });
                                         handleCampaignClick(log.campaignId!);
                                       }}
                                     >
@@ -18907,7 +19004,7 @@ export function App(): React.JSX.Element {
                           <button
                             type="button"
                             className="btn btn-primary"
-                            onClick={() => handleResumeDraft(campaign.id)}
+                            onClick={() => { navigate({ view: 'invio-massivo-wizard', draftId: campaign.id }); void handleResumeDraft(campaign.id); }}
                           >
                             <Pencil className="me-1" /> Riprendi wizard campagna
                           </button>
@@ -18980,7 +19077,7 @@ export function App(): React.JSX.Element {
                             : `Verifica per il reinvio conclusa su ${resendLatestJob.total} destinatari: rivedi gli esiti e crea la bozza.`)}
                           {resendLatestJob.status === 'failed' && (resendLatestJob.errorMessage ?? 'Verifica per il reinvio non riuscita.')}
                         </span>
-                        <button type="button" className="btn btn-sm btn-outline-primary ms-auto" onClick={() => openResendJob(resendLatestJob.id)}>
+                        <button type="button" className="btn btn-sm btn-outline-primary ms-auto" onClick={() => { navigate({ view: 'reinvio-esito', resendJobId: resendLatestJob.id }); openResendJob(resendLatestJob.id); }}>
                           Apri verifica
                         </button>
                       </div>
@@ -18990,7 +19087,7 @@ export function App(): React.JSX.Element {
                       <div className="small text-muted mb-3 d-flex flex-wrap align-items-center gap-2">
                         <span>Verifiche di reinvio precedenti:</span>
                         {resendJobHistory.map((j) => (
-                          <button key={j.id} type="button" className="btn btn-link btn-sm p-0" onClick={() => openResendJob(j.id)}>
+                          <button key={j.id} type="button" className="btn btn-link btn-sm p-0" onClick={() => { navigate({ view: 'reinvio-esito', resendJobId: j.id }); openResendJob(j.id); }}>
                             {new Date(j.createdAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}
                             {' · '}{RESEND_JOB_STATUS_LABELS[j.status]}
                             {j.createdCampaignIds.length > 0 && ` · ${j.createdCampaignIds.length === 1 ? '1 bozza' : `${j.createdCampaignIds.length} bozze`}`}
@@ -19768,7 +19865,7 @@ export function App(): React.JSX.Element {
                                               className="badge bg-primary border-0 d-inline-flex align-items-center"
                                               style={{ cursor: 'pointer', lineHeight: 1 }}
                                               title={`Rimandato nella campagna «${r.resentCampaign.name}»: clic per aprirla`}
-                                              onClick={(e) => { e.stopPropagation(); handleCampaignClick(r.resentCampaign!.id); }}
+                                              onClick={(e) => { e.stopPropagation(); navigate({ view: 'campaign-detail', campaignId: r.resentCampaign!.id }); handleCampaignClick(r.resentCampaign!.id); }}
                                             >
                                               <RotateCcw className="me-1" size={12} aria-hidden="true" />Rimandato
                                             </button>
@@ -20148,7 +20245,7 @@ export function App(): React.JSX.Element {
                               <button
                                 type="button"
                                 className="btn btn-link btn-sm p-0 ms-2"
-                                onClick={() => handleCampaignClick(campaign.parentCampaignId!)}
+                                onClick={() => { navigate({ view: 'campaign-detail', campaignId: campaign.parentCampaignId! }); handleCampaignClick(campaign.parentCampaignId!); }}
                               >
                                 Vedi bozza madre
                               </button>
@@ -20166,7 +20263,7 @@ export function App(): React.JSX.Element {
                                   key={s.id}
                                   href="#"
                                   className="small"
-                                  onClick={(e) => { e.preventDefault(); handleCampaignClick(s.id); }}
+                                  onClick={(e) => { e.preventDefault(); navigate({ view: 'campaign-detail', campaignId: s.id }); handleCampaignClick(s.id); }}
                                 >
                                   {getChannelMeta(s.channelType).label} — {s.totalRecipients} destinatari — {s.status}
                                 </a>
@@ -20241,7 +20338,7 @@ export function App(): React.JSX.Element {
                             <button
                               type="button"
                               className="btn btn-link btn-sm p-0"
-                              onClick={() => handleCampaignClick(campaign.channelConfig['resendOfCampaignId'] as string)}
+                              onClick={() => { navigate({ view: 'campaign-detail', campaignId: campaign.channelConfig['resendOfCampaignId'] as string }); handleCampaignClick(campaign.channelConfig['resendOfCampaignId'] as string); }}
                             >
                               Apri la campagna originale
                             </button>
