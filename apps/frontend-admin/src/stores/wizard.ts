@@ -4,7 +4,8 @@
 // Lista lo precompila prima che la vista sia montata. Le funzioni che lo
 // scrivono da fuori (azzeramento, precompilazione, caricamento bozza, id
 // assegnato dal server, rilascio dopo il lancio) sono qui; navigazione ed
-// epoca arrivano come dipendenze esplicite.
+// epoca arrivano come dipendenze esplicite. Gestori, effetti e valori
+// derivati del wizard sono in wizard-flows.ts, composti qui sotto.
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiAuthError, type ApiFetch } from '../api';
@@ -12,6 +13,7 @@ import type { NavigateOpts } from '../app-context';
 import type { SignatureJobStatus } from '../components/signature/types';
 import { isChannelAlwaysLegalValue } from '../format';
 import type { Route } from '../routes';
+import { useWizardFlows, type WizardFlowDeps } from './wizard-flows';
 import {
   CAMPAIGN_NOT_ACCESSIBLE_MESSAGE,
   type AppIoCoDeliveryMode, type CampaignChannelConfig, type PhysicalAddressConfigColumns, type WizMapping,
@@ -71,7 +73,7 @@ export interface WizardStoreDeps {
   fetchCampaigns(): Promise<void>;
 }
 
-export function useWizardStore(deps: WizardStoreDeps) {
+function useWizardCore(deps: WizardStoreDeps) {
   const { apiFetch, navigate, navEpoch, currentRoute, fetchCampaigns } = deps;
 
   // Form destinatario per invio singolo (step 2 fuso del wizard, wizSingleMode)
@@ -894,6 +896,13 @@ export function useWizardStore(deps: WizardStoreDeps) {
     wizSavedAfterLeavingRef, applyCsvText, resetWizard, prefillWizardFrom, loadDraft,
     assignWizCampaignId, releaseLaunchedDraft,
   };
+}
+
+export type WizardCore = ReturnType<typeof useWizardCore>;
+
+export function useWizardStore(deps: WizardFlowDeps) {
+  const core = useWizardCore(deps);
+  return { ...core, ...useWizardFlows(core, deps) };
 }
 
 export type WizardStore = ReturnType<typeof useWizardStore>;
