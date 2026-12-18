@@ -4,7 +4,7 @@ import { RemoteSignModal } from '../../components/signature/RemoteSignModal';
 import { SEND_ENTITY_TYPES, SEND_TAXONOMY_CATALOG } from '@comunicapa/shared-types';
 import { MapPin, Settings2, CheckCircle2, AlertTriangle, Building2, Copy, Save, Info, Lock, Contact, Key, Star, PenLine } from 'lucide-react';
 import { EMBEDDED_LOGOS, getChannelMeta } from '../../data/channels';
-import { type SettingsTab } from '../../routes';
+import { settingsTabOf, type SettingsTab } from '../../routes';
 import { errorMessage } from '../../error-message';
 import { ApiAuthError } from '../../api';
 import type { AnprPurposeKey } from '../../stores/settings';
@@ -114,7 +114,7 @@ export function SettingsView() {
   } = settings;
 
   // Scheda dall'indirizzo (/impostazioni/:tab).
-  const activeSettingsTab: SettingsTab = route.view === 'impostazioni' ? (route.settingsTab ?? 'personalizzazione') : 'personalizzazione';
+  const activeSettingsTab = settingsTabOf(route);
   const selectSettingsTab = (tab: SettingsTab): void => {
     if (tab === activeSettingsTab) {
       // Stesso tab: la route non cambia, si ripetono gli effetti del clic.

@@ -97,6 +97,11 @@ export function routeKey(route: Route): string {
   return routeToPath(route);
 }
 
+/** Tab delle Impostazioni aperto dall'indirizzo (/impostazioni/:tab); fuori dalle Impostazioni o senza tab: personalizzazione. */
+export function settingsTabOf(route: Route): SettingsTab {
+  return route.view === 'impostazioni' ? (route.settingsTab ?? 'personalizzazione') : 'personalizzazione';
+}
+
 export const ADMIN_ONLY_VIEWS: ReadonlySet<View> = new Set<View>(['impostazioni']);
 
 export const VIEW_TITLES: Record<View, string> = {

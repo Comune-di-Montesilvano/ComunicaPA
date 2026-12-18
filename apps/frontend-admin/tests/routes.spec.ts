@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { routeToPath, pathToRoute, isCanonicalPath, isPlainClick, documentTitle, VIEW_TITLES, ADMIN_ONLY_VIEWS, type Route } from '../src/routes';
+import { routeToPath, pathToRoute, isCanonicalPath, isPlainClick, documentTitle, settingsTabOf, VIEW_TITLES, ADMIN_ONLY_VIEWS, type Route } from '../src/routes';
 
 const ID = '3f2b8c1e-5a6d-4e7f-9a0b-1c2d3e4f5a6b';
 
@@ -72,5 +72,11 @@ describe('routes', () => {
     expect(documentTitle('campaign-detail', { ente: 'Ente', campaignName: 'TARI 2026' })).toBe('TARI 2026 — Ente — ComunicaPA Admin');
     expect(documentTitle('campaign-detail', { ente: 'Ente', campaignName: null })).toBe('Dettaglio campagna — Ente — ComunicaPA Admin');
     expect(documentTitle('statistiche', { ente: 'Ente', campaignName: 'TARI 2026' })).toBe('Statistiche — Ente — ComunicaPA Admin');
+  });
+  it('settingsTabOf: tab della route Impostazioni, personalizzazione altrove o senza tab', () => {
+    expect(settingsTabOf({ view: 'impostazioni', settingsTab: 'smtp' })).toBe('smtp');
+    expect(settingsTabOf({ view: 'impostazioni', settingsTab: null })).toBe('personalizzazione');
+    expect(settingsTabOf({ view: 'dashboard' })).toBe('personalizzazione');
+    expect(settingsTabOf({ view: 'campaign-detail', campaignId: ID })).toBe('personalizzazione');
   });
 });

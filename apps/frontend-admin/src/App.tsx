@@ -9,7 +9,7 @@ import {
   SlidersHorizontal, RefreshCw, UserCheck, Sparkles, ExternalLink, FileSearch,
 } from 'lucide-react';
 
-import { ADMIN_ONLY_VIEWS, documentTitle, isCanonicalPath, isPlainClick, pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
+import { ADMIN_ONLY_VIEWS, documentTitle, isCanonicalPath, isPlainClick, pathToRoute, routeKey, routeToPath, settingsTabOf, type Route, type SettingsTab, type View } from './routes';
 import { browserHistory, resolveNavigation, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
 import { GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO } from './guida';
 import { GuidaView } from './views/GuidaView';
@@ -206,7 +206,7 @@ export function App(): React.JSX.Element {
   const canSelectPostal = role === 'admin' || canUsePostal;
 
   // Tab delle Impostazioni: viene dall'indirizzo (/impostazioni/:tab).
-  const activeSettingsTab: SettingsTab = route.view === 'impostazioni' ? (route.settingsTab ?? 'personalizzazione') : 'personalizzazione';
+  const activeSettingsTab = settingsTabOf(route);
   // Ultimo tab aperto: la voce di menu "Impostazioni" ci torna, stessa fonte
   // per href (Ctrl+clic, nuova scheda) e clic.
   const [lastSettingsTab, setLastSettingsTab] = useState<SettingsTab>('personalizzazione');
