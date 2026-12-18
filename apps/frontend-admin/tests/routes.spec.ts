@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { routeToPath, pathToRoute, isPlainClick, VIEW_TITLES, ADMIN_ONLY_VIEWS, type Route } from '../src/routes';
+import { routeToPath, pathToRoute, isPlainClick, documentTitle, VIEW_TITLES, ADMIN_ONLY_VIEWS, type Route } from '../src/routes';
 
 const ID = '3f2b8c1e-5a6d-4e7f-9a0b-1c2d3e4f5a6b';
 
@@ -48,5 +48,15 @@ describe('routes', () => {
   it('VIEW_TITLES copre ogni vista, ADMIN_ONLY solo impostazioni', () => {
     expect(Object.keys(VIEW_TITLES)).toHaveLength(15);
     expect([...ADMIN_ONLY_VIEWS]).toEqual(['impostazioni']);
+  });
+  it('documentTitle: vista, ente, prodotto', () => {
+    expect(documentTitle('statistiche', { ente: 'Comune di Esempio' })).toBe('Statistiche — Comune di Esempio — ComunicaPA Admin');
+    expect(documentTitle('dashboard', { ente: null })).toBe('Dashboard — ComunicaPA Admin');
+    expect(documentTitle('dashboard', { ente: '  ' })).toBe('Dashboard — ComunicaPA Admin');
+  });
+  it('documentTitle: dettaglio con nome campagna, altrimenti titolo di vista', () => {
+    expect(documentTitle('campaign-detail', { ente: 'Ente', campaignName: 'TARI 2026' })).toBe('TARI 2026 — Ente — ComunicaPA Admin');
+    expect(documentTitle('campaign-detail', { ente: 'Ente', campaignName: null })).toBe('Dettaglio campagna — Ente — ComunicaPA Admin');
+    expect(documentTitle('statistiche', { ente: 'Ente', campaignName: 'TARI 2026' })).toBe('Statistiche — Ente — ComunicaPA Admin');
   });
 });

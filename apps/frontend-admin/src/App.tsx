@@ -51,8 +51,8 @@ const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile'
 
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
-import { pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
-import { browserHistory, resolveNavigation, shouldResetWizardOnEntry, type NavContext, type NavIntent, type NavOrigin } from './navigation';
+import { ADMIN_ONLY_VIEWS, documentTitle, pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
+import { browserHistory, resolveNavigation, shouldResetWizardOnEntry, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
 import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
@@ -74,7 +74,7 @@ type SettingsNavItem = {
   label?: string;
   logoSrc?: string;
   logoHeight?: number;
-  onClick?: () => void;          // azione extra oltre a setActiveSettingsTab
+  onClick?: () => void;          // azione extra oltre al cambio di tab
 };
 const _sm = getChannelMeta;
 const SETTINGS_NAV: Array<SettingsNavSection | SettingsNavItem> = [
@@ -1656,6 +1656,9 @@ function isJwtExpired(tokenStr: string): boolean {
 /** Chiave di retryingGroup per "Rimetti in coda tutti i falliti" (non è un motivo d'errore). */
 const RETRY_ALL_FAILED_KEY = '__all__';
 
+/** Nome ente prima che arrivi il branding: non va nel titolo della scheda. */
+const DEFAULT_BRAND_NAME = 'ComunicaPA';
+
 export function App(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(localStorage.getItem('comunicapa_token'));
   const [username, setUsername] = useState<string | null>(localStorage.getItem('comunicapa_username'));
@@ -1684,11 +1687,12 @@ export function App(): React.JSX.Element {
   const resendJobId = route.view === 'reinvio-esito' ? route.resendJobId : null;
 
   // Guida operatori (public/guida/guida.md): scaricata alla prima apertura
-  // della vista, poi tenuta in memoria. guidaAnchor = sezione da mostrare
-  // dopo il caricamento (link "?" della topbar e link contestuali).
+  // della vista, poi tenuta in memoria. L'ancora (/aiuto#<slug>) viene
+  // dall'indirizzo: sezione mostrata dopo il caricamento, all'ingresso e con
+  // Indietro/Avanti (link "?" della topbar e link contestuali).
   const [guidaMd, setGuidaMd] = useState<string | null>(null);
   const [guidaError, setGuidaError] = useState(false);
-  const [guidaAnchor, setGuidaAnchor] = useState<string | null>(null);
+  const guidaAnchor = route.view === 'guida' ? route.guidaAnchor : null;
 
   useEffect(() => {
     if (view !== 'guida' || guidaMd !== null || guidaError) return;
@@ -1702,18 +1706,21 @@ export function App(): React.JSX.Element {
   }, [view, guidaMd, guidaError]);
 
   useEffect(() => {
-    if (view !== 'guida' || guidaMd === null) return;
-    if (guidaAnchor) {
-      // Al frame successivo: la vista appena montata ha già l'altezza finale.
-      const id = guidaAnchor;
-      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
-      setGuidaAnchor(null);
-    }
+    if (view !== 'guida' || guidaMd === null || !guidaAnchor) return;
+    // Al frame successivo: la vista appena montata ha già l'altezza finale.
+    const id = guidaAnchor;
+    const raf = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(raf);
   }, [view, guidaMd, guidaAnchor]);
 
   const openGuida = (anchor?: string) => {
-    navigate({ view: 'guida', guidaAnchor: anchor || null });
-    setGuidaAnchor(anchor || null);
+    const target: Route = { view: 'guida', guidaAnchor: anchor || null };
+    // Stessa ancora già aperta: la route non cambia, si riporta la sezione in vista.
+    if (anchor && routeKey(routeRef.current) === routeKey(target)) {
+      document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    navigate(target);
   };
 
   // Indice laterale: evidenzia il titolo appena sotto la topbar mentre si
@@ -1770,7 +1777,7 @@ export function App(): React.JSX.Element {
   const [recentActivityError, setRecentActivityError] = useState<string | null>(null);
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [brandLogoUrl, setBrandLogoUrl] = useState<string | null>(null);
-  const [brandName, setBrandName] = useState<string>('ComunicaPA');
+  const [brandName, setBrandName] = useState<string>(DEFAULT_BRAND_NAME);
   const [brandSubtitle, setBrandSubtitle] = useState<string>('Amministrazione & Gestione Invii');
 
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
@@ -2111,17 +2118,23 @@ export function App(): React.JSX.Element {
     setTrackingIdEditOpenFor(null);
     setTrackingIdEditValue('');
     setNotifDetailLoading(true);
+    // Cambio di route durante il caricamento (es. Indietro): la finestra è
+    // già stata chiusa, la risposta in ritardo non la riapre.
+    const epoch = navEpoch.current;
     try {
       const res = await fetch(`${ADMIN_API_BASE}/notifications-search/${recipientId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (epoch !== navEpoch.current) return;
       if (!res.ok) {
         alert('Impossibile caricare il dettaglio della notifica.');
         return;
       }
-      setNotifDetail(await res.json());
+      const detail = await res.json();
+      if (epoch !== navEpoch.current) return;
+      setNotifDetail(detail);
     } finally {
-      setNotifDetailLoading(false);
+      if (epoch === navEpoch.current) setNotifDetailLoading(false);
     }
   };
 
@@ -2564,7 +2577,6 @@ export function App(): React.JSX.Element {
       .then((r) => r.json())
       .then((b: { name?: string; subtitle?: string; logoUrl?: string | null }) => {
         if (b.name) {
-          document.title = `${b.name} — ComunicaPA Admin`;
           setBrandName(b.name);
         }
         if (b.subtitle) {
@@ -3140,7 +3152,22 @@ export function App(): React.JSX.Element {
   const [settProtoTimeoutMs, setSettProtoTimeoutMs] = useState('120000');
 
 
-  const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTab>('personalizzazione');
+  // Tab delle Impostazioni: viene dall'indirizzo (/impostazioni/:tab).
+  const activeSettingsTab: SettingsTab = route.view === 'impostazioni' ? (route.settingsTab ?? 'personalizzazione') : 'personalizzazione';
+  // Ultimo tab aperto: la voce di menu "Impostazioni" ci torna (letto solo nel clic).
+  const lastSettingsTabRef = useRef<SettingsTab>('personalizzazione');
+  useEffect(() => {
+    if (route.view === 'impostazioni') lastSettingsTabRef.current = activeSettingsTab;
+  }, [route.view, activeSettingsTab]);
+  const selectSettingsTab = (tab: SettingsTab): void => {
+    if (tab === activeSettingsTab) {
+      // Stesso tab: la route non cambia, si ripetono gli effetti del clic.
+      if (tab === 'smtp' || tab === 'pec') setEditingMailConfig(null);
+      if (tab === 'motori') fetchEngines();
+      return;
+    }
+    navigate({ view: 'impostazioni', settingsTab: tab === 'personalizzazione' ? null : tab }, { origin: 'auto', intent: 'redirect' });
+  };
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [sendStageCounts, setSendStageCounts] = useState<{ protocollato: number; inviato: number; fallito: number } | null>(null);
   const [posteQueueHealth, setPosteQueueHealth] = useState<{ enabled: boolean; processing: boolean; blockedUntil: string | null; pending: number; dueNow: number; delivered: number; returned: number; gaveUp: number; intervalSeconds: number; activeCampaignRuns: number; lastTickAt: string | null; lastTickChecks: number } | null>(null);
@@ -3403,8 +3430,14 @@ export function App(): React.JSX.Element {
   // dedicato, mai parte del giro fetchEngines() del dashboard (vedi
   // fetchPostalQueueHealth sopra). Fetch immediato all'apertura tab + polling
   // 5s (stessa cadenza del dashboard) finché la tab resta attiva.
+  // Ingresso in un tab (clic, indirizzo, Indietro/Avanti): gli effetti che
+  // prima stavano nel clic — form mail chiuso per SMTP/PEC.
+  useEffect(() => {
+    if (view === 'impostazioni' && (activeSettingsTab === 'smtp' || activeSettingsTab === 'pec')) setEditingMailConfig(null);
+  }, [view, activeSettingsTab]);
   useEffect(() => {
     if (!token || view !== 'impostazioni' || activeSettingsTab !== 'motori') return;
+    fetchEngines();
     fetchPostalQueueHealth();
     const timer = setInterval(() => {
       fetchPostalQueueHealth();
@@ -3785,21 +3818,29 @@ export function App(): React.JSX.Element {
 
   // Ricerca IUN SEND: voce di menu solo con la apiKey PN di ricerca configurata
   // (Impostazioni → SEND). Riletto all'uscita dalle Impostazioni.
-  const [sendIunLookupEnabled, setSendIunLookupEnabled] = useState(false);
+  // Tre stati: 'unknown' finché non arriva una risposta (un errore di rete lo
+  // lascia 'unknown': la vista mostra il caricamento, nessun rinvio).
+  const [sendIunLookup, setSendIunLookup] = useState<Tri>('unknown');
   const inSettingsView = view === 'impostazioni';
   useEffect(() => {
     if (!token || inSettingsView) return;
     apiFetch('/send-iun-lookup/status')
       .then((res) => (res.ok ? res.json() : { enabled: false }))
-      .then((d: { enabled?: boolean }) => setSendIunLookupEnabled(d.enabled === true))
-      .catch(() => setSendIunLookupEnabled(false));
+      .then((d: { enabled?: boolean }) => setSendIunLookup(d.enabled === true ? 'yes' : 'no'))
+      .catch(() => { /* rete: resta lo stato precedente */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, inSettingsView]);
+  // Guardie di vista (anche dopo Indietro/Avanti, che non passa da
+  // resolveNavigation): IUN disattivata, vista solo admin per un operatore.
+  // Unici navigate in un effetto oltre alla correzione d'avvio. Solo con
+  // sessione: da sloggati l'indirizzo resta dietro il login. Idempotenti
+  // (StrictMode): navigate verso la dashboard già corrente non fa nulla.
   useEffect(() => {
-    // Unico navigate in un effetto oltre alla correzione d'avvio (Task 6: flag a tre stati).
-    if (view === 'ricerca-iun-send' && !sendIunLookupEnabled) navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'redirect' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- navigate non memoizzata: il trigger sono vista e flag
-  }, [view, sendIunLookupEnabled]);
+    if (!token) return;
+    const blocked = (view === 'ricerca-iun-send' && sendIunLookup === 'no') || (ADMIN_ONLY_VIEWS.has(view) && role !== 'admin');
+    if (blocked && routeRef.current.view === view) navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'redirect' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- navigate non memoizzata: il trigger sono vista, flag, ruolo e sessione
+  }, [token, view, sendIunLookup, role]);
 
   useEffect(() => {
     if (!token) return;
@@ -9672,12 +9713,11 @@ export function App(): React.JSX.Element {
   // Valori del render più recente letti da navigate: scritti in un effetto
   // (mai letti durante il render), così anche i rinvii dopo un await vedono
   // ruolo, flag IUN e wizard aggiornati invece della closure del clic.
-  const navCtxRef = useRef<Pick<NavContext, 'role' | 'sendIunLookup' | 'wizardInMemory'>>({ role, sendIunLookup: 'no', wizardInMemory: null });
+  const navCtxRef = useRef<Pick<NavContext, 'role' | 'sendIunLookup' | 'wizardInMemory'>>({ role, sendIunLookup: 'unknown', wizardInMemory: null });
   useEffect(() => {
     navCtxRef.current = {
       role,
-      // Task 6: flag a tre stati ('unknown' durante il caricamento).
-      sendIunLookup: sendIunLookupEnabled ? 'yes' : 'no',
+      sendIunLookup,
       wizardInMemory: { mode: wizSingleMode ? 'singolo' : 'massivo', campaignId: wizCampaignId },
     };
   });
@@ -9738,6 +9778,24 @@ export function App(): React.JSX.Element {
       setRoute(next);
     });
   }, []);
+
+  // Ogni cambio di route (navigate o Indietro/Avanti) chiude le finestre
+  // globali: Dettaglio Notifica (e il suo caricamento), Abbinamento OCR da CSV,
+  // menu tag destinatari, sidebar mobile.
+  const currentRouteKey = routeKey(route);
+  useEffect(() => {
+    setNotifDetail(null);
+    setNotifDetailLoading(false);
+    setOcrImportOpen(false);
+    setRecipientsTagsMenuOpen(false);
+    setSidebarOpen(false);
+  }, [currentRouteKey]);
+
+  // Titolo della scheda: vista (dettaglio: nome campagna), ente, prodotto.
+  const titleCampaignName = detailRouteId && campaign?.id === detailRouteId ? campaign.name : null;
+  useEffect(() => {
+    document.title = documentTitle(view, { ente: brandName === DEFAULT_BRAND_NAME ? null : brandName, campaignName: titleCampaignName });
+  }, [view, brandName, titleCampaignName]);
 
   // Correzione d'avvio dell'indirizzo (route sconosciuta, vista non permessa,
   // forma non canonica), una volta per token: all'avvio con sessione e dopo
@@ -10579,7 +10637,7 @@ export function App(): React.JSX.Element {
             <Search />
             <span>Ricerca Notifiche</span>
           </a>
-          {sendIunLookupEnabled && (
+          {sendIunLookup === 'yes' && (
             <a
               className={`bo-nav-item ${view === 'ricerca-iun-send' ? 'is-active' : ''}`}
               href="#"
@@ -10637,7 +10695,7 @@ export function App(): React.JSX.Element {
             <a
               className={`bo-nav-item ${view === 'impostazioni' ? 'is-active' : ''}`}
               href="#"
-              onClick={(e) => { e.preventDefault(); navigate({ view: 'impostazioni', settingsTab: activeSettingsTab === 'personalizzazione' ? null : activeSettingsTab }); }}
+              onClick={(e) => { e.preventDefault(); const tab = lastSettingsTabRef.current; navigate({ view: 'impostazioni', settingsTab: tab === 'personalizzazione' ? null : tab }); }}
             >
               <SlidersHorizontal />
               <span>Impostazioni</span>
@@ -10779,7 +10837,7 @@ export function App(): React.JSX.Element {
               onSearch={() => navigate({ view: 'notifiche-ricerca' })}
               onOpenStatistics={() => navigate({ view: 'statistiche' })}
               onOpenCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); }}
-              onOpenEngines={() => { navigate({ view: 'impostazioni', settingsTab: 'motori' }); setActiveSettingsTab('motori'); fetchEngines(); }}
+              onOpenEngines={() => navigate({ view: 'impostazioni', settingsTab: 'motori' })}
               onSeeAllCampaigns={() => navigate({ view: 'invio-massivo' })}
               isAdmin={role === 'admin'}
               onOpenNotification={(recipientId) => { void openNotificationDetail(recipientId); }}
@@ -15476,7 +15534,10 @@ export function App(): React.JSX.Element {
             </div>
           )}
 
-          {view === 'ricerca-iun-send' && sendIunLookupEnabled && (
+          {view === 'ricerca-iun-send' && sendIunLookup === 'unknown' && (
+            <div className="text-center text-muted py-5"><Loader2 className="icon-spin me-1" size={16} />Caricamento…</div>
+          )}
+          {view === 'ricerca-iun-send' && sendIunLookup === 'yes' && (
             <SendIunLookupView
               apiFetch={apiFetch}
               canDownloadNotifiedDocuments={role === 'admin'}
@@ -17036,8 +17097,8 @@ export function App(): React.JSX.Element {
             </div>
           )}
 
-          {/* VIEW: IMPOSTAZIONI */}
-          {view === 'impostazioni' && (
+          {/* VIEW: IMPOSTAZIONI (solo admin: un operatore ci arriva solo con Indietro, e viene rinviato) */}
+          {view === 'impostazioni' && role === 'admin' && (
             <div>
               {backendStatus === 'offline' && (
                 <div className="alert alert-danger d-flex align-items-center gap-2 mb-3">
@@ -17060,7 +17121,7 @@ export function App(): React.JSX.Element {
                     <button
                       type="button"
                       className={`nav-link border-0 text-start bg-transparent d-flex align-items-center gap-2 ${activeSettingsTab === 'personalizzazione' ? 'active' : ''}`}
-                      onClick={() => setActiveSettingsTab('personalizzazione')}
+                      onClick={() => selectSettingsTab('personalizzazione')}
                     >
                       <Building2 size={16} style={{ flexShrink: 0 }} />
                       <span>Personalizzazione</span>
@@ -17072,11 +17133,7 @@ export function App(): React.JSX.Element {
                         return <span key={`sec-${idx}`} className="imp-section-title">{item.section}</span>;
                       }
                       const isActive = activeSettingsTab === item.tab;
-                      const handleClick = () => {
-                        if (item.tab === 'smtp' || item.tab === 'pec') setEditingMailConfig(null);
-                        if (item.tab === 'motori') fetchEngines();
-                        setActiveSettingsTab(item.tab);
-                      };
+                      const handleClick = () => selectSettingsTab(item.tab);
                       const Icon = item.icon;
                       return (
                         <button

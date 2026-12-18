@@ -107,6 +107,14 @@ export const VIEW_TITLES: Record<View, string> = {
   'reinvio-esito': 'Esito reinvio',
 };
 
+// Titolo della scheda: "<vista> — <ente> — ComunicaPA Admin"; nel dettaglio
+// campagna il titolo di vista è il nome della campagna. Ente assente → omesso.
+export function documentTitle(view: View, opts: { ente?: string | null; campaignName?: string | null }): string {
+  const viewTitle = (view === 'campaign-detail' && opts.campaignName?.trim()) || VIEW_TITLES[view];
+  const ente = opts.ente?.trim();
+  return [viewTitle, ente, 'ComunicaPA Admin'].filter(Boolean).join(' — ');
+}
+
 export function isPlainClick(e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }): boolean {
   return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.defaultPrevented;
 }
