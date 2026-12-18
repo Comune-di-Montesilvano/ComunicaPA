@@ -3426,6 +3426,13 @@ export function App(): React.JSX.Element {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
   }, [token, view]);
 
+  // Verifica domicili: storico job e opzioni ANPR a ogni ingresso nella vista
+  // (menu, indirizzo diretto, Ctrl+clic, Indietro dopo reload).
+  useEffect(() => {
+    if (token && view === 'verifica-domicili') { fetchDomicileVerifJobs(); fetchDomicileVerifOptions(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch* non memoizzate: il trigger sono sessione e vista
+  }, [token, view]);
+
   // Salute coda POSTAL: pannello visibile solo nella tab Motori — fetch/polling
   // dedicato, mai parte del giro fetchEngines() del dashboard (vedi
   // fetchPostalQueueHealth sopra). Fetch immediato all'apertura tab + polling
@@ -3832,7 +3839,8 @@ export function App(): React.JSX.Element {
   }, [token, inSettingsView]);
   // Guardie di vista (anche dopo Indietro/Avanti, che non passa da
   // resolveNavigation): IUN disattivata, vista solo admin per un operatore.
-  // Unici navigate in un effetto oltre alla correzione d'avvio. Solo con
+  // Navigate in un effetto: questo, la correzione d'avvio e (eccezione accettata)
+  // la conversione dell'Arricchimento (job completato -> wizard). Solo con
   // sessione: da sloggati l'indirizzo resta dietro il login. Idempotenti
   // (StrictMode): navigate verso la dashboard già corrente non fa nulla.
   useEffect(() => {
@@ -9771,6 +9779,8 @@ export function App(): React.JSX.Element {
       const cur = history.current();
       const parsed = pathToRoute(cur.pathname, cur.hash);
       const next: Route = parsed ?? { view: 'dashboard' };
+      // Eccezione voluta a "la history si scrive solo via navigate": indirizzo
+      // sconosciuto -> replace con la dashboard, senza nuova voce.
       if (!parsed) history.replace(routeToPath(next));
       if (routeKey(next) === routeKey(routeRef.current)) return;
       routeRef.current = next;
@@ -10671,7 +10681,7 @@ export function App(): React.JSX.Element {
           </a>
           <a
             className={`bo-nav-item ${view === 'verifica-domicili' ? 'is-active' : ''}`}
-            {...linkProps({ view: 'verifica-domicili' }, { after: () => { fetchDomicileVerifJobs(); fetchDomicileVerifOptions(); } })}
+            {...linkProps({ view: 'verifica-domicili' })}
           >
             <UserCheck />
             <span>Verifica Domicili Digitali</span>
