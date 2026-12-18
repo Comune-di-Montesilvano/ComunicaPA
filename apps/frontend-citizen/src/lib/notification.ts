@@ -78,3 +78,13 @@ export function getSendStatusMeta(status: string): { label: string; cls: string;
       return { label: status, cls: 'status-unknown', desc: 'Stato non codificato.' };
   }
 }
+
+/**
+ * Registra un download in locale (aggiornamento ottimistico, prima della
+ * risposta del server): download_count + 1 e downloaded_at = `at`. Non muta l'input.
+ */
+export function recordDownload<T extends { extraData?: Record<string, unknown> }>(n: T, at: Date): T {
+  const prev = Number(n.extraData?.['download_count']);
+  const count = Number.isFinite(prev) && prev > 0 ? Math.floor(prev) + 1 : 1;
+  return { ...n, extraData: { ...n.extraData, download_count: count, downloaded_at: at.toISOString() } };
+}

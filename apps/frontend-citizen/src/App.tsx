@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { CheckIcon } from './components/CheckIcon';
 import { Footer } from './components/Footer';
 import { renderAppIoMarkdown } from './lib/html';
 import { decodeJwtClaims } from './lib/jwt-claims';
-import { findPhysicalAddress, getSendStatusMeta, getTextSnippet, statusBadge } from './lib/notification';
+import { findPhysicalAddress, getSendStatusMeta, getTextSnippet, recordDownload, statusBadge } from './lib/notification';
 import { errorMessage } from './error-message';
 
 declare global {
@@ -192,6 +193,16 @@ export function App(): React.JSX.Element {
 
   const [activeTab, setActiveTab] = useState<'notifications' | 'profile'>('notifications');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  // Conferma "Scaricato" sul bottone dell'allegato (chiave `${notifId}:${index}`), 2 s
+  // (oggetto nuovo a ogni download: un secondo clic riavvia i 2 s; timer pulito su unmount)
+  const [justDownloaded, setJustDownloaded] = useState<{ key: string } | null>(null);
+  const flashDownloaded = useCallback((key: string) => setJustDownloaded({ key }), []);
+  useEffect(() => {
+    if (!justDownloaded) return;
+    const t = setTimeout(() => setJustDownloaded(null), 2000);
+    return () => clearTimeout(t);
+  }, [justDownloaded]);
 
   // Chiudi i menu cliccando fuori
   useEffect(() => {
@@ -487,6 +498,18 @@ export function App(): React.JSX.Element {
   };
 
   const handleDownloadAttachment = async (notifId: string, attachmentIndex: number) => {
+    // Risposta immediata (< 400 ms): contatore aggiornato subito in locale,
+    // ripristinato se il download fallisce; il server riconcilia dopo.
+    const prevListItem = notifications.find((x) => x.id === notifId);
+    const prevSelected = selectedNotif?.id === notifId ? selectedNotif : null;
+    const now = new Date();
+    setNotifications((list) => list.map((x) => (x.id === notifId ? recordDownload(x, now) : x)));
+    setSelectedNotif((cur) => (cur?.id === notifId ? recordDownload(cur, now) : cur));
+    const rollback = () => {
+      if (prevListItem) setNotifications((list) => list.map((x) => (x.id === notifId ? prevListItem : x)));
+      if (prevSelected) setSelectedNotif((cur) => (cur?.id === notifId ? prevSelected : cur));
+    };
+    let downloaded = false;
     try {
       const res = await fetch(`${API_BASE}/citizen/notifications/${notifId}/attachment/${attachmentIndex}`, {
         headers: { 'Authorization': `Bearer ${token}` },
@@ -500,11 +523,11 @@ export function App(): React.JSX.Element {
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       window.open(url, '_blank');
+      downloaded = true;
+      flashDownloaded(`${notifId}:${attachmentIndex}`);
 
-      // Refresh list to show updated download count
-      fetchNotifications();
-      // Update selected notification details in panel
-      if (selectedNotif && selectedNotif.id === notifId) {
+      // Riconciliazione in background col valore del server (niente refetch dell'intero elenco)
+      if (prevSelected) {
         const updatedNotifRes = await fetch(`${API_BASE}/citizen/notifications/${notifId}`, {
           headers: { 'Authorization': `Bearer ${token}` },
         });
@@ -513,11 +536,15 @@ export function App(): React.JSX.Element {
           return;
         }
         if (updatedNotifRes.ok) {
-          const updatedData = await updatedNotifRes.json();
-          setSelectedNotif(updatedData);
+          const updatedData: Notification = await updatedNotifRes.json();
+          setSelectedNotif((cur) => (cur?.id === notifId ? updatedData : cur));
+          setNotifications((list) => list.map((x) => (x.id === notifId ? { ...x, extraData: updatedData.extraData } : x)));
         }
       }
     } catch (err) {
+      // Download riuscito ma riconciliazione fallita: resta il valore ottimistico, nessun errore
+      if (downloaded) return;
+      rollback();
       alert(errorMessage(err));
     }
   };
@@ -1421,13 +1448,22 @@ export function App(): React.JSX.Element {
                                       <span className="tile-name" title={att.label}>{att.label}</span>
                                       <span className="tile-size">Allegato {att.index + 1}</span>
                                     </div>
-                                    <button
-                                      type="button"
-                                      className="btn btn-primary btn-sm tile-btn"
-                                      onClick={() => handleDownloadAttachment(selectedNotif.id, att.index)}
-                                    >
-                                      <i className="fas fa-download" aria-hidden="true"></i> Scarica
-                                    </button>
+                                    {(() => {
+                                      const done = justDownloaded?.key === `${selectedNotif.id}:${att.index}`;
+                                      return (
+                                        <button
+                                          type="button"
+                                          className={`btn btn-primary btn-sm tile-btn ${done ? 'is-done' : ''}`}
+                                          onClick={() => handleDownloadAttachment(selectedNotif.id, att.index)}
+                                        >
+                                          <span className={`icon-swap ${done ? 'is-swapped' : ''}`}>
+                                            <i className="fas fa-download icon-a" aria-hidden="true"></i>
+                                            <CheckIcon className="icon-b" />
+                                          </span>
+                                          <span aria-live="polite">{done ? 'Scaricato' : 'Scarica'}</span>
+                                        </button>
+                                      );
+                                    })()}
                                   </div>
                                 ))}
                               </div>

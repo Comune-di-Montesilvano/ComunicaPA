@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPhysicalAddress, getSendStatusMeta, getTextSnippet, statusBadge } from '../src/lib/notification';
+import { findPhysicalAddress, getSendStatusMeta, getTextSnippet, recordDownload, statusBadge } from '../src/lib/notification';
 
 describe('getTextSnippet', () => {
   it('vuoto', () => {
@@ -69,5 +69,25 @@ describe('getSendStatusMeta', () => {
   });
   it('stato sconosciuto: etichetta = stato', () => {
     expect(getSendStatusMeta('FOO')).toEqual({ label: 'FOO', cls: 'status-unknown', desc: 'Stato non codificato.' });
+  });
+});
+
+describe('recordDownload', () => {
+  const at = new Date('2026-12-18T10:00:00.000Z');
+  it('senza extraData -> count 1 e downloaded_at ISO', () => {
+    expect(recordDownload<{ extraData?: Record<string, unknown> }>({}, at).extraData).toEqual({ download_count: 1, downloaded_at: '2026-12-18T10:00:00.000Z' });
+  });
+  it('incrementa count numerico o stringa', () => {
+    expect(recordDownload({ extraData: { download_count: 3 } }, at).extraData?.['download_count']).toBe(4);
+    expect(recordDownload({ extraData: { download_count: '3' } }, at).extraData?.['download_count']).toBe(4);
+  });
+  it('count non numerico -> 1', () => {
+    expect(recordDownload({ extraData: { download_count: 'abc' } }, at).extraData?.['download_count']).toBe(1);
+  });
+  it('non muta input e conserva altre chiavi', () => {
+    const n = { id: 'a', extraData: { download_count: 1, x: 'y' } };
+    const out = recordDownload(n, at);
+    expect(n.extraData.download_count).toBe(1);
+    expect(out).toMatchObject({ id: 'a', extraData: { x: 'y', download_count: 2 } });
   });
 });

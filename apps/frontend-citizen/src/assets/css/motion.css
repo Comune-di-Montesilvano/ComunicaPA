@@ -47,6 +47,44 @@
   animation-timing-function: var(--ease-out);
 }
 
+/* ---------- Crossfade icone (regola 3) ---------- */
+.icon-swap {
+  display: inline-grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+}
+.icon-swap > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out),
+    filter var(--motion-base) var(--ease-out);
+}
+.icon-swap .icon-b { opacity: 0; transform: scale(.6); filter: blur(4px); }
+.icon-swap.is-swapped .icon-a { opacity: 0; transform: scale(.6); filter: blur(4px); }
+.icon-swap.is-swapped .icon-b { opacity: 1; transform: none; filter: none; }
+
+/* ---------- Conferma download (regola 1) ---------- */
+.check-path { stroke-dasharray: 24; stroke-dashoffset: 0; }
+.icon-swap.is-swapped .check-path {
+  animation: mo-draw var(--motion-enter) var(--ease-out) both;
+  animation-delay: 60ms;
+}
+.tile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out);
+}
+.tile-btn.is-done,
+.tile-btn.is-done:hover,
+.tile-btn.is-done:focus {
+  background-color: var(--ms-green-600);
+  border-color: var(--ms-green-600);
+  animation: mo-pulse var(--motion-enter) var(--ease-spring);
+}
+
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
