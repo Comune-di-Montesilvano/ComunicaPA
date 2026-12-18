@@ -1,6 +1,6 @@
 # ComunicaPA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-17_
+_Ultimo aggiornamento: 2026-12-18_
 
 ## Cos'è e chi lo usa
 
@@ -286,6 +286,15 @@ In **Lista Campagne** lo stato di una bozza SEND segue la verifica firma: **In a
 Il firmatario si può cambiare o togliere (**Nessun firmatario**) finché la campagna è in bozza, ma non mentre è in corso una firma con Aruba. Lo possono scegliere solo chi ha creato la campagna e gli amministratori: gli altri vedono solo il nome del firmatario.
 
 Nell'elenco compaiono solo gli operatori che hanno già fatto accesso a ComunicaPA almeno una volta.
+
+### Usare indirizzi, Indietro e link
+
+Ogni pagina del portale ha il suo indirizzo (ad esempio `/campagne`, `/statistiche`, `/notifiche`, `/impostazioni`; la Guida è su `/aiuto`). Per questo:
+
+- **Indietro e Avanti** del browser passano da una pagina all'altra, come su un normale sito. Dopo aver avviato una campagna, **Indietro** non riapre il wizard.
+- **Aggiorna** (F5) resta sulla pagina in cui sei. Una bozza già salvata si riapre dal suo indirizzo (`/campagne/<id>/bozza`), senza perderla; le modifiche non ancora salvate si perdono, come prima.
+- **Link da mandare ai colleghi**: copia l'indirizzo dalla barra del browser. Chi lo apre vede solo ciò che il suo profilo consente: un operatore che apre una pagina riservata agli amministratori (ad esempio Impostazioni) torna alla Dashboard, e se non può accedere a una campagna compare il consueto messaggio e si torna a **Lista Campagne**. Chi non ha ancora fatto l'accesso, dopo il login arriva direttamente alla pagina richiesta.
+- **Nuova scheda**: **Ctrl+clic** (o clic con la rotella) su una voce del menu o su una campagna la apre in una nuova scheda.
 
 ## Regole e riferimenti
 
