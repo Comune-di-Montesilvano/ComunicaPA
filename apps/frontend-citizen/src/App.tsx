@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { CheckIcon } from './components/CheckIcon';
 import { Footer } from './components/Footer';
 import { renderAppIoMarkdown } from './lib/html';
 import { decodeJwtClaims } from './lib/jwt-claims';
-import { findPhysicalAddress, getSendStatusMeta, getTextSnippet, statusBadge } from './lib/notification';
+import { findPhysicalAddress, getSendStatusMeta, getTextSnippet, recordDownload, statusBadge } from './lib/notification';
+import { useRubberBand } from './lib/use-rubber-band';
+import { withViewTransition } from './lib/view-transition';
 import { errorMessage } from './error-message';
 
 declare global {
@@ -192,6 +195,50 @@ export function App(): React.JSX.Element {
 
   const [activeTab, setActiveTab] = useState<'notifications' | 'profile'>('notifications');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  // Cambio scheda con scorrimento direzionale (Notifiche → Profilo avanti, ritorno indietro)
+  const switchTab = (tab: 'notifications' | 'profile', after?: () => void) => {
+    if (tab === activeTab) {
+      after?.();
+      return;
+    }
+    withViewTransition(() => {
+      setActiveTab(tab);
+      after?.();
+    }, { rootClass: tab === 'profile' ? 'vt-tab-forward' : 'vt-tab-back' });
+  };
+  const goToPage = (page: number) => {
+    if (page === currentPage) return;
+    withViewTransition(() => {
+      setCurrentPage(page);
+      listScrollEl?.scrollTo({ top: 0 });
+    }, { rootClass: page > currentPage ? 'vt-page-next' : 'vt-page-prev' });
+  };
+
+  // Rimbalzo elastico a fine scorrimento su elenco e dettaglio
+  const [listScrollEl, setListScrollEl] = useState<HTMLDivElement | null>(null);
+  const [detailScrollEl, setDetailScrollEl] = useState<HTMLDivElement | null>(null);
+  useRubberBand(listScrollEl);
+  useRubberBand(detailScrollEl);
+
+  // Ingresso scaglionato dell'elenco solo al primo caricamento (azioni frequenti: niente animazione)
+  const [listRevealed, setListRevealed] = useState(false);
+  const hasListItems = pagedNotifications.length > 0;
+  useEffect(() => {
+    if (listRevealed || !hasListItems) return;
+    const t = setTimeout(() => setListRevealed(true), 800);
+    return () => clearTimeout(t);
+  }, [listRevealed, hasListItems]);
+
+  // Conferma "Scaricato" sul bottone dell'allegato (chiave `${notifId}:${index}`), 2 s
+  // (oggetto nuovo a ogni download: un secondo clic riavvia i 2 s; timer pulito su unmount)
+  const [justDownloaded, setJustDownloaded] = useState<{ key: string } | null>(null);
+  const flashDownloaded = useCallback((key: string) => setJustDownloaded({ key }), []);
+  useEffect(() => {
+    if (!justDownloaded) return;
+    const t = setTimeout(() => setJustDownloaded(null), 2000);
+    return () => clearTimeout(t);
+  }, [justDownloaded]);
 
   // Chiudi i menu cliccando fuori
   useEffect(() => {
@@ -487,6 +534,18 @@ export function App(): React.JSX.Element {
   };
 
   const handleDownloadAttachment = async (notifId: string, attachmentIndex: number) => {
+    // Risposta immediata (< 400 ms): contatore aggiornato subito in locale,
+    // ripristinato se il download fallisce; il server riconcilia dopo.
+    const prevListItem = notifications.find((x) => x.id === notifId);
+    const prevSelected = selectedNotif?.id === notifId ? selectedNotif : null;
+    const now = new Date();
+    setNotifications((list) => list.map((x) => (x.id === notifId ? recordDownload(x, now) : x)));
+    setSelectedNotif((cur) => (cur?.id === notifId ? recordDownload(cur, now) : cur));
+    const rollback = () => {
+      if (prevListItem) setNotifications((list) => list.map((x) => (x.id === notifId ? prevListItem : x)));
+      if (prevSelected) setSelectedNotif((cur) => (cur?.id === notifId ? prevSelected : cur));
+    };
+    let downloaded = false;
     try {
       const res = await fetch(`${API_BASE}/citizen/notifications/${notifId}/attachment/${attachmentIndex}`, {
         headers: { 'Authorization': `Bearer ${token}` },
@@ -500,11 +559,11 @@ export function App(): React.JSX.Element {
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       window.open(url, '_blank');
+      downloaded = true;
+      flashDownloaded(`${notifId}:${attachmentIndex}`);
 
-      // Refresh list to show updated download count
-      fetchNotifications();
-      // Update selected notification details in panel
-      if (selectedNotif && selectedNotif.id === notifId) {
+      // Riconciliazione in background col valore del server (niente refetch dell'intero elenco)
+      if (prevSelected) {
         const updatedNotifRes = await fetch(`${API_BASE}/citizen/notifications/${notifId}`, {
           headers: { 'Authorization': `Bearer ${token}` },
         });
@@ -513,11 +572,15 @@ export function App(): React.JSX.Element {
           return;
         }
         if (updatedNotifRes.ok) {
-          const updatedData = await updatedNotifRes.json();
-          setSelectedNotif(updatedData);
+          const updatedData: Notification = await updatedNotifRes.json();
+          setSelectedNotif((cur) => (cur?.id === notifId ? updatedData : cur));
+          setNotifications((list) => list.map((x) => (x.id === notifId ? { ...x, extraData: updatedData.extraData } : x)));
         }
       }
     } catch (err) {
+      // Download riuscito ma riconciliazione fallita: resta il valore ottimistico, nessun errore
+      if (downloaded) return;
+      rollback();
       alert(errorMessage(err));
     }
   };
@@ -866,7 +929,7 @@ export function App(): React.JSX.Element {
                     <div className="cf-row">Per conto di<br /><strong>{company.companyName}</strong><br /><code>P.IVA {company.ivaCode}</code></div>
                   )}
                   <div className="cf-row">Codice fiscale<br /><code>{cf}</code></div>
-                  <button type="button" onClick={() => { setActiveTab('profile'); setUserMenuOpen(false); }}>
+                  <button type="button" onClick={() => { setUserMenuOpen(false); switchTab('profile'); }}>
                     <i className="far fa-user" aria-hidden="true"></i> Il mio profilo
                   </button>
                   <button type="button" className="danger" onClick={() => handleLogout()}>
@@ -884,22 +947,24 @@ export function App(): React.JSX.Element {
         <div className="container align-items-center">
           <button
             className={`nav-item ${activeTab === 'notifications' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('notifications'); setSelectedNotif(null); }}
+            onClick={() => switchTab('notifications', () => setSelectedNotif(null))}
           >
             <i className="far fa-bell"></i> Le mie Notifiche
+            {activeTab === 'notifications' && <span className="nav-indicator" aria-hidden="true"></span>}
           </button>
           <button
             className={`nav-item ${activeTab === 'profile' ? 'active' : ''}`}
-            onClick={() => setActiveTab('profile')}
+            onClick={() => switchTab('profile')}
           >
             <i className="far fa-user"></i> Il mio Profilo
+            {activeTab === 'profile' && <span className="nav-indicator" aria-hidden="true"></span>}
           </button>
           <div className="spacer"></div>
         </div>
       </nav>
 
       {/* Content Main */}
-      <main className="container py-4" style={{ backgroundColor: 'var(--bg-1)' }}>
+      <main className="container py-4 tab-panel" style={{ backgroundColor: 'var(--bg-1)' }}>
         
         {activeTab === 'notifications' && (
           <div className={`webmail-layout ${selectedNotif ? 'has-detail' : ''}`}>
@@ -924,8 +989,13 @@ export function App(): React.JSX.Element {
                       className={`btn-filter-toggle ${hasActiveFilters ? 'active' : ''}`}
                       onClick={() => setShowAdvancedFilters((o) => !o)}
                       title="Filtri avanzati"
+                      aria-label="Filtri avanzati"
+                      aria-expanded={showAdvancedFilters}
                     >
-                      <i className="fas fa-sliders-h" aria-hidden="true"></i>
+                      <span className={`icon-swap ${showAdvancedFilters ? 'is-swapped' : ''}`}>
+                        <i className="fas fa-sliders-h icon-a" aria-hidden="true"></i>
+                        <i className="fas fa-times icon-b" aria-hidden="true"></i>
+                      </span>
                     </button>
                   </div>
 
@@ -1010,7 +1080,7 @@ export function App(): React.JSX.Element {
               </div>
 
               {/* List Scroll Container */}
-              <div className="webmail-list-scroll">
+              <div className="webmail-list-scroll" ref={setListScrollEl}>
                 {errorNotifications && (
                   <div className="alert alert-danger" style={{ margin: 'var(--sp-3)' }}>
                     <i className="fas fa-exclamation-triangle alert-icon" aria-hidden="true"></i>
@@ -1019,9 +1089,14 @@ export function App(): React.JSX.Element {
                 )}
 
                 {loadingNotifications && notifications.length === 0 ? (
-                  <div className="notif-empty">
-                    <i className="fas fa-spinner fa-spin" aria-hidden="true" style={{ fontSize: '1.2rem', marginBottom: 'var(--sp-2)' }}></i>
-                    <div>Caricamento...</div>
+                  <div className="notif-skeleton" aria-busy="true">
+                    <span className="sr-only">Caricamento…</span>
+                    {[0, 1, 2, 3, 4].map((k) => (
+                      <div className="notif-skeleton-row" key={k} aria-hidden="true">
+                        <span className="sk-bar sk-title"></span>
+                        <span className="sk-bar sk-text"></span>
+                      </div>
+                    ))}
                   </div>
                 ) : notifications.length === 0 ? (
                   <div className="notif-empty">
@@ -1035,8 +1110,8 @@ export function App(): React.JSX.Element {
                     <button type="button" className="btn btn-outline btn-xs" onClick={resetFilters}>Azzera filtri</button>
                   </div>
                 ) : (
-                  <div className="notif-list">
-                    {pagedNotifications.map((n) => {
+                  <div className={`notif-list ${listRevealed ? '' : 'notif-list--enter'}`}>
+                    {pagedNotifications.map((n, idx) => {
                       const isDownloaded = !!n.extraData?.['download_count'];
                       const badge = statusBadge(n.status);
                       const snippet = getTextSnippet(n.bodyHtml || n.bodyMarkdown || '');
@@ -1044,7 +1119,20 @@ export function App(): React.JSX.Element {
                         <button
                           key={n.id}
                           className={`notif-list-item ${selectedNotif?.id === n.id ? 'selected' : ''}`}
-                          onClick={() => setSelectedNotif(n)}
+                          style={{ '--i': idx } as React.CSSProperties}
+                          onClick={(e) => {
+                            // Stesso oggetto che si espande: il titolo della voce diventa il titolo del dettaglio.
+                            // Solo a dettaglio chiuso: aperto, .webmail-subject ha già il nome (duplicato = transizione abortita).
+                            if (selectedNotif) {
+                              setSelectedNotif(n);
+                              return;
+                            }
+                            withViewTransition(() => setSelectedNotif(n), {
+                              el: e.currentTarget.querySelector<HTMLElement>('.notif-list-item-title'),
+                              name: 'notif-subject',
+                              target: () => document.querySelector<HTMLElement>('.webmail-subject'),
+                            });
+                          }}
                         >
                           <div className="notif-list-item-top">
                             <span className="notif-sender">Comune di Montesilvano</span>
@@ -1079,7 +1167,7 @@ export function App(): React.JSX.Element {
                   <button
                     className="pag-btn"
                     disabled={currentPage === 1}
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    onClick={() => goToPage(Math.max(1, currentPage - 1))}
                     aria-label="Pagina precedente"
                   >
                     <i className="fas fa-chevron-left" aria-hidden="true"></i>
@@ -1088,7 +1176,7 @@ export function App(): React.JSX.Element {
                   <button
                     className="pag-btn"
                     disabled={currentPage === totalPages}
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    onClick={() => goToPage(Math.min(totalPages, currentPage + 1))}
                     aria-label="Pagina successiva"
                   >
                     <i className="fas fa-chevron-right" aria-hidden="true"></i>
@@ -1110,7 +1198,7 @@ export function App(): React.JSX.Element {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm notif-back-btn"
-                        onClick={() => setSelectedNotif(null)}
+                        onClick={() => withViewTransition(() => setSelectedNotif(null))}
                       >
                         <i className="fas fa-arrow-left" aria-hidden="true" style={{ marginRight: 6 }}></i> Indietro
                       </button>
@@ -1118,7 +1206,7 @@ export function App(): React.JSX.Element {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm notif-close-btn"
-                        onClick={() => setSelectedNotif(null)}
+                        onClick={() => withViewTransition(() => setSelectedNotif(null))}
                         title="Chiudi messaggio"
                       >
                         <i className="fas fa-times" aria-hidden="true"></i>
@@ -1126,7 +1214,7 @@ export function App(): React.JSX.Element {
                     </div>
 
                     {/* Detail Body Scroll area */}
-                    <div className="webmail-detail-scroll">
+                    <div className="webmail-detail-scroll" key={selectedNotif.id} ref={setDetailScrollEl}>
                       <h2 className="webmail-subject">{selectedNotif.subject || '—'}</h2>
 
                       {selectedNotif.channelType === 'SEND' ? (
@@ -1421,13 +1509,22 @@ export function App(): React.JSX.Element {
                                       <span className="tile-name" title={att.label}>{att.label}</span>
                                       <span className="tile-size">Allegato {att.index + 1}</span>
                                     </div>
-                                    <button
-                                      type="button"
-                                      className="btn btn-primary btn-sm tile-btn"
-                                      onClick={() => handleDownloadAttachment(selectedNotif.id, att.index)}
-                                    >
-                                      <i className="fas fa-download" aria-hidden="true"></i> Scarica
-                                    </button>
+                                    {(() => {
+                                      const done = justDownloaded?.key === `${selectedNotif.id}:${att.index}`;
+                                      return (
+                                        <button
+                                          type="button"
+                                          className={`btn btn-primary btn-sm tile-btn ${done ? 'is-done' : ''}`}
+                                          onClick={() => handleDownloadAttachment(selectedNotif.id, att.index)}
+                                        >
+                                          <span className={`icon-swap ${done ? 'is-swapped' : ''}`}>
+                                            <i className="fas fa-download icon-a" aria-hidden="true"></i>
+                                            <CheckIcon className="icon-b" />
+                                          </span>
+                                          <span aria-live="polite">{done ? 'Scaricato' : 'Scarica'}</span>
+                                        </button>
+                                      );
+                                    })()}
                                   </div>
                                 ))}
                               </div>
