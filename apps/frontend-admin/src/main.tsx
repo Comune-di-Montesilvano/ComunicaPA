@@ -8,6 +8,7 @@ import './assets/css/app.css'
 import './assets/css/statistics.css'
 import { App } from './App'
 import { ErrorBoundary } from './ErrorBoundary'
+import { ApiAuthError } from './api'
 
 // Attivo SOLO se sentryDsn è valorizzata in window.__COMUNICAPA_CONFIG__
 // (config runtime generata da nginx/20-runtime-config.sh da SENTRY_DSN_ADMIN
@@ -27,6 +28,9 @@ if (sentryDsn) {
       httpBodies: [],
       urlQueryParams: false,
     },
+    // Sessione scaduta (401): apiFetch ha già riportato al login. I clic che
+    // non la intercettano la lasciano come promise rifiutata: non è un errore.
+    beforeSend: (event, hint) => (hint.originalException instanceof ApiAuthError ? null : event),
   })
 }
 

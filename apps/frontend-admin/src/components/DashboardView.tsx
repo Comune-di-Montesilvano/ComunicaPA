@@ -152,9 +152,7 @@ export function DashboardView(props: Props) {
     load(false);
     const timer = setInterval(() => load(true), POLL_MS);
     return () => clearInterval(timer);
-    // apiFetch cambia identità a ogni render di App: basta il montaggio.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
   // Asse continuo di 30 giorni: il backend restituisce solo i giorni con invii,
   // senza riempimento il grafico comprimeva i buchi e falsava l'andamento.
