@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { resolveNavigation, browserHistory, shouldResetWizardOnEntry, type NavContext } from '../src/navigation';
+import { resolveNavigation, browserHistory, shouldResetWizardOnEntry, newWizardEntry, type NavContext } from '../src/navigation';
 
 const ID = '3f2b8c1e-5a6d-4e7f-9a0b-1c2d3e4f5a6b';
 const wizNew = { view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' } as const;
@@ -98,4 +98,15 @@ describe('shouldResetWizardOnEntry', () => {
     const saved = { mode: 'massivo' as const, campaignId: ID };
     expect(resolveNavigation(wizNew, ctx({ origin: 'pop', wizardInMemory: saved })).resetWizard).toBe(shouldResetWizardOnEntry('massivo', saved));
   });
+});
+
+describe('newWizardEntry', () => {
+  it('wizard mai salvato della stessa modalità -> keep', () => expect(newWizardEntry('massivo', { mode: 'massivo', campaignId: null }, null)).toBe('keep'));
+  it('nessun wizard o altra modalità -> reset', () => {
+    expect(newWizardEntry('massivo', null, null)).toBe('reset');
+    expect(newWizardEntry('singolo', { mode: 'massivo', campaignId: null }, null)).toBe('reset');
+  });
+  it('bozza salvata dopo che l\'operatore ha lasciato /campagne/nuova -> resume', () => expect(newWizardEntry('massivo', { mode: 'massivo', campaignId: ID }, ID)).toBe('resume'));
+  it('bozza salvata qualunque (Riprendi) -> reset', () => expect(newWizardEntry('massivo', { mode: 'massivo', campaignId: ID }, null)).toBe('reset'));
+  it('altra modalità anche se salvata uscendo -> reset', () => expect(newWizardEntry('singolo', { mode: 'massivo', campaignId: ID }, ID)).toBe('reset'));
 });

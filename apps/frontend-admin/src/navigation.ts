@@ -74,6 +74,17 @@ export function shouldResetWizardOnEntry(mode: WizardMode, mem: NavContext['wiza
   return !(mem && mem.campaignId === null && mem.mode === mode);
 }
 
+// Ingresso passivo su /campagne/nuova[/singolo] con il wizard in memoria:
+// keep = wizard mai salvato della stessa modalità; resume = la bozza è stata
+// salvata (primo salvataggio) dopo che l'operatore aveva lasciato questo
+// indirizzo, quindi la voce va riportata su /campagne/:id/bozza; reset = tutto
+// il resto.
+export function newWizardEntry(mode: WizardMode, mem: NavContext['wizardInMemory'], savedAfterLeaving: string | null): 'keep' | 'reset' | 'resume' {
+  if (!shouldResetWizardOnEntry(mode, mem)) return 'keep';
+  if (mem && mem.mode === mode && mem.campaignId !== null && mem.campaignId === savedAfterLeaving) return 'resume';
+  return 'reset';
+}
+
 export interface HistoryPort {
   push(path: string): void;
   replace(path: string): void;
