@@ -36,3 +36,16 @@ export function createApiFetch(getToken: () => string | null, onUnauthorized: ()
     return res;
   };
 }
+
+/** Token illeggibile o con `exp` passato: la sessione va chiusa senza chiamare il backend. */
+export function isJwtExpired(tokenStr: string): boolean {
+  try {
+    const payloadBase64 = tokenStr.split('.')[1];
+    if (!payloadBase64) return true;
+    const json = JSON.parse(atob(payloadBase64));
+    if (!json.exp) return false;
+    return Date.now() >= json.exp * 1000;
+  } catch {
+    return true;
+  }
+}

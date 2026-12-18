@@ -229,17 +229,5 @@ export function resolvePostalContract(
   return resolved ?? 'none';
 }
 
-export function isJwtExpired(tokenStr: string): boolean {
-  try {
-    const payloadBase64 = tokenStr.split('.')[1];
-    if (!payloadBase64) return true;
-    const json = JSON.parse(atob(payloadBase64));
-    if (!json.exp) return false;
-    return Date.now() >= json.exp * 1000;
-  } catch {
-    return true;
-  }
-}
-
 /** Nome ente prima che arrivi il branding: non va nel titolo della scheda. */
 export const DEFAULT_BRAND_NAME = 'ComunicaPA';
