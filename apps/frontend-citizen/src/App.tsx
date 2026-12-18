@@ -4,6 +4,7 @@ import { Footer } from './components/Footer';
 import { renderAppIoMarkdown } from './lib/html';
 import { decodeJwtClaims } from './lib/jwt-claims';
 import { findPhysicalAddress, getSendStatusMeta, getTextSnippet, recordDownload, statusBadge } from './lib/notification';
+import { withViewTransition } from './lib/view-transition';
 import { errorMessage } from './error-message';
 
 declare global {
@@ -193,6 +194,15 @@ export function App(): React.JSX.Element {
 
   const [activeTab, setActiveTab] = useState<'notifications' | 'profile'>('notifications');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  // Ingresso scaglionato dell'elenco solo al primo caricamento (azioni frequenti: niente animazione)
+  const [listRevealed, setListRevealed] = useState(false);
+  const hasListItems = pagedNotifications.length > 0;
+  useEffect(() => {
+    if (listRevealed || !hasListItems) return;
+    const t = setTimeout(() => setListRevealed(true), 800);
+    return () => clearTimeout(t);
+  }, [listRevealed, hasListItems]);
 
   // Conferma "Scaricato" sul bottone dell'allegato (chiave `${notifId}:${index}`), 2 s
   // (oggetto nuovo a ogni download: un secondo clic riavvia i 2 s; timer pulito su unmount)
@@ -911,13 +921,13 @@ export function App(): React.JSX.Element {
         <div className="container align-items-center">
           <button
             className={`nav-item ${activeTab === 'notifications' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('notifications'); setSelectedNotif(null); }}
+            onClick={() => withViewTransition(() => { setActiveTab('notifications'); setSelectedNotif(null); })}
           >
             <i className="far fa-bell"></i> Le mie Notifiche
           </button>
           <button
             className={`nav-item ${activeTab === 'profile' ? 'active' : ''}`}
-            onClick={() => setActiveTab('profile')}
+            onClick={() => withViewTransition(() => setActiveTab('profile'))}
           >
             <i className="far fa-user"></i> Il mio Profilo
           </button>
@@ -1046,9 +1056,14 @@ export function App(): React.JSX.Element {
                 )}
 
                 {loadingNotifications && notifications.length === 0 ? (
-                  <div className="notif-empty">
-                    <i className="fas fa-spinner fa-spin" aria-hidden="true" style={{ fontSize: '1.2rem', marginBottom: 'var(--sp-2)' }}></i>
-                    <div>Caricamento...</div>
+                  <div className="notif-skeleton" aria-busy="true">
+                    <span className="sr-only">Caricamento…</span>
+                    {[0, 1, 2, 3, 4].map((k) => (
+                      <div className="notif-skeleton-row" key={k} aria-hidden="true">
+                        <span className="sk-bar sk-title"></span>
+                        <span className="sk-bar sk-text"></span>
+                      </div>
+                    ))}
                   </div>
                 ) : notifications.length === 0 ? (
                   <div className="notif-empty">
@@ -1062,8 +1077,8 @@ export function App(): React.JSX.Element {
                     <button type="button" className="btn btn-outline btn-xs" onClick={resetFilters}>Azzera filtri</button>
                   </div>
                 ) : (
-                  <div className="notif-list">
-                    {pagedNotifications.map((n) => {
+                  <div className={`notif-list ${listRevealed ? '' : 'notif-list--enter'}`}>
+                    {pagedNotifications.map((n, idx) => {
                       const isDownloaded = !!n.extraData?.['download_count'];
                       const badge = statusBadge(n.status);
                       const snippet = getTextSnippet(n.bodyHtml || n.bodyMarkdown || '');
@@ -1071,7 +1086,19 @@ export function App(): React.JSX.Element {
                         <button
                           key={n.id}
                           className={`notif-list-item ${selectedNotif?.id === n.id ? 'selected' : ''}`}
-                          onClick={() => setSelectedNotif(n)}
+                          style={{ '--i': idx } as React.CSSProperties}
+                          onClick={(e) => {
+                            // Stesso oggetto che si espande: il titolo della voce diventa il titolo del dettaglio.
+                            // Solo a dettaglio chiuso: aperto, .webmail-subject ha già il nome (duplicato = transizione abortita).
+                            if (selectedNotif) {
+                              setSelectedNotif(n);
+                              return;
+                            }
+                            withViewTransition(() => setSelectedNotif(n), {
+                              el: e.currentTarget.querySelector<HTMLElement>('.notif-list-item-title'),
+                              name: 'notif-subject',
+                            });
+                          }}
                         >
                           <div className="notif-list-item-top">
                             <span className="notif-sender">Comune di Montesilvano</span>
@@ -1137,7 +1164,7 @@ export function App(): React.JSX.Element {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm notif-back-btn"
-                        onClick={() => setSelectedNotif(null)}
+                        onClick={() => withViewTransition(() => setSelectedNotif(null))}
                       >
                         <i className="fas fa-arrow-left" aria-hidden="true" style={{ marginRight: 6 }}></i> Indietro
                       </button>
@@ -1145,7 +1172,7 @@ export function App(): React.JSX.Element {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm notif-close-btn"
-                        onClick={() => setSelectedNotif(null)}
+                        onClick={() => withViewTransition(() => setSelectedNotif(null))}
                         title="Chiudi messaggio"
                       >
                         <i className="fas fa-times" aria-hidden="true"></i>
@@ -1153,7 +1180,7 @@ export function App(): React.JSX.Element {
                     </div>
 
                     {/* Detail Body Scroll area */}
-                    <div className="webmail-detail-scroll">
+                    <div className="webmail-detail-scroll" key={selectedNotif.id}>
                       <h2 className="webmail-subject">{selectedNotif.subject || '—'}</h2>
 
                       {selectedNotif.channelType === 'SEND' ? (

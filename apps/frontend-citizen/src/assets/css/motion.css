@@ -85,6 +85,50 @@
   animation: mo-pulse var(--motion-enter) var(--ease-spring);
 }
 
+/* ---------- Elenco → dettaglio (regole 2, 5, 7) ---------- */
+.webmail-subject { view-transition-name: notif-subject; }
+
+.notif-list-item {
+  transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+}
+.notif-list--enter .notif-list-item {
+  animation: mo-reveal-left var(--motion-enter) var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 8) * 30ms);
+}
+
+.webmail-detail-scroll > * {
+  animation: mo-reveal-down var(--motion-base) var(--ease-out) backwards;
+}
+
+@media (max-width: 920px) {
+  .webmail-layout.has-detail .webmail-detail-pane {
+    animation: mo-slide-in-right var(--motion-enter) var(--ease-out) backwards;
+  }
+}
+
+.webmail-list-scroll,
+.webmail-detail-scroll { overscroll-behavior: contain; }
+
+/* ---------- Skeleton caricamento (regola 10) ---------- */
+.notif-skeleton { padding: var(--sp-2) 0; }
+.notif-skeleton-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--border-1, #e6ebf2);
+}
+.sk-bar {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef2f7 0%, #f8fafc 50%, #eef2f7 100%);
+  background-size: 200% 100%;
+  animation: mo-shimmer 1.4s linear infinite;
+}
+.sk-title { width: 60%; height: 14px; }
+.sk-text  { width: 85%; }
+
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
