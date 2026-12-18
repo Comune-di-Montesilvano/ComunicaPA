@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { routeToPath, pathToRoute, isPlainClick, documentTitle, VIEW_TITLES, ADMIN_ONLY_VIEWS, type Route } from '../src/routes';
+import { routeToPath, pathToRoute, isCanonicalPath, isPlainClick, documentTitle, VIEW_TITLES, ADMIN_ONLY_VIEWS, type Route } from '../src/routes';
 
 const ID = '3f2b8c1e-5a6d-4e7f-9a0b-1c2d3e4f5a6b';
 
@@ -24,6 +24,20 @@ describe('routes', () => {
     expect(routeToPath(route)).toBe(path);
     const [p, h] = path.split('#');
     expect(pathToRoute(p, h ? `#${h}` : '')).toEqual(route);
+  });
+  it('id codificati nel percorso', () => {
+    expect(routeToPath({ view: 'campaign-detail', campaignId: 'a/b?c' })).toBe('/campagne/a%2Fb%3Fc');
+    expect(routeToPath({ view: 'invio-massivo-wizard', draftId: 'a/b' })).toBe('/campagne/a%2Fb/bozza');
+    expect(routeToPath({ view: 'reinvio-esito', resendJobId: 'x#y' })).toBe('/reinvio/x%23y');
+  });
+  it('isCanonicalPath', () => {
+    expect(isCanonicalPath('/impostazioni/xyz', '')).toBe(false);
+    expect(isCanonicalPath('/campagne/', '')).toBe(false);
+    expect(isCanonicalPath('/foo', '')).toBe(false);
+    expect(isCanonicalPath('/impostazioni/smtp', '')).toBe(true);
+    expect(isCanonicalPath(`/campagne/${ID}`, '')).toBe(true);
+    // la Guida tiene l'ancora com'è (link del Markdown): mai riscritta
+    expect(isCanonicalPath('/aiuto', '#date%20e%20termini')).toBe(true);
   });
   it('slash finale ignorato', () => expect(pathToRoute('/campagne/')).toEqual({ view: 'invio-massivo' }));
   it('UUID non valido -> null', () => {

@@ -36,9 +36,9 @@ export function routeToPath(route: Route): string {
   switch (route.view) {
     case 'dashboard': return '/';
     case 'invio-massivo': return '/campagne';
-    case 'campaign-detail': return `/campagne/${route.campaignId}`;
+    case 'campaign-detail': return `/campagne/${encodeURIComponent(route.campaignId)}`;
     case 'invio-massivo-wizard':
-      if (route.draftId) return `/campagne/${route.draftId}/bozza`;
+      if (route.draftId) return `/campagne/${encodeURIComponent(route.draftId)}/bozza`;
       return 'wizardMode' in route && route.wizardMode === 'singolo' ? '/campagne/nuova/singolo' : '/campagne/nuova';
     case 'statistiche': return '/statistiche';
     case 'notifiche-ricerca': return '/notifiche';
@@ -51,7 +51,7 @@ export function routeToPath(route: Route): string {
     case 'impostazioni':
       return route.settingsTab && route.settingsTab !== 'personalizzazione' ? `/impostazioni/${route.settingsTab}` : '/impostazioni';
     case 'guida': return route.guidaAnchor ? `/aiuto#${encodeURIComponent(route.guidaAnchor)}` : '/aiuto';
-    case 'reinvio-esito': return `/reinvio/${route.resendJobId}`;
+    case 'reinvio-esito': return `/reinvio/${encodeURIComponent(route.resendJobId)}`;
   }
 }
 
@@ -81,6 +81,16 @@ export function pathToRoute(pathname: string, hash = ''): Route | null {
   }
   if (seg.length === 2 && seg[0] === 'reinvio' && UUID_RE.test(seg[1])) return { view: 'reinvio-esito', resendJobId: seg[1] };
   return null;
+}
+
+// L'indirizzo è già nella forma che routeToPath produrrebbe (niente slash
+// finale, tab di Impostazioni valido, percorso noto). La Guida resta com'è:
+// l'ancora arriva dai link del Markdown e non va riscritta.
+export function isCanonicalPath(pathname: string, hash: string): boolean {
+  const route = pathToRoute(pathname, hash);
+  if (!route) return false;
+  if (route.view === 'guida') return true;
+  return routeToPath(route) === pathname + hash;
 }
 
 export function routeKey(route: Route): string {

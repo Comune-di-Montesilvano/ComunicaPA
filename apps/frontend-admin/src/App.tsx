@@ -51,7 +51,7 @@ const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile'
 
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
-import { ADMIN_ONLY_VIEWS, documentTitle, isPlainClick, pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
+import { ADMIN_ONLY_VIEWS, documentTitle, isCanonicalPath, isPlainClick, pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
 import { browserHistory, resolveNavigation, shouldResetWizardOnEntry, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
 import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
@@ -9735,6 +9735,11 @@ export function App(): React.JSX.Element {
   // keepEpoch: solo per l'indirizzo che segue la bozza dentro lo stesso wizard
   // (nuova → bozza, bozza del canale successivo di un gruppo): il flusso di
   // salvataggio/lancio in corso resta valido e prosegue.
+  // lastPushRef: ultimo push (chiavi da/a) senza altre scritture della
+  // cronologia dopo; un rinvio verso la voce appena lasciata (es. dettaglio
+  // non accessibile aperto dalla Lista) torna indietro invece di aggiungere
+  // una seconda voce uguale.
+  const lastPushRef = useRef<{ from: string; to: string } | null>(null);
   const navigate = (target: Route | null, opts: { origin?: NavOrigin; intent?: NavIntent; keepEpoch?: boolean } = {}): void => {
     const origin = opts.origin ?? 'click';
     const decision = resolveNavigation(target, {
@@ -9742,14 +9747,19 @@ export function App(): React.JSX.Element {
       intent: opts.intent,
       current: routeRef.current,
       ...navCtxRef.current,
+      lastPush: lastPushRef.current,
     });
     const next = decision.route;
-    if (!opts.keepEpoch && (routeKey(next) !== routeKey(routeRef.current) || decision.resetWizard || decision.resetViewState)) navEpoch.current++;
+    const prevKey = routeKey(routeRef.current);
+    if (!opts.keepEpoch && (routeKey(next) !== prevKey || decision.resetWizard || decision.resetViewState)) navEpoch.current++;
     routeRef.current = next;
     const history = browserHistory();
     const path = routeToPath(next);
+    if (decision.history !== 'none') lastPushRef.current = decision.history === 'push' ? { from: prevKey, to: routeKey(next) } : null;
     if (decision.history === 'push') history.push(path);
     else if (decision.history === 'replace') history.replace(path);
+    // Il popstate che segue trova routeRef già allineato e non fa nulla.
+    else if (decision.history === 'back') history.back();
     else if (origin === 'boot') {
       // Stessa route ma indirizzo non canonico (es. /impostazioni/personalizzazione, slash finale).
       const cur = history.current();
@@ -9776,12 +9786,14 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     const history = browserHistory();
     return history.onPop(() => {
+      lastPushRef.current = null;
       const cur = history.current();
       const parsed = pathToRoute(cur.pathname, cur.hash);
       const next: Route = parsed ?? { view: 'dashboard' };
       // Eccezione voluta a "la history si scrive solo via navigate": indirizzo
-      // sconosciuto -> replace con la dashboard, senza nuova voce.
-      if (!parsed) history.replace(routeToPath(next));
+      // sconosciuto o non canonico (es. /impostazioni/xyz, slash finale) ->
+      // replace con la forma canonica, senza nuova voce.
+      if (!isCanonicalPath(cur.pathname, cur.hash)) history.replace(routeToPath(next));
       if (routeKey(next) === routeKey(routeRef.current)) return;
       routeRef.current = next;
       navEpoch.current++;
