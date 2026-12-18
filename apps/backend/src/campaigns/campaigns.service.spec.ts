@@ -3980,6 +3980,7 @@ describe('CampaignsService.getDuplicateSource', () => {
       description: 'Descrizione originale',
       channelType: 'EMAIL',
       channelConfig: { subject: 'Oggetto %nominativo%', body: '<p>Corpo</p>', mailConfigId: 'mc1' },
+      status: CampaignStatus.COMPLETED,
       isLegalValue: false,
     });
   });
