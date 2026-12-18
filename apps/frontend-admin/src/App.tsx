@@ -8,7 +8,6 @@ import { SendIunLookupView } from './components/send-iun-lookup/SendIunLookupVie
 import { ResendScanView } from './components/resend-scan/ResendScanView';
 import { RESEND_JOB_STATUS_LABELS, buildResendFilters, splitResendJobs, type ResendScanJobView } from './resend-scan';
 import { StatisticsView } from './components/StatisticsView';
-import { DashboardView, type RecentCampaign } from './components/DashboardView';
 import { uploadFileInChunks } from './chunked-upload';
 import { SignaturePanel, ATTACHMENT_RESTRICTED_MESSAGE } from './components/signature/SignaturePanel';
 import { RemoteSignModal } from './components/signature/RemoteSignModal';
@@ -42,6 +41,7 @@ import { TemplateView } from './views/TemplateView';
 import { VerificaDomiciliView } from './views/VerificaDomiciliView';
 import { NotificationDetailProvider } from './views/NotificationDetailProvider';
 import { NotificationSearchView } from './views/NotificationSearchView';
+import { DashboardRouteView } from './views/DashboardRouteView';
 import { useDomicileVerificationStore } from './stores/domicile-verification';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
@@ -1151,11 +1151,6 @@ export function App(): React.JSX.Element {
   } = detail;
   const [appVersion, setAppVersion] = useState<string>('');
   const [isLdapMock, setIsLdapMock] = useState<boolean>(false);
-  const [onlineCount, setOnlineCount] = useState<number | null>(null);
-  const [onlineUsers, setOnlineUsers] = useState<{ username: string; displayName: string }[]>([]);
-  const [recentActivityCampaigns, setRecentActivityCampaigns] = useState<RecentCampaign[]>([]);
-  const [recentActivityLoading, setRecentActivityLoading] = useState(false);
-  const [recentActivityError, setRecentActivityError] = useState<string | null>(null);
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [brandLogoUrl, setBrandLogoUrl] = useState<string | null>(null);
   const [brandName, setBrandName] = useState<string>(DEFAULT_BRAND_NAME);
@@ -1166,8 +1161,8 @@ export function App(): React.JSX.Element {
   const [postalErrorsResetting, setPostalErrorsResetting] = useState(false);
   const [posteRun, setPosteRun] = useState<{ campaignId: string; running: boolean; total: number; done: number; delivered: number; returned: number; errors: number; skipped?: number; remaining?: number; etaSeconds?: number; blockedUntil?: string | null } | null>(null);
 
-  // Dettaglio Notifica: lo apre il provider (Dashboard e dettaglio campagna
-  // sono ancora qui, fuori dalla portata di useNotificationDetail()).
+  // Dettaglio Notifica: lo apre il provider (il dettaglio campagna è ancora
+  // qui, fuori dalla portata di useNotificationDetail()).
   const notifDetailApi = useRef<NotificationDetailApi>(null);
   const openNotificationDetail = (recipientId: string) => { notifDetailApi.current?.openNotificationDetail(recipientId); };
 
@@ -1314,15 +1309,6 @@ export function App(): React.JSX.Element {
     return () => { stopped = true; clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posteRun?.running, posteRun?.campaignId, selectedCampaignId]);
-
-  useEffect(() => {
-    if (view === 'dashboard' && token) {
-      fetchEngines();
-      fetchOnlineCount();
-      fetchRecentActivity();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, token]);
 
   const wasBackendOfflineRef = useRef(false);
   useEffect(() => {
@@ -2026,18 +2012,6 @@ export function App(): React.JSX.Element {
     if (!token || (view !== 'dashboard' && view !== 'invio-massivo')) return;
     const timer = setInterval(() => {
       fetchCampaigns();
-    }, 5000);
-    return () => clearInterval(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
-  }, [token, view]);
-
-
-  useEffect(() => {
-    if (!token || view !== 'dashboard') return;
-    const timer = setInterval(() => {
-      fetchEngines();
-      fetchOnlineCount();
-      fetchRecentActivity();
     }, 5000);
     return () => clearInterval(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
@@ -7492,36 +7466,6 @@ export function App(): React.JSX.Element {
     }
   };
 
-  const fetchOnlineCount = async () => {
-    try {
-      const res = await apiFetch('/presence/online');
-      if (res.ok) {
-        const data = await res.json();
-        setOnlineCount(data.count);
-      }
-      if (role === 'admin') {
-        const usersRes = await apiFetch('/presence/online-users');
-        if (usersRes.ok) setOnlineUsers(await usersRes.json());
-      }
-    } catch {
-      // silenzioso: badge informativo, mai stato di errore visibile
-    }
-  };
-
-  const fetchRecentActivity = async () => {
-    setRecentActivityLoading(true);
-    setRecentActivityError(null);
-    try {
-      const res = await apiFetch('/campaigns/recent-activity');
-      if (!res.ok) throw new Error('Impossibile caricare le campagne recenti.');
-      setRecentActivityCampaigns(await res.json());
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) setRecentActivityError('Impossibile caricare le campagne recenti.');
-    } finally {
-      setRecentActivityLoading(false);
-    }
-  };
-
   const handleLaunchCampaign = async () => {
     if (!campaign) return;
     if (!confirm(`Sei sicuro di voler lanciare la campagna "${campaign.name}"? L'invio ai destinatari avverrà asincronamente.`)) {
@@ -8076,31 +8020,7 @@ export function App(): React.JSX.Element {
         <NotificationDetailProvider apiRef={notifDetailApi}>
 
           {/* VIEW: DASHBOARD */}
-          {view === 'dashboard' && (
-            <DashboardView
-              apiFetch={apiFetch}
-              formatEuroCents={formatEuroCents}
-              userName={displayName || username || ''}
-              entityName={config.entityName}
-              onlineCount={onlineCount}
-              onlineUserNames={role === 'admin' ? onlineUsers.map((u) => u.displayName) : []}
-              engines={engines}
-              sendStageCounts={sendStageCounts}
-              campaigns={campaigns}
-              recent={recentActivityCampaigns}
-              recentLoading={recentActivityLoading}
-              recentError={recentActivityError}
-              onRefreshRecent={fetchRecentActivity}
-              onNewCampaign={() => navigate(wizCampaignId ? { view: 'invio-massivo-wizard', draftId: wizCampaignId } : { view: 'invio-massivo-wizard', draftId: null, wizardMode: wizSingleMode ? 'singolo' : 'massivo' })}
-              onSearch={() => navigate({ view: 'notifiche-ricerca' })}
-              onOpenStatistics={() => navigate({ view: 'statistiche' })}
-              onOpenCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); }}
-              onOpenEngines={() => navigate({ view: 'impostazioni', settingsTab: 'motori' })}
-              onSeeAllCampaigns={() => navigate({ view: 'invio-massivo' })}
-              isAdmin={role === 'admin'}
-              onOpenNotification={openNotificationDetail}
-            />
-          )}
+          {view === 'dashboard' && <DashboardRouteView />}
 
               {/* VIEW: INVIO MASSIVO */}
           {view === 'invio-massivo' && (() => {
