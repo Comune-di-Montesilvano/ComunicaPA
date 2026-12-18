@@ -1102,6 +1102,7 @@ export function App(): React.JSX.Element {
                             withViewTransition(() => setSelectedNotif(n), {
                               el: e.currentTarget.querySelector<HTMLElement>('.notif-list-item-title'),
                               name: 'notif-subject',
+                              target: () => document.querySelector<HTMLElement>('.webmail-subject'),
                             });
                           }}
                         >

@@ -50,6 +50,36 @@ describe('withViewTransition', () => {
     expect(u).toHaveBeenCalledTimes(1);
   });
 
+  it('target: nome dato al nuovo elemento dopo update, tolto a transizione finita', async () => {
+    const target = el();
+    let finish!: () => void;
+    const finished = new Promise<void>((r) => { finish = r; });
+    const seen: string[] = [];
+    withViewTransition(() => seen.push('update'), { el: el(), name: 'notif-subject', target: () => target },
+      env({ startViewTransition: (cb) => { cb(); seen.push(`target:${target.style.viewTransitionName}`); return { finished }; } }));
+    expect(seen).toEqual(['update', 'target:notif-subject']);
+    finish();
+    await finished;
+    await Promise.resolve();
+    expect(target.style.viewTransitionName).toBe('');
+  });
+
+  it('target: senza supporto il nome non viene mai assegnato', () => {
+    const target = el();
+    withViewTransition(() => {}, { el: el(), name: 'x', target: () => target }, env());
+    expect(target.style.viewTransitionName).toBe('');
+  });
+
+  it('target: transizione rifiutata (finished in errore) pulisce comunque il nome', async () => {
+    const target = el();
+    const finished = Promise.reject(new Error('skipped'));
+    withViewTransition(() => {}, { el: el(), name: 'x', target: () => target },
+      env({ startViewTransition: (cb) => { cb(); return { finished }; } }));
+    await finished.catch(() => {});
+    await Promise.resolve();
+    expect(target.style.viewTransitionName).toBe('');
+  });
+
   it('shared con el null: transizione senza errori', () => {
     const start = vi.fn((cb: () => void) => cb());
     const u = vi.fn();

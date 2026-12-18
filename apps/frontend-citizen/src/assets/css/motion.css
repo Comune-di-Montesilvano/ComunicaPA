@@ -86,7 +86,6 @@
 }
 
 /* ---------- Elenco → dettaglio (regole 2, 5, 7) ---------- */
-.webmail-subject { view-transition-name: notif-subject; }
 
 .notif-list-item {
   transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
@@ -96,7 +95,7 @@
   animation-delay: calc(min(var(--i, 0), 8) * 30ms);
 }
 
-.webmail-detail-scroll > * {
+.webmail-detail-scroll > *:not(.webmail-subject) {
   animation: mo-reveal-down var(--motion-base) var(--ease-out) backwards;
 }
 
