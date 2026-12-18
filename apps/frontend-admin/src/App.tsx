@@ -52,7 +52,7 @@ const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile'
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
 import { pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
-import { browserHistory, resolveNavigation, type NavIntent, type NavOrigin } from './navigation';
+import { browserHistory, resolveNavigation, type NavContext, type NavIntent, type NavOrigin } from './navigation';
 import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
@@ -1669,9 +1669,10 @@ export function App(): React.JSX.Element {
   // Epoca di navigazione: cresce a ogni cambio di route; i flussi asincroni la
   // confrontano per non scrivere/navigare dopo che l'utente è andato altrove.
   const navEpoch = useRef(0);
-  // Chiave dell'ultima route impostata: il listener popstate la confronta
-  // senza leggere stato dalla closure.
-  const routeKeyRef = useRef(routeKey(route));
+  // Ultima route impostata (da navigate o popstate), sempre aggiornata: un
+  // flusso asincrono che naviga dopo un await (es. 404 dopo navigate verso la
+  // bozza) non deve confrontarsi con la route vecchia della sua closure.
+  const routeRef = useRef<Route>(route);
 
   // Guida operatori (public/guida/guida.md): scaricata alla prima apertura
   // della vista, poi tenuta in memoria. guidaAnchor = sezione da mostrare
@@ -9518,6 +9519,21 @@ export function App(): React.JSX.Element {
     return () => clearTimeout(t);
   }, [highlightCampaignId]);
 
+  // Valori del render più recente letti da navigate: scritti in un effetto
+  // (mai letti durante il render), così anche i rinvii dopo un await vedono
+  // ruolo, flag IUN e wizard aggiornati invece della closure del clic.
+  const navCtxRef = useRef<Pick<NavContext, 'role' | 'sendIunLookup' | 'wizardInMemory'>>({ role, sendIunLookup: 'no', wizardInMemory: null });
+  const navSelectedCampaignRef = useRef<string | null>(selectedCampaignId);
+  useEffect(() => {
+    navCtxRef.current = {
+      role,
+      // Task 6: flag a tre stati ('unknown' durante il caricamento).
+      sendIunLookup: sendIunLookupEnabled ? 'yes' : 'no',
+      wizardInMemory: { mode: wizSingleMode ? 'singolo' : 'massivo', campaignId: wizCampaignId },
+    };
+    navSelectedCampaignRef.current = selectedCampaignId;
+  });
+
   // Unico punto che cambia indirizzo e vista: decisione da resolveNavigation
   // (navigation.ts), poi epoca, cronologia, reset d'azione, scroll, route.
   const navigate = (target: Route | null, opts: { origin?: NavOrigin; intent?: NavIntent } = {}): void => {
@@ -9525,16 +9541,12 @@ export function App(): React.JSX.Element {
     const decision = resolveNavigation(target, {
       origin,
       intent: opts.intent,
-      current: route,
-      role,
-      // Task 6: flag a tre stati ('unknown' durante il caricamento).
-      sendIunLookup: sendIunLookupEnabled ? 'yes' : 'no',
-      wizardInMemory: { mode: wizSingleMode ? 'singolo' : 'massivo', campaignId: wizCampaignId },
+      current: routeRef.current,
+      ...navCtxRef.current,
     });
     const next = decision.route;
-    const nextKey = routeKey(next);
-    if (nextKey !== routeKeyRef.current || decision.resetWizard || decision.resetViewState) navEpoch.current++;
-    routeKeyRef.current = nextKey;
+    if (routeKey(next) !== routeKey(routeRef.current) || decision.resetWizard || decision.resetViewState) navEpoch.current++;
+    routeRef.current = next;
     const history = browserHistory();
     const path = routeToPath(next);
     if (decision.history === 'push') history.push(path);
@@ -9555,7 +9567,7 @@ export function App(): React.JSX.Element {
         setDomicilioCf('');
         setDomicilioResult(null);
         setDomicilioForzaImpresa(false);
-      } else if (next.view === 'campaign-detail' && next.campaignId !== selectedCampaignId) {
+      } else if (next.view === 'campaign-detail' && next.campaignId !== navSelectedCampaignRef.current) {
         // Stessa campagna già in memoria (es. ritorno dal reinvio): filtri intatti.
         setRecipientsSearch('');
         setRecipientsPageNum(1);
@@ -9587,9 +9599,8 @@ export function App(): React.JSX.Element {
       const parsed = pathToRoute(cur.pathname, cur.hash);
       const next: Route = parsed ?? { view: 'dashboard' };
       if (!parsed) history.replace(routeToPath(next));
-      const key = routeKey(next);
-      if (key === routeKeyRef.current) return;
-      routeKeyRef.current = key;
+      if (routeKey(next) === routeKey(routeRef.current)) return;
+      routeRef.current = next;
       navEpoch.current++;
       setRoute(next);
     });
