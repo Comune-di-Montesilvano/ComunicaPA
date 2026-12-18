@@ -31,6 +31,18 @@
   from { background-position: 200% 0; }
   to   { background-position: -200% 0; }
 }
+@keyframes mo-expand-tr {
+  from { clip-path: inset(0 0 calc(100% - 12px) calc(100% - 48px) round 8px); opacity: .6; }
+  to   { clip-path: inset(0 0 0 0 round 8px); opacity: 1; }
+}
+@keyframes mo-item-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mo-out-left  { to   { transform: translateX(-48px); opacity: 0; } }
+@keyframes mo-out-right { to   { transform: translateX(48px);  opacity: 0; } }
+@keyframes mo-in-right  { from { transform: translateX(48px);  opacity: 0; } }
+@keyframes mo-in-left   { from { transform: translateX(-48px); opacity: 0; } }
 @keyframes mo-draw {
   from { stroke-dashoffset: 24; }
   to   { stroke-dashoffset: 0; }
@@ -105,8 +117,6 @@
   }
 }
 
-.webmail-list-scroll,
-.webmail-detail-scroll { overscroll-behavior: contain; }
 
 /* ---------- Skeleton caricamento (regola 10) ---------- */
 .notif-skeleton { padding: var(--sp-2) 0; }
@@ -140,14 +150,22 @@
 .login-card-body > *:nth-child(n+3) { animation-delay: 200ms; }
 
 /* ---------- Menu utente e filtri (regole 3, 6) ---------- */
-.fo-user-dropdown {
-  transform-origin: top right;
-  animation: mo-pop-in var(--motion-base) var(--ease-out) backwards;
-}
+.fo-user-dropdown,
 .advanced-filters-popover {
-  transform-origin: top center;
-  animation: mo-pop-in var(--motion-base) var(--ease-out) backwards;
+  animation: mo-expand-tr var(--motion-enter) var(--ease-out) backwards;
 }
+.fo-user-dropdown > *,
+.advanced-filters-popover .card-pad > * {
+  animation: mo-item-in var(--motion-base) var(--ease-out) backwards;
+}
+.fo-user-dropdown > :nth-child(1),
+.advanced-filters-popover .card-pad > :nth-child(1) { animation-delay: 60ms; }
+.fo-user-dropdown > :nth-child(2),
+.advanced-filters-popover .card-pad > :nth-child(2) { animation-delay: 100ms; }
+.fo-user-dropdown > :nth-child(3),
+.advanced-filters-popover .card-pad > :nth-child(3) { animation-delay: 140ms; }
+.fo-user-dropdown > :nth-child(n+4),
+.advanced-filters-popover .card-pad > :nth-child(n+4) { animation-delay: 180ms; }
 .fo-user-btn .chev { transition: transform var(--motion-base) var(--ease-out); }
 .fo-user-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
 
@@ -171,6 +189,63 @@
     min-width: 44px;
   }
 }
+
+/* ---------- Cambio scheda e paginazione (scorrimento direzionale) ---------- */
+/* Nomi presenti solo mentre <html> ha la classe di direzione (withViewTransition rootClass) */
+.vt-tab-forward .tab-panel,
+.vt-tab-back .tab-panel { view-transition-name: tab-panel; }
+/* contenitore che scorre, non la lista: lo snapshot resta nella finestra visibile */
+.vt-page-next .webmail-list-scroll,
+.vt-page-prev .webmail-list-scroll { view-transition-name: notif-page; }
+
+::view-transition-image-pair(tab-panel),
+::view-transition-image-pair(notif-page) { overflow: clip; }
+::view-transition-old(tab-panel),
+::view-transition-new(tab-panel),
+::view-transition-old(notif-page),
+::view-transition-new(notif-page) {
+  width: 100%;
+  height: auto;
+  object-fit: none;
+  object-position: top;
+  animation-duration: var(--motion-enter);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+}
+html.vt-tab-forward::view-transition-old(tab-panel),
+html.vt-page-next::view-transition-old(notif-page) { animation-name: mo-out-left; }
+html.vt-tab-forward::view-transition-new(tab-panel),
+html.vt-page-next::view-transition-new(notif-page) { animation-name: mo-in-right; }
+html.vt-tab-back::view-transition-old(tab-panel),
+html.vt-page-prev::view-transition-old(notif-page) { animation-name: mo-out-right; }
+html.vt-tab-back::view-transition-new(tab-panel),
+html.vt-page-prev::view-transition-new(notif-page) { animation-name: mo-in-left; }
+
+/* Indicatore della scheda attiva: scivola da una voce all'altra */
+.main-nav .nav-item { position: relative; }
+.main-nav .nav-item.active { border-bottom-color: transparent; }
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--bi-primary);
+}
+.vt-tab-forward .nav-indicator,
+.vt-tab-back .nav-indicator { view-transition-name: nav-indicator; }
+::view-transition-group(nav-indicator) {
+  animation-duration: var(--motion-enter);
+  animation-timing-function: var(--ease-spring);
+}
+
+/* ---------- Rimbalzo elastico a fine scorrimento (regola 4) ---------- */
+.webmail-list-scroll,
+.webmail-detail-scroll { overscroll-behavior: none; }
+.rb-active > *,
+.rb-release > * { transform: translateY(var(--rb, 0px)); }
+.rb-release > * { transition: transform 480ms var(--ease-spring); }
 
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {

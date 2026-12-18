@@ -80,6 +80,37 @@ describe('withViewTransition', () => {
     expect(target.style.viewTransitionName).toBe('');
   });
 
+  it('rootClass: classe su <html> durante la transizione, tolta a fine', async () => {
+    const cls = new Set<string>();
+    const root = { classList: { add: (c: string) => { cls.add(c); }, remove: (c: string) => { cls.delete(c); } } };
+    let finish!: () => void;
+    const finished = new Promise<void>((r) => { finish = r; });
+    const seen: boolean[] = [];
+    withViewTransition(() => {}, { rootClass: 'vt-tab-forward' },
+      env({ root, startViewTransition: (cb) => { seen.push(cls.has('vt-tab-forward')); cb(); return { finished }; } }));
+    expect(seen).toEqual([true]);
+    expect(cls.has('vt-tab-forward')).toBe(true);
+    finish();
+    await finished;
+    await Promise.resolve();
+    expect(cls.has('vt-tab-forward')).toBe(false);
+  });
+
+  it('rootClass: tolta anche se startViewTransition lancia', () => {
+    const cls = new Set<string>();
+    const root = { classList: { add: (c: string) => { cls.add(c); }, remove: (c: string) => { cls.delete(c); } } };
+    const u = vi.fn();
+    withViewTransition(u, { rootClass: 'x' }, env({ root, startViewTransition: () => { throw new Error('boom'); } }));
+    expect(cls.size).toBe(0);
+    expect(u).toHaveBeenCalledTimes(1);
+  });
+
+  it('rootClass: senza supporto non viene mai aggiunta', () => {
+    const add = vi.fn();
+    withViewTransition(() => {}, { rootClass: 'x' }, env({ root: { classList: { add, remove: vi.fn() } } }));
+    expect(add).not.toHaveBeenCalled();
+  });
+
   it('shared con el null: transizione senza errori', () => {
     const start = vi.fn((cb: () => void) => cb());
     const u = vi.fn();

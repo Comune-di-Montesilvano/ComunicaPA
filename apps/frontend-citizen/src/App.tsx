@@ -4,6 +4,7 @@ import { Footer } from './components/Footer';
 import { renderAppIoMarkdown } from './lib/html';
 import { decodeJwtClaims } from './lib/jwt-claims';
 import { findPhysicalAddress, getSendStatusMeta, getTextSnippet, recordDownload, statusBadge } from './lib/notification';
+import { useRubberBand } from './lib/use-rubber-band';
 import { withViewTransition } from './lib/view-transition';
 import { errorMessage } from './error-message';
 
@@ -194,6 +195,31 @@ export function App(): React.JSX.Element {
 
   const [activeTab, setActiveTab] = useState<'notifications' | 'profile'>('notifications');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  // Cambio scheda con scorrimento direzionale (Notifiche → Profilo avanti, ritorno indietro)
+  const switchTab = (tab: 'notifications' | 'profile', after?: () => void) => {
+    if (tab === activeTab) {
+      after?.();
+      return;
+    }
+    withViewTransition(() => {
+      setActiveTab(tab);
+      after?.();
+    }, { rootClass: tab === 'profile' ? 'vt-tab-forward' : 'vt-tab-back' });
+  };
+  const goToPage = (page: number) => {
+    if (page === currentPage) return;
+    withViewTransition(() => {
+      setCurrentPage(page);
+      listScrollEl?.scrollTo({ top: 0 });
+    }, { rootClass: page > currentPage ? 'vt-page-next' : 'vt-page-prev' });
+  };
+
+  // Rimbalzo elastico a fine scorrimento su elenco e dettaglio
+  const [listScrollEl, setListScrollEl] = useState<HTMLDivElement | null>(null);
+  const [detailScrollEl, setDetailScrollEl] = useState<HTMLDivElement | null>(null);
+  useRubberBand(listScrollEl);
+  useRubberBand(detailScrollEl);
 
   // Ingresso scaglionato dell'elenco solo al primo caricamento (azioni frequenti: niente animazione)
   const [listRevealed, setListRevealed] = useState(false);
@@ -903,7 +929,7 @@ export function App(): React.JSX.Element {
                     <div className="cf-row">Per conto di<br /><strong>{company.companyName}</strong><br /><code>P.IVA {company.ivaCode}</code></div>
                   )}
                   <div className="cf-row">Codice fiscale<br /><code>{cf}</code></div>
-                  <button type="button" onClick={() => { setActiveTab('profile'); setUserMenuOpen(false); }}>
+                  <button type="button" onClick={() => { setUserMenuOpen(false); switchTab('profile'); }}>
                     <i className="far fa-user" aria-hidden="true"></i> Il mio profilo
                   </button>
                   <button type="button" className="danger" onClick={() => handleLogout()}>
@@ -921,22 +947,24 @@ export function App(): React.JSX.Element {
         <div className="container align-items-center">
           <button
             className={`nav-item ${activeTab === 'notifications' ? 'active' : ''}`}
-            onClick={() => withViewTransition(() => { setActiveTab('notifications'); setSelectedNotif(null); })}
+            onClick={() => switchTab('notifications', () => setSelectedNotif(null))}
           >
             <i className="far fa-bell"></i> Le mie Notifiche
+            {activeTab === 'notifications' && <span className="nav-indicator" aria-hidden="true"></span>}
           </button>
           <button
             className={`nav-item ${activeTab === 'profile' ? 'active' : ''}`}
-            onClick={() => withViewTransition(() => setActiveTab('profile'))}
+            onClick={() => switchTab('profile')}
           >
             <i className="far fa-user"></i> Il mio Profilo
+            {activeTab === 'profile' && <span className="nav-indicator" aria-hidden="true"></span>}
           </button>
           <div className="spacer"></div>
         </div>
       </nav>
 
       {/* Content Main */}
-      <main className="container py-4" style={{ backgroundColor: 'var(--bg-1)' }}>
+      <main className="container py-4 tab-panel" style={{ backgroundColor: 'var(--bg-1)' }}>
         
         {activeTab === 'notifications' && (
           <div className={`webmail-layout ${selectedNotif ? 'has-detail' : ''}`}>
@@ -1052,7 +1080,7 @@ export function App(): React.JSX.Element {
               </div>
 
               {/* List Scroll Container */}
-              <div className="webmail-list-scroll">
+              <div className="webmail-list-scroll" ref={setListScrollEl}>
                 {errorNotifications && (
                   <div className="alert alert-danger" style={{ margin: 'var(--sp-3)' }}>
                     <i className="fas fa-exclamation-triangle alert-icon" aria-hidden="true"></i>
@@ -1139,7 +1167,7 @@ export function App(): React.JSX.Element {
                   <button
                     className="pag-btn"
                     disabled={currentPage === 1}
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    onClick={() => goToPage(Math.max(1, currentPage - 1))}
                     aria-label="Pagina precedente"
                   >
                     <i className="fas fa-chevron-left" aria-hidden="true"></i>
@@ -1148,7 +1176,7 @@ export function App(): React.JSX.Element {
                   <button
                     className="pag-btn"
                     disabled={currentPage === totalPages}
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    onClick={() => goToPage(Math.min(totalPages, currentPage + 1))}
                     aria-label="Pagina successiva"
                   >
                     <i className="fas fa-chevron-right" aria-hidden="true"></i>
@@ -1186,7 +1214,7 @@ export function App(): React.JSX.Element {
                     </div>
 
                     {/* Detail Body Scroll area */}
-                    <div className="webmail-detail-scroll" key={selectedNotif.id}>
+                    <div className="webmail-detail-scroll" key={selectedNotif.id} ref={setDetailScrollEl}>
                       <h2 className="webmail-subject">{selectedNotif.subject || '—'}</h2>
 
                       {selectedNotif.channelType === 'SEND' ? (
