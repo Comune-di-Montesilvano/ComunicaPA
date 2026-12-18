@@ -116,6 +116,20 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
 
   const [posteRun, setPosteRun] = useState<{ campaignId: string; running: boolean; total: number; done: number; delivered: number; returned: number; errors: number; skipped?: number; remaining?: number; etaSeconds?: number; blockedUntil?: string | null } | null>(null);
 
+  // Azioni in corso (lancio, annullamento, reinvii): restano tali uscendo e
+  // rientrando nel dettaglio finché la richiesta non risponde.
+  const [launching, setLaunching] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [resendingOutcome, setResendingOutcome] = useState<string | null>(null);
+  const [resendStarting, setResendStarting] = useState(false);
+
+  // Abbinamento OCR a posteriori da CSV (campagne SEND/POSTAL): finestra
+  // montata da App fuori dalla vista, così durante la scrittura resta aperta
+  // con l'esito anche uscendo dal dettaglio (Indietro durante l'invio).
+  const [ocrImportOpen, setOcrImportOpen] = useState(false);
+  // Scrittura OCR in corso: la finestra non si chiude cambiando route.
+  const ocrImportWritingRef = useRef(false);
+
   // Verifica INAD in corso (campagna in checking_inad): avanzamento dei batch.
   const [inadStatusInfo, setInadStatusInfo] = useState<InadStatusInfo | null>(null);
   const [loadingInadStatus, setLoadingInadStatus] = useState<boolean>(false);
@@ -594,7 +608,9 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
     fetchCampaignSendStageCounts, fetchSendStatusBreakdown, fetchMaggioliSummary,
     fetchPostalStatusBreakdown, fetchPostalDeliveryStatusBreakdown, fetchCampaignCost,
     fetchCampaignCostSavings, fetchCampaignPaymentTotal, fetchRecipientsPage,
-    fetchRecipientsFilterOptions, fetchDownloadCombinationStats,
+    fetchRecipientsFilterOptions, fetchDownloadCombinationStats, launching, setLaunching, cancelling,
+    setCancelling, resendingOutcome, setResendingOutcome, resendStarting, setResendStarting, ocrImportOpen,
+    setOcrImportOpen, ocrImportWritingRef,
   };
 }
 

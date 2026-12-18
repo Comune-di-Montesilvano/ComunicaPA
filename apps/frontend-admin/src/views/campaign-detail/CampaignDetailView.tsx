@@ -25,7 +25,6 @@ import type { CampaignChannelConfig } from '../../stores/campaigns';
 import { ChannelBadge, StatusBadge, SendStatusBadge, SendStatusSinceCell, PostalDeliveryStatusBadge } from '../../ui/badges';
 import { useApp, useNotificationDetail } from '../../app-context';
 import { campaignAllFailed, campaignDeleteLocked, campaignIsLegalValue, handleDeleteCampaign } from '../../campaign-actions';
-import { OcrImportModal } from './OcrImportModal';
 
 // Sentinella filtro "Stato Consegna" per attempt SUCCESS senza send_status/postal_status
 // ancora sincronizzato — stringa concordata a mano col backend (campaigns.service.ts),
@@ -429,11 +428,10 @@ export function CampaignDetailView(): React.JSX.Element {
     fetchEffectiveChannelBreakdown, fetchCampaignSendStageCounts, fetchSendStatusBreakdown,
     fetchPostalStatusBreakdown, fetchPostalDeliveryStatusBreakdown, fetchCampaignCost,
     fetchCampaignCostSavings, fetchCampaignPaymentTotal, fetchRecipientsPage, fetchRecipientsFilterOptions,
-    fetchDownloadCombinationStats,
+    fetchDownloadCombinationStats, launching, setLaunching, cancelling, setCancelling, resendingOutcome,
+    setResendingOutcome, resendStarting, setResendStarting, setOcrImportOpen,
   } = detail;
   const [postalErrorsResetting, setPostalErrorsResetting] = useState(false);
-  const [launching, setLaunching] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const [pecReviewResolving, setPecReviewResolving] = useState<string | null>(null);
   const [recipientsTagsMenuOpen, setRecipientsTagsMenuOpen] = useState(false);
   const recipientsTagsMenuRef = useRef<HTMLDivElement>(null);
@@ -469,18 +467,11 @@ export function CampaignDetailView(): React.JSX.Element {
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [recipientsFiltersPanelOpen]);
-  const [resendingOutcome, setResendingOutcome] = useState<string | null>(null);
   const [contentCorrectionOpen, setContentCorrectionOpen] = useState(false);
   const [contentCorrectionSubject, setContentCorrectionSubject] = useState('');
   const [contentCorrectionBody, setContentCorrectionBody] = useState('');
   const [contentCorrectionSaving, setContentCorrectionSaving] = useState(false);
   const [contentCorrectionError, setContentCorrectionError] = useState<string | null>(null);
-  // Abbinamento OCR a posteriori da CSV (campagne SEND/POSTAL): finestra in OcrImportModal.
-  const [ocrImportOpen, setOcrImportOpen] = useState(false);
-  // Scrittura OCR in corso: la finestra non si chiude cambiando route
-  // (Indietro durante l'invio), così l'esito resta visibile.
-  const ocrImportWritingRef = useRef(false);
-  const [resendStarting, setResendStarting] = useState(false);
 
   const handleStartResend = async () => {
     if (!selectedCampaignId) return;
@@ -534,11 +525,9 @@ export function CampaignDetailView(): React.JSX.Element {
   }, [selectedCampaignId, resendLatestJob?.status, resendLatestJob?.conversionStatus]);
 
   // Ogni cambio di route (navigate o Indietro/Avanti, anche verso un'altra
-  // campagna) chiude Abbinamento OCR da CSV (non durante la scrittura: resta
-  // aperta con l'esito) e il menu tag destinatari.
+  // campagna) chiude il menu tag destinatari. Abbinamento OCR: App.
   const currentRouteKey = routeKey(route);
   useEffect(() => {
-    if (!ocrImportWritingRef.current) setOcrImportOpen(false);
     setRecipientsTagsMenuOpen(false);
   }, [currentRouteKey]);
 
@@ -3022,9 +3011,6 @@ export function CampaignDetailView(): React.JSX.Element {
             </>
         ) : null}
       </div>
-      {ocrImportOpen && (
-        <OcrImportModal campaign={campaign} writingRef={ocrImportWritingRef} onClose={() => setOcrImportOpen(false)} />
-      )}
     </>
   );
 }

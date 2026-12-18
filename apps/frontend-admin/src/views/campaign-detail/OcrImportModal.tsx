@@ -1,6 +1,8 @@
 // Abbinamento OCR a posteriori da CSV (campagne SEND/POSTAL): l'OCR viene
 // scritto come External ID per l'export esiti Sicr@Web (tracciati Service
-// Maggioli). Montata dal dettaglio campagna a ogni apertura (stato nuovo).
+// Maggioli). Aperta dal dettaglio campagna (detail.ocrImportOpen), montata da
+// App fuori dalla vista: a ogni apertura stato nuovo; durante la scrittura
+// resta aperta anche uscendo dal dettaglio.
 
 import { useEffect, useState, type RefObject } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -11,7 +13,7 @@ import type { Campaign } from '../../stores/campaigns';
 
 export function OcrImportModal({ campaign, writingRef, onClose }: {
   campaign: Campaign | null;
-  /** Scrittura in corso: il dettaglio non chiude la finestra cambiando route. */
+  /** Scrittura in corso: App non chiude la finestra cambiando route. */
   writingRef: RefObject<boolean>;
   onClose(): void;
 }): React.JSX.Element | null {

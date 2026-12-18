@@ -37,6 +37,7 @@ import { NotificationDetailProvider } from './views/NotificationDetailProvider';
 import { NotificationSearchView } from './views/NotificationSearchView';
 import { DashboardRouteView } from './views/DashboardRouteView';
 import { CampaignDetailView } from './views/campaign-detail/CampaignDetailView';
+import { OcrImportModal } from './views/campaign-detail/OcrImportModal';
 import { campaignDeleteLocked, handleDeleteCampaign } from './campaign-actions';
 import { ArricchimentoView } from './views/ArricchimentoView';
 import { SettingsView } from './views/settings/SettingsView';
@@ -3041,12 +3042,15 @@ export function App(): React.JSX.Element {
     });
   }, []);
 
-  // Ogni cambio di route (navigate o Indietro/Avanti) chiude la sidebar
-  // mobile. Dettaglio Notifica, Abbinamento OCR e menu tag destinatari si
-  // chiudono da sé (NotificationDetailProvider, CampaignDetailView).
+  // Ogni cambio di route (navigate o Indietro/Avanti) chiude le finestre
+  // globali della shell: Abbinamento OCR da CSV (non durante la scrittura:
+  // resta aperta con l'esito), sidebar mobile. Dettaglio Notifica e menu tag
+  // destinatari si chiudono da sé (NotificationDetailProvider, CampaignDetailView).
   const currentRouteKey = routeKey(route);
   useEffect(() => {
+    if (!detail.ocrImportWritingRef.current) detail.setOcrImportOpen(false);
     setSidebarOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ref e setter dello store stabili; il trigger è la route
   }, [currentRouteKey]);
 
   // Titolo della scheda: vista (dettaglio: nome campagna), ente, prodotto.
@@ -6972,6 +6976,12 @@ export function App(): React.JSX.Element {
           )}
 
           {view === 'notifiche-ricerca' && <NotificationSearchView />}
+
+          {/* Abbinamento OCR da CSV: fuori dalla vista del dettaglio, durante
+              la scrittura resta aperta anche uscendo (esito visibile). */}
+          {detail.ocrImportOpen && (
+            <OcrImportModal campaign={detail.campaign} writingRef={detail.ocrImportWritingRef} onClose={() => detail.setOcrImportOpen(false)} />
+          )}
 
           {view === 'ricerca-iun-send' && sendIunLookup === 'unknown' && (
             <div className="text-center text-muted py-5"><Loader2 className="icon-spin me-1" size={16} />Caricamento…</div>
