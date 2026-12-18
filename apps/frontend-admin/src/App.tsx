@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import { TemplateEditor } from './components/TemplateEditor';
 import { CampaignSummary, type OutcomeSegment, type OutcomeTone, type KeyFigure } from './components/campaign-detail/CampaignSummary';
@@ -2770,8 +2770,10 @@ export function App(): React.JSX.Element {
   const [wizAppIoSubjectOverride, setWizAppIoSubjectOverride] = useState('');
   const [wizAppIoBodyOverride, setWizAppIoBodyOverride] = useState('');
   const [wizCampaignId, setWizCampaignId] = useState<string | null>(null);
-  // Bozza in caricamento da /campagne/:id/bozza: segnaposto al posto del wizard.
-  const [wizLoadingDraft, setWizLoadingDraft] = useState(false);
+  // Id della bozza in caricamento da /campagne/:id/bozza: segnaposto al posto
+  // del wizard solo se la route è ancora quella bozza (un caricamento lento
+  // abbandonato non copre il wizard nuovo aperto dal menu o con Indietro).
+  const [wizLoadingDraft, setWizLoadingDraft] = useState<string | null>(null);
   const [wizDraftSaving, setWizDraftSaving] = useState(false);
   const [wizMaxReachedStep, setWizMaxReachedStep] = useState(1);
   const [wizLastSyncedHeaders, setWizLastSyncedHeaders] = useState<string[] | null>(null);
@@ -8292,6 +8294,7 @@ export function App(): React.JSX.Element {
 
   const resetWizard = () => {
     setWizCampaignId(null);
+    setWizLoadingDraft(null);
     setWizStep(1);
     setWizSingleMode(false);
     setWizName('');
@@ -8626,7 +8629,7 @@ export function App(): React.JSX.Element {
   const loadDraft = async (id: string, epoch: number): Promise<void> => {
     const stale = () => navEpoch.current !== epoch;
     draftLoadEpochRef.current = epoch;
-    setWizLoadingDraft(true);
+    setWizLoadingDraft(id);
     try {
       const res = await apiFetch(`/campaigns/${id}/duplicate-source`);
       if (stale()) return;
@@ -8671,15 +8674,17 @@ export function App(): React.JSX.Element {
     } finally {
       // Il segnaposto si spegne anche se l'operatore è andato altrove, a meno
       // che nel frattempo sia partito il caricamento di un'altra bozza.
-      if (draftLoadEpochRef.current === epoch) setWizLoadingDraft(false);
+      if (draftLoadEpochRef.current === epoch) setWizLoadingDraft((cur) => (cur === id ? null : cur));
     }
   };
 
   // Ingresso su /campagne/:id/bozza (Riprendi, Indietro/Avanti, refresh, link
   // diretto dopo il login): se il wizard in memoria è già quella bozza nessun
   // ricaricamento. Guardia idempotente (StrictMode) azzerata uscendo.
+  // Layout effect: loadDraft accende il segnaposto prima del paint, così il
+  // wizard vecchio non compare nemmeno per un frame (solo setState + fetch).
   const draftLoadedFor = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!draftRouteId || !token) { draftLoadedFor.current = null; return; }
     const key = `${draftRouteId}|${token}`;
     if (draftLoadedFor.current === key) return;
@@ -9293,6 +9298,19 @@ export function App(): React.JSX.Element {
     }
   };
 
+  // Lancio concluso dopo che l'operatore ha cambiato route (epoca diversa):
+  // la campagna lanciata non resta mai come bozza modificabile in memoria.
+  // Fuori dal wizard o con quella campagna ancora in memoria → reset; se è
+  // tornato su /campagne/<lanciata>/bozza (Indietro/Avanti) → dettaglio.
+  // Un altro wizard (menu, altra bozza) non viene toccato.
+  const releaseLaunchedDraft = (launchedId: string) => {
+    const current = routeRef.current;
+    const onLaunchedDraft = current.view === 'invio-massivo-wizard' && current.draftId === launchedId;
+    const inMemory = navCtxRef.current.wizardInMemory?.campaignId === launchedId;
+    if (current.view !== 'invio-massivo-wizard' || onLaunchedDraft || inMemory) resetWizard();
+    if (onLaunchedDraft) navigate({ view: 'campaign-detail', campaignId: launchedId }, { origin: 'auto', intent: 'redirect' });
+  };
+
   const handleWizLaunch = async () => {
     if (wizValidRows.length === 0) {
       alert('Non ci sono destinatari validi da inviare.');
@@ -9541,17 +9559,15 @@ export function App(): React.JSX.Element {
         // mai attraversato per i bucket 2+.
         const needsTemplateStep = nextChannel === 'EMAIL' || nextChannel === 'PEC' || nextChannel === 'APP_IO';
         await syncManualBucket(nextChannel, wizManualRows, needsTemplateStep ? 4 : 6, true, true, wizGroupId ?? undefined);
+        if (navEpoch.current !== epoch) releaseLaunchedDraft(campaignObj.id);
         alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. Procedi con il prossimo canale: "${nextChannel}".`);
       } else {
         fetchCampaigns();
         if (navEpoch.current === epoch) {
           resetWizard();
           navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'leave-wizard' });
-        } else if (routeRef.current.view !== 'invio-massivo-wizard') {
-          // Uscito dal wizard durante il lancio: la bozza lanciata non resta
-          // in memoria (Indietro non deve riaprirla), nessuna navigazione.
-          // Se è entrato in un altro wizard, quello non va toccato.
-          resetWizard();
+        } else {
+          releaseLaunchedDraft(campaignObj.id);
         }
         alert(
           wizGroupChannels.length > 0
@@ -11149,13 +11165,13 @@ export function App(): React.JSX.Element {
           })()}
 
           {/* VIEW: WIZARD INVIO MASSIVO */}
-          {view === 'invio-massivo-wizard' && wizLoadingDraft && (
+          {view === 'invio-massivo-wizard' && draftRouteId !== null && wizLoadingDraft === draftRouteId && (
             <div className="card shadow-sm bg-white p-4 text-center text-muted" role="status">
               <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
               Caricamento bozza…
             </div>
           )}
-          {view === 'invio-massivo-wizard' && !wizLoadingDraft && (
+          {view === 'invio-massivo-wizard' && !(draftRouteId !== null && wizLoadingDraft === draftRouteId) && (
             <div className="card shadow-sm bg-white p-4">
               {/* Step Navigation Indicators */}
               <div className="d-flex justify-content-between align-items-center mb-4 border-bottom pb-3">
