@@ -3,15 +3,7 @@ import { ApiAuthError } from '../api';
 import { useApp, useNotificationDetail } from '../app-context';
 import { DashboardView, type RecentCampaign } from '../components/DashboardView';
 import { formatEuroCents } from '../format';
-
-/** Stato di un motore di invio per canale (GET admin/engines). */
-interface EngineStatus {
-  channel: string;
-  queueName: string;
-  pausable: boolean;
-  paused: boolean;
-  counts: Record<string, number>;
-}
+import type { EngineStatus } from '../stores/settings';
 
 /**
  * Dashboard: motori, utenti online e attività recenti si caricano
