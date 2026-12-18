@@ -87,3 +87,51 @@ test('Indietro dopo il lancio non riapre il wizard', async ({ page }) => {
   expect(pathname).not.toMatch(/\/bozza$/);
   await expect(page.getByPlaceholder('Es: Avviso TARI 2026')).toHaveCount(0);
 });
+
+test('refresh sulla bozza riapre il wizard con i dati salvati', async ({ page }) => {
+  const campaignName = `E2E Bozza ${runSuffix()}`;
+  const api = await Api.login('operator', 'operator');
+  const campaign = await api.post<{ id: string }>('/admin/campaigns', {
+    name: campaignName,
+    channelType: 'EMAIL',
+  });
+
+  await loginAdmin(page, 'operator', 'operator');
+  await page.goto(`${ADMIN_URL}/campagne/${campaign.id}/bozza`);
+  await expect(page.getByPlaceholder('Es: Avviso TARI 2026')).toHaveValue(campaignName);
+
+  await page.reload();
+  await expect(page.getByPlaceholder('Es: Avviso TARI 2026')).toHaveValue(campaignName);
+  expect(new URL(page.url()).pathname).toBe(`/campagne/${campaign.id}/bozza`);
+});
+
+test('operatore su /impostazioni torna alla Dashboard', async ({ page }) => {
+  await loginAdmin(page, 'operator', 'operator');
+  await page.goto(`${ADMIN_URL}/impostazioni`);
+
+  await expect(page).toHaveURL(`${ADMIN_URL}/`);
+  await expect(page.locator('h2.bo-topbar-title')).toHaveText('Dashboard');
+  await expect(page.getByText("Personalizzazione dell'Ente")).toHaveCount(0);
+});
+
+test('refresh su una scheda di Impostazioni resta sulla scheda', async ({ page }) => {
+  await loginAdmin(page, 'admin', 'admin');
+  await page.goto(`${ADMIN_URL}/impostazioni/smtp`);
+  const heading = page.getByRole('heading', { name: 'Mail Server (SMTP) - Configurazione' });
+  await expect(heading).toBeVisible();
+
+  await page.reload();
+  await expect(heading).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/impostazioni/smtp');
+});
+
+test('link alla guida con ancora: nginx di produzione serve /aiuto e scorre alla sezione', async ({ page }) => {
+  await loginAdmin(page, 'operator', 'operator');
+  await page.goto(`${ADMIN_URL}/aiuto#gestire-i-template`);
+
+  // La guida arriva da /guida/guida.md (location nginx dedicata): il titolo c'e' solo se il file e' servito.
+  const section = page.locator('#gestire-i-template');
+  await expect(section).toContainText('Gestire i template');
+  await expect(section).toBeInViewport();
+  expect(new URL(page.url()).pathname).toBe('/aiuto');
+});
