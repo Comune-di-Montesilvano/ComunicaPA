@@ -10,7 +10,7 @@ import { ToolbarMenu } from './components/campaign-detail/ToolbarMenu';
 import { SearchableSelect } from './components/SearchableSelect';
 import { SendIunLookupView } from './components/send-iun-lookup/SendIunLookupView';
 import { ResendScanView } from './components/resend-scan/ResendScanView';
-import { RESEND_JOB_STATUS_LABELS, buildResendFilters, splitResendJobs, type ResendScanJobView } from './resend-scan';
+import { RESEND_JOB_STATUS_LABELS, buildResendFilters } from './resend-scan';
 import { StatisticsView } from './components/StatisticsView';
 import { uploadFileInChunks } from './chunked-upload';
 import { SignaturePanel, ATTACHMENT_RESTRICTED_MESSAGE } from './components/signature/SignaturePanel';
@@ -65,7 +65,7 @@ import {
   isValidEmailFormat, resolvePostalContract, isJwtExpired,
   DEFAULT_BRAND_NAME, SEND_STATUS_SINCE_TITLE,
 } from './format';
-import { useCampaignsStore, type PhysicalAddressConfigColumns, type AppIoCoDeliveryMode, type CampaignChannelConfig, type Campaign, CAMPAIGN_NOT_ACCESSIBLE_MESSAGE } from './stores/campaigns';
+import { useCampaignsStore, type PhysicalAddressConfigColumns, type AppIoCoDeliveryMode, type CampaignChannelConfig, type Campaign } from './stores/campaigns';
 import { useCampaignDetailStore } from './stores/campaign-detail';
 import { useWizardStore, type ManualRow } from './stores/wizard';
 import { useViewMemory } from './stores/view-memory';
@@ -970,12 +970,22 @@ export function App(): React.JSX.Element {
     </a>
   ), [openGuida]);
   // Dettaglio campagna aperto: stato in store, vivo anche fuori dalla vista.
-  const detail = useCampaignDetailStore({ fetchCampaignData: (id, epoch) => fetchCampaignData(id, epoch) });
+  const campaignsStore = useCampaignsStore({ apiFetch });
+  const {
+    campaigns, loadingCampaigns, dashboardError, fetchCampaigns, patchCampaign,
+  } = campaignsStore;
+  const detail = useCampaignDetailStore({
+    apiFetch,
+    token,
+    navigate: (target, opts) => navigate(target, opts),
+    navEpoch,
+    fetchCampaigns,
+    patchCampaign,
+  });
   const {
     selectedCampaignId, setSelectedCampaignId, selectedCampaignIdRef, campaign, setCampaign,
-    loadingCampaignDetail, setLoadingCampaignDetail, detailError, setDetailError, failureGroups,
-    setFailureGroups, retryingGroup, setRetryingGroup, retryBulkJobId, setRetryBulkJobId, retryBulkStatus,
-    setRetryBulkStatus, pendingPecReview, setPendingPecReview, recipientsPage, setRecipientsPage,
+    loadingCampaignDetail, detailError, failureGroups, retryingGroup, setRetryingGroup, setRetryBulkJobId,
+    retryBulkStatus, setRetryBulkStatus, pendingPecReview, setPendingPecReview, recipientsPage,
     recipientsSearch, setRecipientsSearch, recipientsPageNum, setRecipientsPageNum, recipientsStatusFilter,
     setRecipientsStatusFilter, recipientsDeliveryStatusFilter, setRecipientsDeliveryStatusFilter,
     recipientsPostalDeliveryStatusFilter, setRecipientsPostalDeliveryStatusFilter, recipientsSortBy,
@@ -983,14 +993,16 @@ export function App(): React.JSX.Element {
     setRecipientsTagsFilter, recipientsDownloadFilter, setRecipientsDownloadFilter,
     recipientsDownloadChannelFilter, setRecipientsDownloadChannelFilter, recipientsResentFilter,
     setRecipientsResentFilter, recipientsFiltersPanelOpen, setRecipientsFiltersPanelOpen,
-    recipientsFilterOptions, setRecipientsFilterOptions, channelBreakdown, setChannelBreakdown,
-    effectiveChannelBreakdown, setEffectiveChannelBreakdown, campaignSendStageCounts,
-    setCampaignSendStageCounts, sendStatusBreakdown, setSendStatusBreakdown, postalStatusBreakdown,
-    setPostalStatusBreakdown, maggioliSummary, setMaggioliSummary, postalDeliveryStatusBreakdown,
-    setPostalDeliveryStatusBreakdown, campaignCost, setCampaignCost, campaignCostSavings,
-    setCampaignCostSavings, campaignPaymentTotal, setCampaignPaymentTotal, downloadCombinations,
-    setDownloadCombinations, postalNoDigitalDownloaded, setPostalNoDigitalDownloaded, resendLatestJob,
-    setResendLatestJob, resendJobHistory, setResendJobHistory, isCurrentCampaign, loadCampaignDetail,
+    recipientsFilterOptions, channelBreakdown, effectiveChannelBreakdown, campaignSendStageCounts,
+    sendStatusBreakdown, postalStatusBreakdown, maggioliSummary, postalDeliveryStatusBreakdown,
+    campaignCost, campaignCostSavings, campaignPaymentTotal, downloadCombinations,
+    postalNoDigitalDownloaded, resendLatestJob, resendJobHistory, loadCampaignDetail, posteRun, setPosteRun,
+    inadStatusInfo, loadingInadStatus, fetchResendLatestJob, fetchCampaignDetail, fetchPendingPecReview,
+    fetchInadStatus, fetchFailureGroups, fetchChannelBreakdown, fetchEffectiveChannelBreakdown,
+    fetchCampaignSendStageCounts, fetchSendStatusBreakdown, fetchMaggioliSummary,
+    fetchPostalStatusBreakdown, fetchPostalDeliveryStatusBreakdown, fetchCampaignCost,
+    fetchCampaignCostSavings, fetchCampaignPaymentTotal, fetchRecipientsPage, fetchRecipientsFilterOptions,
+    fetchDownloadCombinationStats,
   } = detail;
   const [appVersion, setAppVersion] = useState<string>('');
   const [isLdapMock, setIsLdapMock] = useState<boolean>(false);
@@ -1002,7 +1014,6 @@ export function App(): React.JSX.Element {
   // Filtri, pagina e risultati delle viste che sopravvivono a Indietro/Avanti.
   const memory = useViewMemory();
   const [postalErrorsResetting, setPostalErrorsResetting] = useState(false);
-  const [posteRun, setPosteRun] = useState<{ campaignId: string; running: boolean; total: number; done: number; delivered: number; returned: number; errors: number; skipped?: number; remaining?: number; etaSeconds?: number; blockedUntil?: string | null } | null>(null);
 
   // Dettaglio Notifica: lo apre il provider (il dettaglio campagna è ancora
   // qui, fuori dalla portata di useNotificationDetail()).
@@ -1013,68 +1024,6 @@ export function App(): React.JSX.Element {
   // campagna vivono in App (sopravvivono all'uscita dalla vista).
   const enrichment = useEnrichmentStore(apiFetch, token);
 
-  // Verifica su Poste in corso (run in memoria lato backend): alla apertura
-  // di una campagna si rilegge lo stato, così avanzamento e riepilogo finale
-  // sopravvivono a reload/navigazione e un run di un'altra campagna non
-  // resta mai attaccato al bottone di quella aperta.
-  useEffect(() => {
-    if (!selectedCampaignId || !token) return;
-    let cancelled = false;
-    apiFetch(`/campaigns/${selectedCampaignId}/postal/poste-check`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((state) => {
-        if (cancelled) return;
-        setPosteRun(state?.running ? { ...state, campaignId: selectedCampaignId } : null);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCampaignId, token]);
-
-  // Polling avanzamento solo per la campagna aperta: cleanup su cambio
-  // campagna/fine run; qualunque errore (401, 4xx/5xx, rete) ferma il timer.
-  useEffect(() => {
-    if (!posteRun?.running || posteRun.campaignId !== selectedCampaignId) return;
-    const campaignId = posteRun.campaignId;
-    let stopped = false;
-    // Un tick alla volta: se una GET dura più dell'intervallo, due tick
-    // vedevano entrambi il run finito → avviso di fine mostrato due volte.
-    let inFlight = false;
-    const timer = setInterval(async () => {
-      if (inFlight || stopped) return;
-      inFlight = true;
-      try {
-        const r = await apiFetch(`/campaigns/${campaignId}/postal/poste-check`);
-        if (stopped) return;
-        if (!r.ok) {
-          clearInterval(timer);
-          setPosteRun(null);
-          return;
-        }
-        const state = await r.json();
-        if (stopped) return;
-        if (state.running) {
-          setPosteRun({ ...state, campaignId });
-          return;
-        }
-        stopped = true;
-        clearInterval(timer);
-        setPosteRun(null);
-        alert(`Verifica su Poste completata: ${state.delivered} consegnate secondo Poste, ${state.returned} restituite, ${state.errors} errori${state.skipped ? `, ${state.skipped} saltate (già controllate nelle ultime 23 ore)` : ''}.`);
-        fetchCampaignDetail(campaignId);
-        fetchRecipientsPage(campaignId);
-        fetchRecipientsFilterOptions(campaignId);
-        fetchPostalDeliveryStatusBreakdown(campaignId);
-      } catch {
-        clearInterval(timer);
-        if (!stopped) setPosteRun(null);
-      } finally {
-        inFlight = false;
-      }
-    }, 3000);
-    return () => { stopped = true; clearInterval(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [posteRun?.running, posteRun?.campaignId, selectedCampaignId]);
 
   const wasBackendOfflineRef = useRef(false);
   useEffect(() => {
@@ -1139,10 +1088,6 @@ export function App(): React.JSX.Element {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
 
-  const campaignsStore = useCampaignsStore({ apiFetch });
-  const {
-    campaigns, loadingCampaigns, dashboardError, fetchCampaigns, patchCampaign,
-  } = campaignsStore;
 
   const [, setInitialVersion] = useState<string | null>(null);
   const [newVersionAvailable, setNewVersionAvailable] = useState<string | null>(null);
@@ -1784,20 +1729,6 @@ export function App(): React.JSX.Element {
 
   const [resendStarting, setResendStarting] = useState(false);
 
-  const fetchResendLatestJob = async (campaignId: string) => {
-    try {
-      const res = await apiFetch(`/resend-scan/campaigns/${campaignId}/jobs`);
-      if (!isCurrentCampaign(campaignId)) return;
-      if (!res.ok) { setResendLatestJob(null); setResendJobHistory([]); return; }
-      const jobs = (await res.json()) as ResendScanJobView[];
-      if (!isCurrentCampaign(campaignId)) return;
-      const { banner, history } = splitResendJobs(jobs);
-      setResendLatestJob(banner);
-      setResendJobHistory(history);
-    } catch {
-      /* avviso facoltativo: nessun errore a video */
-    }
-  };
 
   const handleStartResend = async () => {
     if (!selectedCampaignId) return;
@@ -1916,48 +1847,6 @@ export function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- navigate/setter letti dal render corrente; il trigger sono job e attesa
   }, [enrichment.enrichJobs, enrichment.enrichAwaitingConversionJobId]);
 
-  const fetchCampaignDetail = async (id: string, epoch: number = navEpoch.current) => {
-    setLoadingCampaignDetail(true);
-    setDetailError(null);
-    try {
-      const res = await apiFetch(`/campaigns/${id}`);
-      if (res.status === 404) {
-        // Bozza di un altro operatore (o campagna eliminata): torna all'elenco,
-        // solo se l'operatore è ancora dove ha chiesto il dettaglio (epoca).
-        if (!isCurrentCampaign(id) || navEpoch.current !== epoch) return;
-        setDetailError(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
-        alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
-        navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
-        void fetchCampaigns();
-        return;
-      }
-      if (!res.ok) throw new Error('Impossibile caricare il dettaglio della campagna.');
-      const data = await res.json();
-      patchCampaign({ ...data, id });
-      if (!isCurrentCampaign(id)) return;
-      setCampaign(data);
-      if (data.status === 'checking_inad') {
-        fetchInadStatus(id);
-      }
-    } catch (err) {
-      if (err instanceof ApiAuthError || !isCurrentCampaign(id)) return;
-      setDetailError(errorMessage(err));
-    } finally {
-      if (isCurrentCampaign(id)) setLoadingCampaignDetail(false);
-    }
-  };
-
-  const fetchPendingPecReview = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/pending-pec-review`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setPendingPecReview(data.recipients ?? []);
-    } catch {
-      // best-effort, stesso principio del polling di dettaglio campagna
-    }
-  };
 
   const handleResolvePecReview = async (campaignId: string, recipientId: string, useFoundAddress: boolean) => {
     setPecReviewResolving(recipientId);
@@ -1981,71 +1870,7 @@ export function App(): React.JSX.Element {
     }
   };
 
-  interface InadStatusBatch {
-    id: string;
-    recipientCount: number;
-    done: boolean;
-    state: string | null;
-    error: string | null;
-  }
-  interface InadStatusInfo {
-    requestedAt: string | null;
-    totalBatches: number;
-    completedBatches: number;
-    batches: InadStatusBatch[];
-    pivaTotal: number;
-    pivaCompleted: number;
-  }
 
-  const [inadStatusInfo, setInadStatusInfo] = useState<InadStatusInfo | null>(null);
-  const [loadingInadStatus, setLoadingInadStatus] = useState<boolean>(false);
-
-  const fetchInadStatus = async (campaignId: string): Promise<InadStatusInfo | null> => {
-    setLoadingInadStatus(true);
-    try {
-      const res = await apiFetch(`/campaigns/${campaignId}/inad-check/status`);
-      if (!res.ok) return null;
-      const data: InadStatusInfo = await res.json();
-      setInadStatusInfo(data);
-      return data;
-    } catch {
-      return null;
-    } finally {
-      setLoadingInadStatus(false);
-    }
-  };
-
-  const fetchFailureGroups = async (campaignId: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${campaignId}/failures/by-reason`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(campaignId)) return;
-      setFailureGroups(data);
-    } catch {
-      // Non bloccante.
-    }
-  };
-
-  const refreshCampaignAllDetails = async (id: string) => {
-    await Promise.all([
-      fetchCampaignDetail(id),
-      fetchCampaigns(),
-      fetchFailureGroups(id),
-      fetchChannelBreakdown(id),
-      fetchEffectiveChannelBreakdown(id),
-      fetchCampaignSendStageCounts(id),
-      fetchSendStatusBreakdown(id),
-      fetchPostalStatusBreakdown(id),
-      fetchPostalDeliveryStatusBreakdown(id),
-      fetchMaggioliSummary(id),
-      fetchCampaignCost(id),
-      fetchCampaignCostSavings(id),
-      fetchCampaignPaymentTotal(id),
-      fetchDownloadCombinationStats(id),
-      fetchRecipientsFilterOptions(id),
-    ]);
-  };
 
   // group null = tutti i destinatari falliti, qualunque sia il motivo.
   const handleRetryGroup = async (group: { errorMessage: string; count: number; recipientIds: string[] } | null) => {
@@ -2077,27 +1902,6 @@ export function App(): React.JSX.Element {
     }
   };
 
-  // Polling stato job async — si ferma da solo a DONE/FAILED, poi aggiorna
-  // una volta i pannelli campagna (stesso pattern verifica bulk App IO/INAD).
-  useEffect(() => {
-    if (!retryBulkJobId) return;
-    if (retryBulkStatus?.status === 'done' || retryBulkStatus?.status === 'failed') return;
-    const timer = setInterval(async () => {
-      try {
-        const res = await apiFetch(`/campaigns/${selectedCampaignId}/recipients/retry-bulk/${retryBulkJobId}`);
-        const data = await res.json();
-        setRetryBulkStatus(data);
-        if (data.status === 'done' || data.status === 'failed') {
-          setRetryingGroup(null);
-          if (selectedCampaignId) await refreshCampaignAllDetails(selectedCampaignId);
-        }
-      } catch {
-        // errore transitorio di polling: riprova al giro successivo
-      }
-    }, 2000);
-    return () => clearInterval(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch*/apiFetch non memoizzate: in deps rifarebbero la richiesta a ogni render; il trigger sono i valori elencati
-  }, [retryBulkJobId, retryBulkStatus?.status, selectedCampaignId]);
 
 
   const recipientsActiveFilterCount = [
@@ -4201,26 +4005,6 @@ export function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per token; navigate legge ruolo e route dai ref aggiornati
   }, [token]);
 
-  // Tutti i dati del dettaglio campagna (chiamato da loadCampaignDetail).
-  // Ogni fetch scrive solo se la campagna è ancora quella aperta
-  // (isCurrentCampaign); il rinvio su 404 controlla anche l'epoca.
-  const fetchCampaignData = async (id: string, epoch: number): Promise<void> => {
-    void fetchResendLatestJob(id);
-    fetchFailureGroups(id);
-    fetchChannelBreakdown(id);
-    fetchEffectiveChannelBreakdown(id);
-    fetchCampaignSendStageCounts(id);
-    fetchSendStatusBreakdown(id);
-    fetchPostalStatusBreakdown(id);
-    fetchPostalDeliveryStatusBreakdown(id);
-    fetchMaggioliSummary(id);
-    fetchCampaignCost(id);
-    fetchCampaignCostSavings(id);
-    fetchCampaignPaymentTotal(id);
-    fetchDownloadCombinationStats(id);
-    fetchRecipientsFilterOptions(id);
-    await fetchCampaignDetail(id, epoch);
-  };
 
   // Dettaglio campagna: carica a ogni ingresso sulla route (clic, Indietro/
   // Avanti, refresh, link diretto dopo il login). Guardia idempotente contro la
@@ -4371,128 +4155,7 @@ export function App(): React.JSX.Element {
     return list;
   };
 
-  const fetchChannelBreakdown = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/channel-stats`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setChannelBreakdown(data.breakdown);
-    } catch {
-      // Non bloccante: la pagina dettaglio resta usabile senza il breakdown.
-    }
-  };
 
-  const fetchEffectiveChannelBreakdown = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/effective-channel-stats`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setEffectiveChannelBreakdown(data.breakdown);
-    } catch {
-      // Non bloccante: la pagina dettaglio resta usabile senza il breakdown.
-    }
-  };
-
-  const fetchCampaignSendStageCounts = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/send-stage-counts`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setCampaignSendStageCounts(data);
-    } catch {
-      // Non bloccante: il dettaglio campagna resta usabile senza la barra a stadi.
-    }
-  };
-
-  const fetchSendStatusBreakdown = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/send-status-breakdown`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setSendStatusBreakdown(data);
-    } catch {
-      // Non bloccante: il dettaglio campagna resta usabile senza la barra.
-    }
-  };
-
-  // Mai nel polling da 5 s: ricalcola gli esiti di tutta la campagna.
-  const fetchMaggioliSummary = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/maggioli-export-summary`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setMaggioliSummary(data);
-    } catch {
-      // Non bloccante: senza riepilogo il bottone non compare.
-    }
-  };
-
-  const fetchPostalStatusBreakdown = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/postal-status-breakdown`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setPostalStatusBreakdown(data);
-    } catch {
-      // Non bloccante: il dettaglio campagna resta usabile senza la barra.
-    }
-  };
-
-  const fetchPostalDeliveryStatusBreakdown = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/postal-delivery-status-breakdown`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setPostalDeliveryStatusBreakdown(data);
-    } catch {
-      // Non bloccante: il dettaglio campagna resta usabile senza la barra.
-    }
-  };
-
-  const fetchCampaignCost = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/cost`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setCampaignCost(data);
-    } catch {
-      // Non bloccante: il dettaglio campagna resta usabile senza il costo.
-    }
-  };
-
-  const fetchCampaignCostSavings = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/cost-savings`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setCampaignCostSavings(data);
-    } catch {
-      // Non bloccante: il dettaglio campagna resta usabile senza il risparmio.
-    }
-  };
-
-  const fetchCampaignPaymentTotal = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/payment-total`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setCampaignPaymentTotal(data);
-    } catch {
-      // Non bloccante: il dettaglio campagna resta usabile senza il totale PagoPA.
-    }
-  };
-
-  const RECIPIENTS_PAGE_SIZE = 50;
 
   const handlePageChange = (newPage: number) => {
     setRecipientsPageNum(newPage);
@@ -4535,66 +4198,6 @@ export function App(): React.JSX.Element {
     }
   };
 
-  const fetchRecipientsPage = async (
-    campaignId: string,
-    page: number = recipientsPageNum,
-    search: string = recipientsSearch,
-    statusFilter: string = recipientsStatusFilter,
-    deliveryStatusFilter: string = recipientsDeliveryStatusFilter,
-    tagsFilter: string[] = recipientsTagsFilter,
-    downloadFilter: string = recipientsDownloadFilter,
-    postalDeliveryStatusFilter: string = recipientsPostalDeliveryStatusFilter,
-    sortBy: string = recipientsSortBy,
-    sortDir: string = recipientsSortDir,
-    downloadChannelFilter: string = recipientsDownloadChannelFilter,
-    resentFilter: string = recipientsResentFilter,
-  ) => {
-    try {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(RECIPIENTS_PAGE_SIZE) });
-      if (search.trim()) params.set('search', search.trim());
-      if (statusFilter) params.set('status', statusFilter);
-      if (deliveryStatusFilter) params.set('deliveryStatus', deliveryStatusFilter);
-      if (postalDeliveryStatusFilter) params.set('postalDeliveryStatus', postalDeliveryStatusFilter);
-      if (tagsFilter.length > 0) params.set('tags', tagsFilter.join(','));
-      if (downloadFilter) params.set('hasDownload', downloadFilter);
-      if (downloadChannelFilter) params.set('downloadChannels', downloadChannelFilter);
-      if (resentFilter) params.set('resent', resentFilter);
-      if (sortBy) params.set('sortBy', sortBy);
-      if (sortDir) params.set('sortDir', sortDir);
-      const res = await apiFetch(`/campaigns/${campaignId}/stats/recipients?${params.toString()}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(campaignId)) return;
-      setRecipientsPage(data);
-    } catch {
-      // Non bloccante: la tabella resta sullo stato precedente.
-    }
-  };
-
-  const fetchRecipientsFilterOptions = async (campaignId: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${campaignId}/stats/recipients/filter-options`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(campaignId)) return;
-      setRecipientsFilterOptions(data);
-    } catch {
-      // Non bloccante: le select filtro restano vuote.
-    }
-  };
-
-  const fetchDownloadCombinationStats = async (id: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${id}/download-combination-stats`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!isCurrentCampaign(id)) return;
-      setDownloadCombinations(data.combinations && data.combinations.length > 0 ? data.combinations : null);
-      setPostalNoDigitalDownloaded(data.postalNoDigitalDownloaded ?? 0);
-    } catch {
-      // Non bloccante.
-    }
-  };
 
   const handleLaunchCampaign = async () => {
     if (!campaign) return;
