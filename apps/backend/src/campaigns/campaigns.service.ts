@@ -396,6 +396,7 @@ export class CampaignsService {
     description: string | null;
     channelType: Campaign['channelType'];
     channelConfig: Record<string, unknown>;
+    status: Campaign['status'];
     isLegalValue: boolean;
   }> {
     const campaign = await this.campaignRepo.findOneBy({ id });
@@ -405,6 +406,7 @@ export class CampaignsService {
       description: campaign.description,
       channelType: campaign.channelType,
       channelConfig: campaign.channelConfig,
+      status: campaign.status,
       isLegalValue: campaign.isLegalValue,
     };
   }
