@@ -34,7 +34,6 @@ import {
   ChevronDown, PenLine, FileSearch,
 } from 'lucide-react';
 
-const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile';
 /** Righe per pagina del Registro Attività. */
 const AUDIT_PAGE_SIZE = 25;
 
@@ -59,6 +58,7 @@ import {
   formatExternalErrorMessage, isValidEmailFormat, resolvePostalContract, isJwtExpired,
   DEFAULT_BRAND_NAME,
 } from './format';
+import { useCampaignsStore, type PhysicalAddressConfigColumns, type WizMapping, type AppIoCoDeliveryMode, type CampaignChannelConfig, type Campaign, CAMPAIGN_NOT_ACCESSIBLE_MESSAGE } from './stores/campaigns';
 import { useViewMemory } from './stores/view-memory';
 import { ChannelBadge, StatusBadge, SendStatusBadge, SendStatusSinceCell, PostalDeliveryStatusBadge } from './ui/badges';
 
@@ -117,15 +117,6 @@ const EFFECTIVE_CHANNEL_COLORS: Record<string, string> = Object.fromEntries(
 
 type StatusMeta = { label: string; badge: string; icon: React.ComponentType<{ className?: string; size?: number }> };
 
-// Colonne CSV mappate su channelConfig.physicalAddressConfig (POSTAL/SEND).
-type PhysicalAddressConfigColumns = {
-  addressColumn?: string;
-  municipalityColumn?: string;
-  zipColumn?: string;
-  provinceColumn?: string;
-  countryColumn?: string;
-};
-
 /** Stato di un motore di invio per canale (GET admin/engines). */
 interface EngineStatus {
   channel: string;
@@ -137,73 +128,6 @@ interface EngineStatus {
 
 /** Comune ANPR: alcune risposte usano nomi diversi per la sigla provincia. */
 type ComuneProvinciaAlt = { siglaProvincia?: string; provincia?: string };
-
-/** Mappatura colonne CSV → campi del destinatario (passo 3 del wizard). */
-type WizMapping = {
-  codice_fiscale: string;
-  full_name: string;
-  full_name_2: string;
-  email: string;
-  pec: string;
-  subject: string;
-  externalId: string;
-};
-
-type AppIoCoDeliveryMode = 'none' | 'parallel' | 'exclusive';
-
-/**
- * `channelConfig` della campagna come lo legge il frontend: i campi noti sono tipizzati,
- * gli altri (scritti dal backend o da versioni precedenti) restano `unknown`.
- */
-interface CampaignChannelConfig {
-  [key: string]: unknown;
-  wizSingleMode?: boolean;
-  wizStep?: number;
-  wizCsvFilename?: string;
-  wizCsvHasHeaders?: boolean;
-  subject?: string;
-  body?: string;
-  postalServiceType?: string;
-  protocolla?: boolean;
-  taxonomyCode?: string;
-  physicalCommunicationType?: 'AR_REGISTERED_LETTER' | 'REGISTERED_LETTER_890';
-  postalReturnReceipt?: boolean;
-  postalColorPrint?: boolean;
-  postalDuplex?: boolean;
-  postalAgolTipoNotificante?: 'NonUtilizzato' | 'UfficialeGiudiziario' | 'Procuratore' | 'ParteIstante';
-  postalAgolSecondoTentativo?: 'NonRichiedere' | 'Concordato' | 'Automatico';
-  postalAgolNomeNotificante?: string;
-  postalAgolNumeroCronologico?: string;
-  postalIdCoverPage?: string;
-  postalCodiceContratto?: string;
-  userDataColumn?: string;
-  mailConfigId?: string;
-  pecReserveMailConfigId?: string;
-  physicalAddressConfig?: PhysicalAddressConfigColumns & { enabled?: boolean };
-  paymentConfig?: {
-    enabled?: boolean;
-    amountColumn?: string;
-    amountType?: 'cents' | 'euro';
-    noticeNumberColumn?: string;
-    dueDateColumn?: string;
-    payeeFiscalCodeType?: 'static' | 'column';
-    payeeFiscalCodeStatic?: string;
-    payeeFiscalCodeColumn?: string;
-  };
-  secondaryChannels?: Array<{
-    channel?: string;
-    ioServiceId?: string;
-    mode?: AppIoCoDeliveryMode;
-    subjectOverride?: string;
-    bodyOverride?: string;
-  }>;
-  appIo?: { ioServiceId?: string; mode?: AppIoCoDeliveryMode };
-  serviceId?: string;
-  ioServiceId?: string;
-  csvMapping?: WizMapping;
-  attachments?: Array<{ key: string; label: string; labelColumn?: string }>;
-  contentHistory?: Array<{ changedAt: string; changedBy: string; subject?: string | null; body?: string | null }>;
-}
 
 function ChannelStatusBar({ breakdown, meta, pendingLabel, colorMap }: { breakdown: Array<{ status: string | null; count: number }>; meta: Record<string, StatusMeta>; pendingLabel: string; colorMap?: Record<string, string> }): React.JSX.Element {
   const total = breakdown.reduce((sum, b) => sum + b.count, 0);
@@ -1081,45 +1005,6 @@ function groupEnrichWarningsByCategory(
 // reale — rimosso invece di lasciarlo come dead code (audit ESLint
 // 2026-09-06, bug corretto nel backend).
 
-interface Campaign {
-  id: string;
-  name: string;
-  description: string | null;
-  status: 'draft' | 'queued' | 'checking_inad' | 'running' | 'completed' | 'failed' | 'cancelled';
-  channelType: 'PEC' | 'EMAIL' | 'APP_IO' | 'SEND' | 'POSTAL';
-  channelConfig: CampaignChannelConfig;
-  createdBy: string;
-  createdByDisplayName?: string;
-  // Calcolati dal backend (dettaglio campagna): chi può aprire gli allegati
-  // e il firmatario indicato per le bozze SEND.
-  canReadAttachments?: boolean;
-  signerUsername?: string | null;
-  signerDisplayName?: string | null;
-  // Solo elenco (findAll), bozze SEND: esito dell'ultima verifica firme.
-  signatureState?: 'awaiting' | 'signed' | null;
-  totalRecipients: number;
-  sentCount: number;
-  failedCount: number;
-  createdAt: string;
-  updatedAt: string;
-  isTest: boolean;
-  isLegalValue?: boolean;
-  parentCampaignId: string | null;
-  groupId?: string | null;
-  recipients?: Recipient[];
-  attachmentExpiresAt?: string | null;
-  // Presenti SOLO sulla riga sintetica generata da aggregateCampaignGroups()
-  // per un gruppo multicanale — mai su una Campaign reale dal backend.
-  isGroupAggregate?: boolean;
-  groupMemberIds?: string[];
-  groupChannels?: Array<'PEC' | 'EMAIL' | 'APP_IO' | 'SEND' | 'POSTAL'>;
-  // Membro reale che determina lo stato mostrato (worstStatus): target di
-  // Riprendi/Elimina sulla riga aggregata. Mai l'id della riga (= primo
-  // membro creato), che con stato "draft" aggregato puntava a una campagna
-  // già completata.
-  groupActionMember?: Campaign;
-}
-
 // Stato mostrato in elenco: una bozza SEND diventa "In attesa di firma" /
 // "Firmata, pronta" in base all'ultima verifica firme. Mai usato per la
 // logica (Riprendi/Elimina/lancio guardano sempre `status`).
@@ -1135,37 +1020,6 @@ const CAMPAIGN_TAXONOMY_NONE = '__none__';
 /** Chiave del filtro tassonomia in Lista Campagne (solo campagne SEND). */
 function campaignTaxonomyKey(c: Pick<Campaign, 'channelConfig'>): string {
   return c.channelConfig?.taxonomyCode || CAMPAIGN_TAXONOMY_NONE;
-}
-
-interface Recipient {
-  id: string;
-  codiceFiscale: string;
-  fullName: string | null;
-  email: string | null;
-  pec: string | null;
-  status: 'pending' | 'queued' | 'sent' | 'failed' | 'skipped';
-  createdAt: string;
-  extraData?: Record<string, unknown>;
-  attempts?: Array<{
-    id: string;
-    channelType: string;
-    status: string;
-    responsePayload?: Record<string, unknown> | null;
-    errorMessage?: string | null;
-    attemptNumber: number;
-    iun?: string | null;
-    sendStatus?: string | null;
-    sendStatusUpdatedAt?: string | null;
-    postalStatus?: string | null;
-    postalStatusUpdatedAt?: string | null;
-    postalDeliveryStatus?: string | null;
-    postalDeliveryCode?: number | null;
-    postalDeliveryDate?: string | null;
-    postalAcceptanceId?: string | null;
-    protocolNumber?: number | null;
-    protocolYear?: number | null;
-    protocolledAt?: string | null;
-  }>;
 }
 
 const EMPTY_MAIL_CONFIG: Omit<MailConfigItem, 'id' | 'testedAt' | 'active'> = {
@@ -2140,10 +1994,10 @@ export function App(): React.JSX.Element {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
 
-  // Campaign list and loading
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [loadingCampaigns, setLoadingCampaigns] = useState(false);
-  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const campaignsStore = useCampaignsStore({ apiFetch });
+  const {
+    campaigns, loadingCampaigns, dashboardError, fetchCampaigns, patchCampaign,
+  } = campaignsStore;
 
   const [, setInitialVersion] = useState<string | null>(null);
   const [newVersionAvailable, setNewVersionAvailable] = useState<string | null>(null);
@@ -4306,22 +4160,6 @@ export function App(): React.JSX.Element {
     }
   };
 
-  const fetchCampaigns = async () => {
-    setLoadingCampaigns(true);
-    setDashboardError(null);
-    try {
-      // 401: apiFetch torna al login (ApiAuthError, nessun errore a video)
-      const res = await apiFetch(`/campaigns`);
-      if (!res.ok) throw new Error('Impossibile caricare le campagne.');
-      const data = await res.json();
-      setCampaigns(data);
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) setDashboardError(errorMessage(err));
-    } finally {
-      setLoadingCampaigns(false);
-    }
-  };
-
   const fetchAuditLogs = async (page = 1, search = '') => {
     setAuditLoading(true);
     try {
@@ -4362,7 +4200,7 @@ export function App(): React.JSX.Element {
       }
       if (!res.ok) throw new Error('Impossibile caricare il dettaglio della campagna.');
       const data = await res.json();
-      setCampaigns((prev) => prev.map((c) => (c.id === id ? { ...c, ...data } : c)));
+      patchCampaign({ ...data, id });
       if (!isCurrentCampaign(id)) return;
       setCampaign(data);
       if (data.status === 'checking_inad') {
@@ -10023,12 +9861,12 @@ export function App(): React.JSX.Element {
     token, role, username, displayName, canUsePostal, canSelectPostal, handleLogout, apiFetch,
     route, view, navigate, linkProps, currentRoute, captureEpoch,
     brandName, brandLogoUrl, brandSubtitle, backendStatus, appVersion, isLdapMock, sendIunLookup,
-    openGuida, guidaLink, config, memory,
+    openGuida, guidaLink, config, campaignsStore, memory,
   }), [
     token, role, username, displayName, canUsePostal, canSelectPostal, handleLogout, apiFetch,
     route, view, navigate, linkProps, currentRoute, captureEpoch,
     brandName, brandLogoUrl, brandSubtitle, backendStatus, appVersion, isLdapMock, sendIunLookup,
-    openGuida, guidaLink, config, memory,
+    openGuida, guidaLink, config, campaignsStore, memory,
   ]);
 
   // Render Guest Login View
