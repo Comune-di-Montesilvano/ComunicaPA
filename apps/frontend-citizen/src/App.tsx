@@ -961,8 +961,13 @@ export function App(): React.JSX.Element {
                       className={`btn-filter-toggle ${hasActiveFilters ? 'active' : ''}`}
                       onClick={() => setShowAdvancedFilters((o) => !o)}
                       title="Filtri avanzati"
+                      aria-label="Filtri avanzati"
+                      aria-expanded={showAdvancedFilters}
                     >
-                      <i className="fas fa-sliders-h" aria-hidden="true"></i>
+                      <span className={`icon-swap ${showAdvancedFilters ? 'is-swapped' : ''}`}>
+                        <i className="fas fa-sliders-h icon-a" aria-hidden="true"></i>
+                        <i className="fas fa-times icon-b" aria-hidden="true"></i>
+                      </span>
                     </button>
                   </div>
 

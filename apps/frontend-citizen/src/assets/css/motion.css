@@ -129,6 +129,50 @@
 .sk-title { width: 60%; height: 14px; }
 .sk-text  { width: 85%; }
 
+/* ---------- Login (regola 5) ---------- */
+.login-card {
+  animation: mo-reveal-down var(--motion-enter) var(--ease-out) backwards;
+}
+.login-card-body > * {
+  animation: mo-pop-in var(--motion-base) var(--ease-out) backwards;
+}
+.login-card-body > *:nth-child(1) { animation-delay: 120ms; }
+.login-card-body > *:nth-child(2) { animation-delay: 160ms; }
+.login-card-body > *:nth-child(n+3) { animation-delay: 200ms; }
+
+/* ---------- Menu utente e filtri (regole 3, 6) ---------- */
+.fo-user-dropdown {
+  transform-origin: top right;
+  animation: mo-pop-in var(--motion-base) var(--ease-out) backwards;
+}
+.advanced-filters-popover {
+  transform-origin: top center;
+  animation: mo-pop-in var(--motion-base) var(--ease-out) backwards;
+}
+.fo-user-btn .chev { transition: transform var(--motion-base) var(--ease-out); }
+.fo-user-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+
+/* ---------- Bersagli grandi e vicini (regola 8) ---------- */
+@media (max-width: 920px) {
+  .webmail-detail-header .notif-back-btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 48px;
+    font-size: 16px;
+  }
+}
+@media (pointer: coarse) {
+  .tile-btn,
+  .search-input-container .btn-filter-toggle,
+  .fo-user-btn,
+  .main-nav .nav-item,
+  .notif-back-btn,
+  .fo-user-dropdown button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
