@@ -99,6 +99,11 @@ export const POSTAL_DELIVERY_STATUS_META: Record<string, { label: string; badge:
   'In giacenza': { label: 'In giacenza', badge: 'bg-warning-subtle text-warning-emphasis border', icon: Clock },
 };
 
+// "Stato SEND dal": data di PN da cui vale lo stato attuale (storico stati),
+// non il momento in cui il nostro sync l'ha letto; gli eventi del percorso
+// dentro lo stesso stato non la spostano. Ultimo controllo nel tooltip.
+export const SEND_STATUS_SINCE_TITLE = "Da quando la notifica è nello stato SEND attuale, secondo SEND. Gli eventi del percorso dentro lo stesso stato (es. stampa della raccomandata) non cambiano questa data. Passa il mouse sulla data per l'ultimo controllo su SEND";
+
 export function sendLastCheckedLabel(at?: string | null): string {
   return at ? `Ultimo controllo su SEND: ${new Date(at).toLocaleString('it-IT')}` : 'Non ancora ricontrollata su SEND';
 }

@@ -86,6 +86,20 @@ export interface AppContextValue {
   domicileVerif: DomicileVerificationStore;
 }
 
+/** Dettaglio Notifica (pannello di NotificationDetailProvider). */
+export interface NotificationDetailApi {
+  /** Apre il pannello e carica il dettaglio del destinatario. Identità stabile. */
+  openNotificationDetail(recipientId: string): void;
+}
+
+export const NotificationDetailContext = createContext<NotificationDetailApi | null>(null);
+
+export function useNotificationDetail(): NotificationDetailApi {
+  const ctx = useContext(NotificationDetailContext);
+  if (!ctx) throw new Error('useNotificationDetail() fuori da <NotificationDetailProvider>');
+  return ctx;
+}
+
 export const AppContext = createContext<AppContextValue | null>(null);
 
 export function useApp(): AppContextValue {
