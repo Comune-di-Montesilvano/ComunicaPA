@@ -1,7 +1,3 @@
-/* eslint-disable react-hooks/refs, react-hooks/immutability -- pattern già
-   presenti prima dello split (fetch* dichiarate dopo gli effetti che le usano, ref passati nel render,
-   Date.now() in funzioni async del componente), mai segnalati finché App conteneva Impostazioni: il
-   React Compiler non analizzava il componente. Da togliere quando le viste rimaste escono da App. */
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { SendIunLookupView } from './components/send-iun-lookup/SendIunLookupView';
 import { ResendScanView } from './components/resend-scan/ResendScanView';
@@ -54,6 +50,7 @@ export function App(): React.JSX.Element {
   // aggiornato nel primo layout effect di App, prima di qualunque altro).
   const tokenRef = useRef(token);
   useLayoutEffect(() => { tokenRef.current = token; }, [token]);
+  // eslint-disable-next-line react-hooks/refs, react-hooks/immutability -- ref e handleLogout letti solo alla chiamata di apiFetch, mai nel render
   const [apiFetch] = useState<ApiFetch>(() => createApiFetch(() => tokenRef.current, () => handleLogout('expired')));
   // Configurazione SALVATA (shell e viste fuori da Impostazioni): i moduli di
   // Impostazioni restano stato proprio e la aggiornano solo dopo un salvataggio.
@@ -87,32 +84,13 @@ export function App(): React.JSX.Element {
   // Vista "Esito reinvio": il job viene dall'indirizzo (refresh, Indietro/Avanti).
   const resendJobId = route.view === 'reinvio-esito' ? route.resendJobId : null;
 
-  const openGuida = useLatestCallback((anchor?: string) => {
-    const target: Route = { view: 'guida', guidaAnchor: anchor || null };
-    // Stessa ancora già aperta: la route non cambia, si riporta la sezione in vista.
-    if (anchor && routeKey(routeRef.current) === routeKey(target)) {
-      document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
-      return;
-    }
-    navigate(target);
-  });
-
-  const guidaLink = useCallback((anchor: string) => (
-    <a
-      className="btn btn-link btn-sm p-0 ms-2 align-baseline text-decoration-none"
-      title="Apri la guida su questo argomento"
-      href={routeToPath({ view: 'guida', guidaAnchor: anchor || null })}
-      onClick={(e) => { if (!isPlainClick(e)) return; e.preventDefault(); openGuida(anchor); }}
-    >
-      <HelpCircle size={14} className="me-1" />Guida
-    </a>
-  ), [openGuida]);
   // Dettaglio campagna aperto: stato in store, vivo anche fuori dalla vista.
   const campaignsStore = useCampaignsStore({ apiFetch });
   const { fetchCampaigns, patchCampaign } = campaignsStore;
   const detail = useCampaignDetailStore({
     apiFetch,
     token,
+    // eslint-disable-next-line react-hooks/immutability -- ciclo store↔navigate: chiamata solo da handler/effetti, a navigate già dichiarata
     navigate: (target, opts) => navigate(target, opts),
     navEpoch,
     fetchCampaigns,
@@ -549,6 +527,27 @@ export function App(): React.JSX.Element {
     }
   });
 
+  const openGuida = useLatestCallback((anchor?: string) => {
+    const target: Route = { view: 'guida', guidaAnchor: anchor || null };
+    // Stessa ancora già aperta: la route non cambia, si riporta la sezione in vista.
+    if (anchor && routeKey(routeRef.current) === routeKey(target)) {
+      document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    navigate(target);
+  });
+
+  const guidaLink = useCallback((anchor: string) => (
+    <a
+      className="btn btn-link btn-sm p-0 ms-2 align-baseline text-decoration-none"
+      title="Apri la guida su questo argomento"
+      href={routeToPath({ view: 'guida', guidaAnchor: anchor || null })}
+      onClick={(e) => { if (!isPlainClick(e)) return; e.preventDefault(); openGuida(anchor); }}
+    >
+      <HelpCircle size={14} className="me-1" />Guida
+    </a>
+  ), [openGuida]);
+
   // Indietro/Avanti: solo route dall'indirizzo + epoca, nessuno stato dalla closure.
   useEffect(() => {
     const history = browserHistory();
@@ -629,6 +628,7 @@ export function App(): React.JSX.Element {
 
   // Contesto per shell e viste: identità stabili per i callback, valore nuovo
   // solo quando cambia uno dei dati esposti.
+  // eslint-disable-next-line react-hooks/refs -- makeEpoch legge il ref solo dentro captureEpoch(), mai nel render
   const [{ captureEpoch }] = useState(() => makeEpoch(navEpoch));
   const currentRoute = useCallback(() => routeRef.current, []);
   const appCtx = useMemo<AppContextValue>(() => ({
