@@ -52,7 +52,7 @@ const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile'
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
 import { pathToRoute, routeKey, routeToPath, type Route, type SettingsTab, type View } from './routes';
-import { browserHistory, resolveNavigation, type NavContext, type NavIntent, type NavOrigin } from './navigation';
+import { browserHistory, resolveNavigation, shouldResetWizardOnEntry, type NavContext, type NavIntent, type NavOrigin } from './navigation';
 import { GUIDA_URL, GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO, GUIDA_DATE_TERMINI, guidaSections } from './guida';
 import { pickWizardMailConfigId, coDeliveryModeWithServices } from './wizard-defaults';
 import { errorMessage } from './error-message';
@@ -1673,6 +1673,15 @@ export function App(): React.JSX.Element {
   // flusso asincrono che naviga dopo un await (es. 404 dopo navigate verso la
   // bozza) non deve confrontarsi con la route vecchia della sua closure.
   const routeRef = useRef<Route>(route);
+  // Epoca al momento della richiesta di conversione Arricchimento → bozza:
+  // alla fine della conversione si apre la bozza solo se è ancora la stessa.
+  const enrichConversionEpochRef = useRef(0);
+  // Route derivate per gli effetti di caricamento per vista (Task 5).
+  const detailRouteId = route.view === 'campaign-detail' ? route.campaignId : null;
+  const draftRouteId = route.view === 'invio-massivo-wizard' && route.draftId ? route.draftId : null;
+  const newWizardRouteMode = route.view === 'invio-massivo-wizard' && 'wizardMode' in route ? route.wizardMode : null;
+  // Vista "Esito reinvio": il job viene dall'indirizzo (refresh, Indietro/Avanti).
+  const resendJobId = route.view === 'reinvio-esito' ? route.resendJobId : null;
 
   // Guida operatori (public/guida/guida.md): scaricata alla prima apertura
   // della vista, poi tenuta in memoria. guidaAnchor = sezione da mostrare
@@ -1737,7 +1746,7 @@ export function App(): React.JSX.Element {
     </button>
   );
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
-  // Campagna aperta, aggiornata in modo sincrono da handleCampaignClick: i
+  // Campagna aperta, aggiornata in modo sincrono da loadCampaignDetail: i
   // fetch del dettaglio la confrontano prima di scrivere lo state. Bug reale:
   // passando da una campagna all'altra, una risposta in ritardo della
   // precedente sovrascriveva i contatori (es. Discrepanze GlobalCom/Poste e
@@ -2761,6 +2770,8 @@ export function App(): React.JSX.Element {
   const [wizAppIoSubjectOverride, setWizAppIoSubjectOverride] = useState('');
   const [wizAppIoBodyOverride, setWizAppIoBodyOverride] = useState('');
   const [wizCampaignId, setWizCampaignId] = useState<string | null>(null);
+  // Bozza in caricamento da /campagne/:id/bozza: segnaposto al posto del wizard.
+  const [wizLoadingDraft, setWizLoadingDraft] = useState(false);
   const [wizDraftSaving, setWizDraftSaving] = useState(false);
   const [wizMaxReachedStep, setWizMaxReachedStep] = useState(1);
   const [wizLastSyncedHeaders, setWizLastSyncedHeaders] = useState<string[] | null>(null);
@@ -3305,7 +3316,7 @@ export function App(): React.JSX.Element {
       if (isRunningStatus || (hasAsyncDeliveryTracking && (campaign.status === 'completed' || campaign.status === 'cancelled'))) {
         timer = setInterval(() => {
           fetchCampaignDetail(selectedCampaignId);
-          // Bug reale (confronto fatto tra i fetch di handleCampaignClick e
+          // Bug reale (confronto fatto tra i fetch di loadCampaignDetail e
           // questo polling): il commento sopra promette l'aggiornamento di
           // "pannelli di breakdown/statistiche", ma quasi NESSUNO di questi
           // pannelli era mai stato aggiunto qui — tutti restavano fermi allo
@@ -3700,7 +3711,6 @@ export function App(): React.JSX.Element {
 
   // Reinvio destinatari filtrati: verifica ANPR/Registro Imprese aperta nella
   // vista "reinvio-esito" e ultima verifica della campagna aperta (avviso nel dettaglio).
-  const [resendJobId, setResendJobId] = useState<string | null>(null);
   const [resendLatestJob, setResendLatestJob] = useState<ResendScanJobView | null>(null);
   const [resendJobHistory, setResendJobHistory] = useState<ResendScanJobView[]>([]);
   const [resendStarting, setResendStarting] = useState(false);
@@ -3718,10 +3728,6 @@ export function App(): React.JSX.Element {
     } catch {
       /* avviso facoltativo: nessun errore a video */
     }
-  };
-
-  const openResendJob = (jobId: string) => {
-    setResendJobId(jobId);
   };
 
   const handleStartResend = async () => {
@@ -3758,7 +3764,6 @@ export function App(): React.JSX.Element {
         alert(`Nel frattempo i destinatari filtrati sono cambiati: la verifica riguarda ${data.total} destinatari invece di ${data.expectedTotal}.`);
       }
       navigate({ view: 'reinvio-esito', resendJobId: data.jobId }, { origin: 'auto' });
-      openResendJob(data.jobId);
     } catch (err) {
       if (!(err instanceof ApiAuthError)) alert('Avvio della verifica non riuscito.');
     } finally {
@@ -4314,9 +4319,11 @@ export function App(): React.JSX.Element {
     if (!job) return;
     if (job.campaignConversionStatus === 'done' && job.campaignId) {
       setEnrichAwaitingConversionJobId(null);
-      // Navigava già da qui (via prefillWizardFrom); Task 5 aggiunge il controllo d'epoca.
+      // Navigava già da qui (via prefillWizardFrom). Solo se l'operatore non è
+      // andato altrove dopo la richiesta (epoca invariata): la bozza resta
+      // comunque raggiungibile da Lista Campagne. La carica l'effetto della bozza.
+      if (navEpoch.current !== enrichConversionEpochRef.current) return;
       navigate({ view: 'invio-massivo-wizard', draftId: job.campaignId }, { origin: 'auto' });
-      handleResumeDraft(job.campaignId);
     } else if (job.campaignConversionStatus === 'failed') {
       setEnrichAwaitingConversionJobId(null);
       alert(job.campaignConversionError || 'Creazione bozza campagna fallita');
@@ -4684,6 +4691,7 @@ export function App(): React.JSX.Element {
 
   const handleEnrichCreateCampaignConfirm = async () => {
     if (!token || !enrichCreateCampaignJobId || !enrichCampaignName.trim()) return;
+    const epoch = navEpoch.current;
     setEnrichCampaignSubmitting(true);
     setEnrichCampaignError(null);
     try {
@@ -4711,6 +4719,7 @@ export function App(): React.JSX.Element {
       // scrittura PDF) gira in background su coda, mai dentro questa
       // richiesta HTTP. La UI aspetta campaignConversionStatus via polling
       // (vedi useEffect enrichAwaitingConversionJobId più sotto).
+      enrichConversionEpochRef.current = epoch;
       setEnrichAwaitingConversionJobId(enrichCreateCampaignJobId);
       setEnrichCreateCampaignJobId(null);
       await fetchEnrichJobs();
@@ -4766,14 +4775,15 @@ export function App(): React.JSX.Element {
     }
   };
 
-  const fetchCampaignDetail = async (id: string) => {
+  const fetchCampaignDetail = async (id: string, epoch: number = navEpoch.current) => {
     setLoadingCampaignDetail(true);
     setDetailError(null);
     try {
       const res = await apiFetch(`/campaigns/${id}`);
       if (res.status === 404) {
-        // Bozza di un altro operatore (o campagna eliminata): torna all'elenco.
-        if (!isCurrentCampaign(id)) return;
+        // Bozza di un altro operatore (o campagna eliminata): torna all'elenco,
+        // solo se l'operatore è ancora dove ha chiesto il dettaglio (epoca).
+        if (!isCurrentCampaign(id) || navEpoch.current !== epoch) return;
         setDetailError(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
         alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
         navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
@@ -7346,6 +7356,177 @@ export function App(): React.JSX.Element {
     }
   };
 
+  // Applica al wizard il testo di un CSV (intestazioni, righe, mappature
+  // indovinate o salvate). Sincrona: loadDraft la chiama solo dopo aver
+  // ricontrollato l'epoca, senza await in mezzo alle scritture di stato.
+  const applyCsvText = (
+    text: string,
+    hasHeaders: boolean,
+    pendingMappingOverride?: typeof wizMapping | null,
+    pendingAttachmentsOverride?: Array<{ key: string; label: string }> | null,
+    pendingPhysicalAddressOverride?: PhysicalAddressConfigColumns | null
+  ): string[] => {
+    if (!text) return [];
+
+    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
+    if (lines.length === 0) return [];
+
+    const parseCsvLine = (line: string) => {
+      const result: string[] = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '"') {
+          inQuotes = !inQuotes;
+        } else if ((char === ',' || char === ';') && !inQuotes) {
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += char;
+        }
+      }
+      result.push(current.trim());
+      return result.map(col => col.replace(/^"(.*)"$/, '$1'));
+    };
+
+    let headers: string[] = [];
+    let parsedRows: Record<string, string>[];
+
+    if (hasHeaders) {
+      headers = parseCsvLine(lines[0]);
+      parsedRows = lines.slice(1).map(line => {
+        const cols = parseCsvLine(line);
+        const obj: Record<string, string> = {};
+        headers.forEach((h, idx) => {
+          obj[h] = cols[idx] || '';
+        });
+        if (cols.length !== headers.length) {
+          obj.__colMismatch = `Numero di colonne non corrisponde all'intestazione (attese ${headers.length}, trovate ${cols.length}): probabile virgola non quotata in un campo (es. nominativo/ragione sociale) — verificare il file sorgente`;
+        }
+        return obj;
+      });
+    } else {
+      const firstLineCols = parseCsvLine(lines[0]);
+      headers = firstLineCols.map((_, idx) => `Colonna ${idx + 1}`);
+      parsedRows = lines.map(line => {
+        const cols = parseCsvLine(line);
+        const obj: Record<string, string> = {};
+        headers.forEach((h, idx) => {
+          obj[h] = cols[idx] || '';
+        });
+        return obj;
+      });
+    }
+
+    setWizCsvHeaders(headers);
+    setWizCsvRows(parsedRows);
+
+    // Guess mapping
+    const newMapping = {
+      codice_fiscale: '',
+      full_name: '',
+      full_name_2: '',
+      email: '',
+      pec: '',
+      subject: '',
+      externalId: '',
+    };
+    headers.forEach(h => {
+      const hLower = h.toLowerCase().replace(/[\s_-]/g, '');
+      if (hLower === 'cf' || hLower === 'codicefiscale') newMapping.codice_fiscale = h;
+      else if (hLower === 'cognome' || hLower === 'nominativo' || hLower === 'fullname' || hLower === 'nomecompleto' || hLower === 'nome') {
+        if (!newMapping.full_name) {
+          newMapping.full_name = h;
+        } else {
+          newMapping.full_name_2 = h;
+        }
+      }
+      else if (hLower === 'email' || hLower === 'mail') newMapping.email = h;
+      else if (hLower === 'pec') newMapping.pec = h;
+      else if (hLower === 'externalid') newMapping.externalId = h;
+    });
+
+    // Guess colonne indirizzo postale (Arricchimento Tracciati produce sempre
+    // queste intestazioni fisse: indirizzo/cap/comune/provincia/stato_estero/allegato)
+    // e allegato, con lo stesso matching case/separatore-insensibile di sopra.
+    const newPhysicalAddress: PhysicalAddressConfigColumns = {
+      addressColumn: '',
+      municipalityColumn: '',
+      zipColumn: '',
+      provinceColumn: '',
+      countryColumn: '',
+    };
+    const guessedAttachments: Array<{ key: string; label: string }> = [];
+    headers.forEach(h => {
+      const hLower = h.toLowerCase().replace(/[\s_-]/g, '');
+      if (!newPhysicalAddress.addressColumn && (hLower === 'indirizzo' || hLower === 'indirizzo1' || hLower === 'via')) {
+        newPhysicalAddress.addressColumn = h;
+      } else if (!newPhysicalAddress.municipalityColumn && (hLower === 'comune' || hLower === 'citta' || hLower === 'città')) {
+        newPhysicalAddress.municipalityColumn = h;
+      } else if (!newPhysicalAddress.zipColumn && hLower === 'cap') {
+        newPhysicalAddress.zipColumn = h;
+      } else if (!newPhysicalAddress.provinceColumn && (hLower === 'provincia' || hLower === 'prov')) {
+        newPhysicalAddress.provinceColumn = h;
+      } else if (!newPhysicalAddress.countryColumn && (hLower === 'statoestero' || hLower === 'paese' || hLower === 'stato')) {
+        newPhysicalAddress.countryColumn = h;
+      } else if (guessedAttachments.length === 0 && hLower === 'allegato') {
+        guessedAttachments.push({ key: h, label: 'Documento' });
+      }
+    });
+
+    // Se stiamo duplicando/riprendendo una campagna e il CSV ricaricato ha le
+    // stesse colonne, riapplica la mappatura salvata invece dell'euristica
+    // generica (che potrebbe indovinare male o non indovinare affatto colonne
+    // con nomi non standard). Applicazione CAMPO PER CAMPO, non tutto-o-niente:
+    // se anche una sola colonna referenziata manca nel nuovo CSV, solo quel
+    // campo resta all'euristica/vuoto — gli altri campi già validi (es. email/pec
+    // mappate correttamente) non vanno persi solo perché una colonna diversa
+    // (es. un allegato) è stata rinominata o rimossa.
+    const effectivePendingMapping = pendingMappingOverride !== undefined ? pendingMappingOverride : wizPendingMapping;
+    if (effectivePendingMapping) {
+      (Object.keys(effectivePendingMapping) as Array<keyof typeof effectivePendingMapping>).forEach((field) => {
+        const col = effectivePendingMapping[field];
+        if (col && headers.includes(col)) {
+          newMapping[field] = col;
+        }
+      });
+      setWizPendingMapping(null);
+    }
+    setWizMapping(newMapping);
+
+    const effectivePendingAttachments = pendingAttachmentsOverride !== undefined ? pendingAttachmentsOverride : wizPendingAttachments;
+    if (effectivePendingAttachments) {
+      setWizAttachments(effectivePendingAttachments.filter(a => headers.includes(a.key)));
+    } else {
+      // Nessuna mappatura salvata da riapplicare: usa l'euristica (vuota se
+      // nessuna colonna "allegato" trovata, valorizzata per bozze Arricchimento).
+      setWizAttachments(guessedAttachments);
+    }
+    setWizPendingAttachments(null);
+
+    // Stessa logica campo-per-campo di wizMapping sopra, applicata alle colonne
+    // indirizzo postale: la mappatura salvata vince SOLO per i campi la cui
+    // colonna esiste ancora nel nuovo CSV, gli altri restano all'euristica.
+    const effectivePendingPhysicalAddress = pendingPhysicalAddressOverride !== undefined ? pendingPhysicalAddressOverride : wizPendingPhysicalAddressConfig;
+    if (effectivePendingPhysicalAddress) {
+      (Object.keys(effectivePendingPhysicalAddress) as Array<keyof PhysicalAddressConfigColumns>).forEach((field) => {
+        const col = effectivePendingPhysicalAddress[field];
+        if (col && headers.includes(col)) {
+          newPhysicalAddress[field] = col;
+        }
+      });
+      setWizPendingPhysicalAddressConfig(null);
+    }
+    setWizPostalAddressColumn(newPhysicalAddress.addressColumn || '');
+    setWizPostalMunicipalityColumn(newPhysicalAddress.municipalityColumn || '');
+    setWizPostalZipColumn(newPhysicalAddress.zipColumn || '');
+    setWizPostalProvinceColumn(newPhysicalAddress.provinceColumn || '');
+    setWizPostalCountryColumn(newPhysicalAddress.countryColumn || '');
+
+    return headers;
+  };
+
   const parseCsvFile = (
     file: File,
     hasHeaders: boolean,
@@ -7354,171 +7535,18 @@ export function App(): React.JSX.Element {
     pendingPhysicalAddressOverride?: PhysicalAddressConfigColumns | null
   ): Promise<string[]> => {
     return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      if (!text) { resolve([]); return; }
-
-      const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
-      if (lines.length === 0) { resolve([]); return; }
-
-      const parseCsvLine = (line: string) => {
-        const result: string[] = [];
-        let current = '';
-        let inQuotes = false;
-        for (let i = 0; i < line.length; i++) {
-          const char = line[i];
-          if (char === '"') {
-            inQuotes = !inQuotes;
-          } else if ((char === ',' || char === ';') && !inQuotes) {
-            result.push(current.trim());
-            current = '';
-          } else {
-            current += char;
-          }
-        }
-        result.push(current.trim());
-        return result.map(col => col.replace(/^"(.*)"$/, '$1'));
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        resolve(applyCsvText(
+          event.target?.result as string,
+          hasHeaders,
+          pendingMappingOverride,
+          pendingAttachmentsOverride,
+          pendingPhysicalAddressOverride,
+        ));
       };
-
-      let headers: string[] = [];
-      let parsedRows: Record<string, string>[];
-
-      if (hasHeaders) {
-        headers = parseCsvLine(lines[0]);
-        parsedRows = lines.slice(1).map(line => {
-          const cols = parseCsvLine(line);
-          const obj: Record<string, string> = {};
-          headers.forEach((h, idx) => {
-            obj[h] = cols[idx] || '';
-          });
-          if (cols.length !== headers.length) {
-            obj.__colMismatch = `Numero di colonne non corrisponde all'intestazione (attese ${headers.length}, trovate ${cols.length}): probabile virgola non quotata in un campo (es. nominativo/ragione sociale) — verificare il file sorgente`;
-          }
-          return obj;
-        });
-      } else {
-        const firstLineCols = parseCsvLine(lines[0]);
-        headers = firstLineCols.map((_, idx) => `Colonna ${idx + 1}`);
-        parsedRows = lines.map(line => {
-          const cols = parseCsvLine(line);
-          const obj: Record<string, string> = {};
-          headers.forEach((h, idx) => {
-            obj[h] = cols[idx] || '';
-          });
-          return obj;
-        });
-      }
-
-      setWizCsvHeaders(headers);
-      setWizCsvRows(parsedRows);
-
-      // Guess mapping
-      const newMapping = {
-        codice_fiscale: '',
-        full_name: '',
-        full_name_2: '',
-        email: '',
-        pec: '',
-        subject: '',
-        externalId: '',
-      };
-      headers.forEach(h => {
-        const hLower = h.toLowerCase().replace(/[\s_-]/g, '');
-        if (hLower === 'cf' || hLower === 'codicefiscale') newMapping.codice_fiscale = h;
-        else if (hLower === 'cognome' || hLower === 'nominativo' || hLower === 'fullname' || hLower === 'nomecompleto' || hLower === 'nome') {
-          if (!newMapping.full_name) {
-            newMapping.full_name = h;
-          } else {
-            newMapping.full_name_2 = h;
-          }
-        }
-        else if (hLower === 'email' || hLower === 'mail') newMapping.email = h;
-        else if (hLower === 'pec') newMapping.pec = h;
-        else if (hLower === 'externalid') newMapping.externalId = h;
-      });
-
-      // Guess colonne indirizzo postale (Arricchimento Tracciati produce sempre
-      // queste intestazioni fisse: indirizzo/cap/comune/provincia/stato_estero/allegato)
-      // e allegato, con lo stesso matching case/separatore-insensibile di sopra.
-      const newPhysicalAddress: PhysicalAddressConfigColumns = {
-        addressColumn: '',
-        municipalityColumn: '',
-        zipColumn: '',
-        provinceColumn: '',
-        countryColumn: '',
-      };
-      const guessedAttachments: Array<{ key: string; label: string }> = [];
-      headers.forEach(h => {
-        const hLower = h.toLowerCase().replace(/[\s_-]/g, '');
-        if (!newPhysicalAddress.addressColumn && (hLower === 'indirizzo' || hLower === 'indirizzo1' || hLower === 'via')) {
-          newPhysicalAddress.addressColumn = h;
-        } else if (!newPhysicalAddress.municipalityColumn && (hLower === 'comune' || hLower === 'citta' || hLower === 'città')) {
-          newPhysicalAddress.municipalityColumn = h;
-        } else if (!newPhysicalAddress.zipColumn && hLower === 'cap') {
-          newPhysicalAddress.zipColumn = h;
-        } else if (!newPhysicalAddress.provinceColumn && (hLower === 'provincia' || hLower === 'prov')) {
-          newPhysicalAddress.provinceColumn = h;
-        } else if (!newPhysicalAddress.countryColumn && (hLower === 'statoestero' || hLower === 'paese' || hLower === 'stato')) {
-          newPhysicalAddress.countryColumn = h;
-        } else if (guessedAttachments.length === 0 && hLower === 'allegato') {
-          guessedAttachments.push({ key: h, label: 'Documento' });
-        }
-      });
-
-      // Se stiamo duplicando/riprendendo una campagna e il CSV ricaricato ha le
-      // stesse colonne, riapplica la mappatura salvata invece dell'euristica
-      // generica (che potrebbe indovinare male o non indovinare affatto colonne
-      // con nomi non standard). Applicazione CAMPO PER CAMPO, non tutto-o-niente:
-      // se anche una sola colonna referenziata manca nel nuovo CSV, solo quel
-      // campo resta all'euristica/vuoto — gli altri campi già validi (es. email/pec
-      // mappate correttamente) non vanno persi solo perché una colonna diversa
-      // (es. un allegato) è stata rinominata o rimossa.
-      const effectivePendingMapping = pendingMappingOverride !== undefined ? pendingMappingOverride : wizPendingMapping;
-      if (effectivePendingMapping) {
-        (Object.keys(effectivePendingMapping) as Array<keyof typeof effectivePendingMapping>).forEach((field) => {
-          const col = effectivePendingMapping[field];
-          if (col && headers.includes(col)) {
-            newMapping[field] = col;
-          }
-        });
-        setWizPendingMapping(null);
-      }
-      setWizMapping(newMapping);
-
-      const effectivePendingAttachments = pendingAttachmentsOverride !== undefined ? pendingAttachmentsOverride : wizPendingAttachments;
-      if (effectivePendingAttachments) {
-        setWizAttachments(effectivePendingAttachments.filter(a => headers.includes(a.key)));
-      } else {
-        // Nessuna mappatura salvata da riapplicare: usa l'euristica (vuota se
-        // nessuna colonna "allegato" trovata, valorizzata per bozze Arricchimento).
-        setWizAttachments(guessedAttachments);
-      }
-      setWizPendingAttachments(null);
-
-      // Stessa logica campo-per-campo di wizMapping sopra, applicata alle colonne
-      // indirizzo postale: la mappatura salvata vince SOLO per i campi la cui
-      // colonna esiste ancora nel nuovo CSV, gli altri restano all'euristica.
-      const effectivePendingPhysicalAddress = pendingPhysicalAddressOverride !== undefined ? pendingPhysicalAddressOverride : wizPendingPhysicalAddressConfig;
-      if (effectivePendingPhysicalAddress) {
-        (Object.keys(effectivePendingPhysicalAddress) as Array<keyof PhysicalAddressConfigColumns>).forEach((field) => {
-          const col = effectivePendingPhysicalAddress[field];
-          if (col && headers.includes(col)) {
-            newPhysicalAddress[field] = col;
-          }
-        });
-        setWizPendingPhysicalAddressConfig(null);
-      }
-      setWizPostalAddressColumn(newPhysicalAddress.addressColumn || '');
-      setWizPostalMunicipalityColumn(newPhysicalAddress.municipalityColumn || '');
-      setWizPostalZipColumn(newPhysicalAddress.zipColumn || '');
-      setWizPostalProvinceColumn(newPhysicalAddress.provinceColumn || '');
-      setWizPostalCountryColumn(newPhysicalAddress.countryColumn || '');
-
-      resolve(headers);
-    };
-    reader.onerror = () => resolve([]);
-    reader.readAsText(file);
+      reader.onerror = () => resolve([]);
+      reader.readAsText(file);
     });
   };
 
@@ -7819,6 +7847,10 @@ export function App(): React.JSX.Element {
     // visibile in questa chiusura.
     groupId?: string,
   ): Promise<boolean> => {
+    // Epoca all'inizio: se l'operatore lascia il wizard durante il
+    // salvataggio, alla fine non si cambia step (l'id della bozza lo
+    // registra comunque assignWizCampaignId, senza navigare).
+    const epoch = navEpoch.current;
     setWizChannel(channel);
     if (!isFirstRowOfChannel(channel)) applyManualChannelConfig(channel);
 
@@ -7884,6 +7916,7 @@ export function App(): React.JSX.Element {
       return false;
     }
 
+    if (navEpoch.current !== epoch) return false;
     setWizStep(targetStep);
     return true;
   };
@@ -8356,13 +8389,16 @@ export function App(): React.JSX.Element {
     setWizGroupId(null);
   };
 
-  const prefillWizardFrom = async (source: {
+  // Sincrona: chi riprende una bozza scarica prima il CSV (loadDraft) e passa
+  // qui il testo già letto, così tutte le scritture del wizard avvengono in un
+  // solo blocco dopo l'ultimo controllo d'epoca (nessuno stato a metà).
+  const prefillWizardFrom = (source: {
     name: string;
     description: string | null;
     channelType: 'PEC' | 'EMAIL' | 'APP_IO' | 'SEND' | 'POSTAL';
     channelConfig: CampaignChannelConfig;
     isLegalValue?: boolean;
-  }, opts: { isDuplicate: boolean; campaignId?: string }) => {
+  }, opts: { isDuplicate: boolean; campaignId?: string; csv?: { file: File; text: string } | null }) => {
     setWizCampaignId(opts.isDuplicate ? null : (opts.campaignId || null));
     setWizSingleMode(opts.isDuplicate ? false : Boolean(source.channelConfig?.wizSingleMode));
     setWizName(opts.isDuplicate ? `${source.name} (Copia)` : source.name);
@@ -8439,122 +8475,112 @@ export function App(): React.JSX.Element {
     const initialStep = opts.isDuplicate ? 1 : (source.channelConfig?.wizStep || 1);
     setWizMaxReachedStep(initialStep);
 
-    // Il CSV viene recuperato se stiamo riprendendo una bozza e c'è un file salvato.
-    // La mappatura/allegati salvati vanno passati come argomento espliciti a
-    // parseCsvFile (non tramite wizPendingMapping/wizPendingAttachments state):
-    // il fetch è async, quindi al momento in cui la callback gira la closure di
-    // parseCsvFile creata in QUESTO render avrebbe comunque letto lo stato "vecchio"
-    // (stale closure), anche se setWizPendingMapping/setWizPendingAttachments fossero
-    // stati chiamati subito dopo — l'update di stato non è visibile nel render corrente.
-    if (!opts.isDuplicate && opts.campaignId && source.channelConfig?.wizCsvFilename) {
-      try {
-        const res = await fetch(`${ADMIN_API_BASE}/campaigns/${opts.campaignId}/recipients/draft-csv`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const blob = await res.blob();
-          const file = new File([blob], source.channelConfig.wizCsvFilename, { type: 'text/csv' });
-          setWizCsvFile(file);
-          // Appena fetchato dallo stesso endpoint su cui verrebbe ri-postato:
-          // già identico su disco, marcarlo "sincronizzato" evita un
-          // ri-upload byte-per-byte inutile (e potenzialmente 413 su CSV
-          // multi-MB da arricchimento) al primo "avanti" dopo la ripresa.
-          wizCsvFileSyncedRef.current = { campaignId: opts.campaignId, file };
-          const parsedHeaders = await parseCsvFile(
-            file,
-            !!source.channelConfig.wizCsvHasHeaders,
-            source.channelConfig?.csvMapping || null,
-            source.channelConfig?.attachments || null,
-            source.channelConfig?.physicalAddressConfig || null
-          );
-          if (source.channelConfig?.csvMapping) {
-            setWizLastSyncedHeaders(parsedHeaders);
-            setWizLastSyncedMapping(source.channelConfig.csvMapping);
-          } else {
-            setWizLastSyncedHeaders(null);
-            setWizLastSyncedMapping(null);
-          }
+    // Il CSV (già scaricato da loadDraft) viene riapplicato se stiamo
+    // riprendendo una bozza con un file salvato. La mappatura/allegati salvati
+    // vanno passati come argomenti espliciti (non tramite wizPendingMapping/
+    // wizPendingAttachments state): lo stato impostato in questo stesso tick
+    // non sarebbe visibile alla closure di applyCsvText.
+    const csv = !opts.isDuplicate && opts.campaignId && source.channelConfig?.wizCsvFilename ? opts.csv ?? null : null;
+    if (csv && opts.campaignId) {
+      const file = csv.file;
+      setWizCsvFile(file);
+      // Appena fetchato dallo stesso endpoint su cui verrebbe ri-postato:
+      // già identico su disco, marcarlo "sincronizzato" evita un
+      // ri-upload byte-per-byte inutile (e potenzialmente 413 su CSV
+      // multi-MB da arricchimento) al primo "avanti" dopo la ripresa.
+      wizCsvFileSyncedRef.current = { campaignId: opts.campaignId, file };
+      const parsedHeaders = applyCsvText(
+        csv.text,
+        !!source.channelConfig.wizCsvHasHeaders,
+        source.channelConfig?.csvMapping || null,
+        source.channelConfig?.attachments || null,
+        source.channelConfig?.physicalAddressConfig || null
+      );
+      if (source.channelConfig?.csvMapping) {
+        setWizLastSyncedHeaders(parsedHeaders);
+        setWizLastSyncedMapping(source.channelConfig.csvMapping);
+      } else {
+        setWizLastSyncedHeaders(null);
+        setWizLastSyncedMapping(null);
+      }
 
-          if (source.channelConfig?.wizSingleMode) {
-            // wizCsvRows non è ancora aggiornato in questo punto della stessa closure
-            // (setState non è visibile nel render corrente) — rileggiamo tutte le righe
-            // direttamente dal CSV appena fetchato via un secondo parse locale, sola lettura.
-            const text = await file.text();
-            const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
-            if (lines.length >= 2) {
-              const parseLine = (line: string) => {
-                const result: string[] = [];
-                let current = '';
-                let inQuotes = false;
-                for (let i = 0; i < line.length; i++) {
-                  const ch = line[i];
-                  if (ch === '"') inQuotes = !inQuotes;
-                  else if (ch === ',' && !inQuotes) { result.push(current); current = ''; }
-                  else current += ch;
-                }
-                result.push(current);
-                return result.map(v => v.replace(/^"(.*)"$/, '$1').replace(/""/g, '"'));
-              };
-              const headerCols = parseLine(lines[0]);
-              const attachmentEntries = (source.channelConfig?.attachments || []) as Array<{ key: string; label: string }>;
-              const restoredRows: ManualRow[] = lines.slice(1).map((line, idx) => {
-                const rowVals = parseLine(line);
-                const row: Record<string, string> = {};
-                headerCols.forEach((h, i) => { row[h] = rowVals[i] || ''; });
-                return {
-                  id: `row-resume-${idx}`,
-                  channel: source.channelType,
-                  cf: row['codice_fiscale'] || '',
-                  // full_name è la sola colonna disponibile (handleWizManualSubmit
-                  // unisce cognome+nome con un solo spazio, nessuna colonna
-                  // separata) — non è possibile invertire lo split in modo
-                  // affidabile. Ripristino conservativo: l'intero valore va in
-                  // surname, firstName resta vuoto.
-                  surname: row['full_name'] || '',
-                  firstName: '',
-                  email: row['email'] || '',
-                  pec: row['pec'] || '',
-                  address: row['sd_indirizzo'] || '',
-                  municipality: row['sd_comune'] || '',
-                  zip: row['sd_cap'] || '',
-                  province: row['sd_provincia'] || '',
-                  country: row['sd_paese'] || 'Italia',
-                  paymentIuv: row['sd_iuv'] || '',
-                  paymentImporto: row['sd_importo'] || '',
-                  paymentScadenza: row['sd_scadenza'] || '',
-                  inadForced: false,
-                  inadAddress: '',
-                  registroImpreseNoPec: false,
-                  appIoActive: false,
-                  // File non ricostruibili da un percorso server (limite già
-                  // esistente per il caso singolo pre-refactor): l'operatore
-                  // ri-carica solo se vuole SOSTITUIRE l'allegato già presente
-                  // sul server per questa campagna.
-                  attachmentOverrides: {},
-                };
-              });
-              setWizManualRows(restoredRows);
-              setWizManualEditingId(null);
-              setSingleCf('');
-              setSingleSurname('');
-              setSingleFirstName('');
-              setSingleEmail('');
-              setSinglePec('');
-              setSingleAddress('');
-              setSingleMunicipality('');
-              setSingleZip('');
-              setSingleProvince('');
-              setSingleCountry('Italia');
-              setSinglePaymentIuv('');
-              setSinglePaymentImporto('');
-              setSinglePaymentScadenza('');
-              setWizSingleAttachmentSlots(
-                attachmentEntries.map((a, i) => ({ id: `slot-resume-${i}`, label: a.label || `Allegato ${i + 1}`, file: null })),
-              );
+      if (source.channelConfig?.wizSingleMode) {
+        // wizCsvRows non è ancora aggiornato in questo punto della stessa closure
+        // (setState non è visibile nel render corrente) — rileggiamo tutte le righe
+        // direttamente dal CSV appena fetchato via un secondo parse locale, sola lettura.
+        const lines = csv.text.split(/\r?\n/).filter(l => l.trim().length > 0);
+        if (lines.length >= 2) {
+          const parseLine = (line: string) => {
+            const result: string[] = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+              const ch = line[i];
+              if (ch === '"') inQuotes = !inQuotes;
+              else if (ch === ',' && !inQuotes) { result.push(current); current = ''; }
+              else current += ch;
             }
-          }
+            result.push(current);
+            return result.map(v => v.replace(/^"(.*)"$/, '$1').replace(/""/g, '"'));
+          };
+          const headerCols = parseLine(lines[0]);
+          const attachmentEntries = (source.channelConfig?.attachments || []) as Array<{ key: string; label: string }>;
+          const restoredRows: ManualRow[] = lines.slice(1).map((line, idx) => {
+            const rowVals = parseLine(line);
+            const row: Record<string, string> = {};
+            headerCols.forEach((h, i) => { row[h] = rowVals[i] || ''; });
+            return {
+              id: `row-resume-${idx}`,
+              channel: source.channelType,
+              cf: row['codice_fiscale'] || '',
+              // full_name è la sola colonna disponibile (handleWizManualSubmit
+              // unisce cognome+nome con un solo spazio, nessuna colonna
+              // separata) — non è possibile invertire lo split in modo
+              // affidabile. Ripristino conservativo: l'intero valore va in
+              // surname, firstName resta vuoto.
+              surname: row['full_name'] || '',
+              firstName: '',
+              email: row['email'] || '',
+              pec: row['pec'] || '',
+              address: row['sd_indirizzo'] || '',
+              municipality: row['sd_comune'] || '',
+              zip: row['sd_cap'] || '',
+              province: row['sd_provincia'] || '',
+              country: row['sd_paese'] || 'Italia',
+              paymentIuv: row['sd_iuv'] || '',
+              paymentImporto: row['sd_importo'] || '',
+              paymentScadenza: row['sd_scadenza'] || '',
+              inadForced: false,
+              inadAddress: '',
+              registroImpreseNoPec: false,
+              appIoActive: false,
+              // File non ricostruibili da un percorso server (limite già
+              // esistente per il caso singolo pre-refactor): l'operatore
+              // ri-carica solo se vuole SOSTITUIRE l'allegato già presente
+              // sul server per questa campagna.
+              attachmentOverrides: {},
+            };
+          });
+          setWizManualRows(restoredRows);
+          setWizManualEditingId(null);
+          setSingleCf('');
+          setSingleSurname('');
+          setSingleFirstName('');
+          setSingleEmail('');
+          setSinglePec('');
+          setSingleAddress('');
+          setSingleMunicipality('');
+          setSingleZip('');
+          setSingleProvince('');
+          setSingleCountry('Italia');
+          setSinglePaymentIuv('');
+          setSinglePaymentImporto('');
+          setSinglePaymentScadenza('');
+          setWizSingleAttachmentSlots(
+            attachmentEntries.map((a, i) => ({ id: `slot-resume-${i}`, label: a.label || `Allegato ${i + 1}`, file: null })),
+          );
         }
-      } catch { /* ignore */ }
+      }
     } else {
       setWizCsvFile(null);
       setWizCsvHeaders([]);
@@ -8564,43 +8590,140 @@ export function App(): React.JSX.Element {
       setWizLastSyncedMapping(null);
     }
 
-    // Attesa il parse completo (o il fallimento/assenza del fetch) prima di
-    // navigare allo step salvato: evita di montare uno step6 con wizValidRows
-    // ancora vuoto mentre il parse è in corso.
+    // Nello stesso blocco del parse (o dell'assenza del CSV): evita di montare
+    // uno step6 con wizValidRows ancora vuoto.
     setWizStep(initialStep);
   };
 
   const handleDuplicateCampaign = async (campaignId: string) => {
-    const res = await fetch(`${ADMIN_API_BASE}/campaigns/${campaignId}/duplicate-source`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) {
-      alert('Impossibile leggere i dati della campagna da duplicare.');
+    const epoch = navEpoch.current;
+    let source;
+    try {
+      const res = await apiFetch(`/campaigns/${campaignId}/duplicate-source`);
+      if (navEpoch.current !== epoch) return;
+      if (!res.ok) {
+        alert('Impossibile leggere i dati della campagna da duplicare.');
+        return;
+      }
+      source = await res.json();
+    } catch (err) {
+      if (!(err instanceof ApiAuthError) && navEpoch.current === epoch) alert('Impossibile leggere i dati della campagna da duplicare.');
       return;
     }
-    const source = await res.json();
+    if (navEpoch.current !== epoch) return;
+    // Stesso tick: l'effetto d'ingresso su /campagne/nuova vede già il
+    // wizard precompilato (non salvato, massivo) e non lo azzera.
     navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'duplicate' });
-    void prefillWizardFrom(source, { isDuplicate: true });
+    prefillWizardFrom(source, { isDuplicate: true });
   };
 
-  const handleResumeDraft = async (campaignId: string) => {
-    const res = await fetch(`${ADMIN_API_BASE}/campaigns/${campaignId}/duplicate-source`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.status === 404) {
-      alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
-      navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
-      void fetchCampaigns();
-      return;
-    }
-    if (!res.ok) {
+  // Caricatore della bozza (/campagne/:id/bozza), chiamato dall'effetto della
+  // route. Tutti gli await (sorgente, download e lettura del CSV) avvengono
+  // prima di qualunque scrittura del wizard, ognuno seguito dal controllo
+  // d'epoca: se l'operatore è andato altrove (Indietro, menu) non scrive e non
+  // naviga. Solo bozze: altro stato → dettaglio campagna.
+  const draftLoadEpochRef = useRef<number | null>(null);
+  const loadDraft = async (id: string, epoch: number): Promise<void> => {
+    const stale = () => navEpoch.current !== epoch;
+    draftLoadEpochRef.current = epoch;
+    setWizLoadingDraft(true);
+    try {
+      const res = await apiFetch(`/campaigns/${id}/duplicate-source`);
+      if (stale()) return;
+      if (res.status === 404) {
+        alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
+        navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
+        void fetchCampaigns();
+        return;
+      }
+      if (!res.ok) throw new Error('duplicate-source');
+      const source = await res.json();
+      if (stale()) return;
+      if (source.status && source.status !== 'draft') {
+        navigate({ view: 'campaign-detail', campaignId: id }, { origin: 'auto', intent: 'redirect' });
+        return;
+      }
+      let csv: { file: File; text: string } | null = null;
+      if (source.channelConfig?.wizCsvFilename) {
+        try {
+          const csvRes = await apiFetch(`/campaigns/${id}/recipients/draft-csv`);
+          if (stale()) return;
+          if (csvRes.ok) {
+            const blob = await csvRes.blob();
+            if (stale()) return;
+            const file = new File([blob], source.channelConfig.wizCsvFilename, { type: 'text/csv' });
+            const text = await file.text();
+            if (stale()) return;
+            csv = { file, text };
+          }
+        } catch (err) {
+          if (err instanceof ApiAuthError) return;
+          // CSV non leggibile: la bozza si apre senza (come prima).
+        }
+        if (stale()) return;
+      }
+      prefillWizardFrom(source, { isDuplicate: false, campaignId: id, csv });
+    } catch (err) {
+      if (err instanceof ApiAuthError || stale()) return;
+      // Da link diretto non c'è una vista precedente: si torna alla Lista Campagne.
       alert('Impossibile leggere i dati della bozza.');
       navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
+    } finally {
+      // Il segnaposto si spegne anche se l'operatore è andato altrove, a meno
+      // che nel frattempo sia partito il caricamento di un'altra bozza.
+      if (draftLoadEpochRef.current === epoch) setWizLoadingDraft(false);
+    }
+  };
+
+  // Ingresso su /campagne/:id/bozza (Riprendi, Indietro/Avanti, refresh, link
+  // diretto dopo il login): se il wizard in memoria è già quella bozza nessun
+  // ricaricamento. Guardia idempotente (StrictMode) azzerata uscendo.
+  const draftLoadedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!draftRouteId || !token) { draftLoadedFor.current = null; return; }
+    const key = `${draftRouteId}|${token}`;
+    if (draftLoadedFor.current === key) return;
+    draftLoadedFor.current = key;
+    if (wizCampaignId === draftRouteId) return;
+    void loadDraft(draftRouteId, navEpoch.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- trigger: route + token; wizCampaignId letto al momento dell'ingresso
+  }, [draftRouteId, token]);
+
+  // Ingresso su /campagne/nuova[/singolo] con Indietro/Avanti o refresh: il
+  // wizard resta com'è solo se in memoria c'è un wizard mai salvato della
+  // stessa modalità (stessa regola di resolveNavigation per 'pop'). I clic
+  // del menu azzerano già in navigate (intent new-wizard), Duplica precompila
+  // nello stesso tick: in entrambi i casi qui non scatta nulla.
+  const newWizardEnteredFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!newWizardRouteMode || !token) { newWizardEnteredFor.current = null; return; }
+    const key = `${newWizardRouteMode}|${token}`;
+    if (newWizardEnteredFor.current === key) return;
+    newWizardEnteredFor.current = key;
+    if (!shouldResetWizardOnEntry(newWizardRouteMode, { mode: wizSingleMode ? 'singolo' : 'massivo', campaignId: wizCampaignId })) return;
+    resetWizard();
+    if (newWizardRouteMode === 'singolo') setWizSingleMode(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- trigger: route + token; stato del wizard letto al momento dell'ingresso
+  }, [newWizardRouteMode, token]);
+
+  // Il server ha assegnato un id alla bozza del wizard (primo salvataggio,
+  // canale successivo di un gruppo): l'indirizzo segue /campagne/:id/bozza
+  // (replace dentro il wizard). Mai da un effetto: lo chiama il flusso di
+  // salvataggio, con l'epoca letta al suo inizio. Se nel frattempo
+  // l'operatore è entrato in un altro wizard (menu, altra bozza) l'id non
+  // appartiene più al wizard in memoria e non si scrive; se è solo uscito
+  // dal wizard, l'id si registra (niente doppia bozza al rientro) ma non si
+  // naviga.
+  const assignWizCampaignId = (id: string, epoch: number) => {
+    const current = routeRef.current;
+    if (navEpoch.current !== epoch) {
+      if (current.view !== 'invio-massivo-wizard') setWizCampaignId(id);
       return;
     }
-    const source = await res.json();
-    prefillWizardFrom(source, { isDuplicate: false, campaignId });
-    setWizCampaignId(campaignId);
+    setWizCampaignId(id);
+    if (current.view === 'invio-massivo-wizard' && current.draftId !== id) {
+      navigate({ view: 'invio-massivo-wizard', draftId: id }, { origin: 'auto', keepEpoch: true });
+    }
   };
 
   const campaignIsLegalValue = (c: { channelType: string; channelConfig?: CampaignChannelConfig; isLegalValue?: boolean }): boolean => {
@@ -8815,6 +8938,7 @@ export function App(): React.JSX.Element {
       alert('Inserisci almeno il nome della campagna prima di salvare la bozza.');
       return null;
     }
+    const epoch = navEpoch.current;
     setWizDraftSaving(true);
     const effectiveWizChannel = channelOverride ?? wizChannel;
     const effectiveGroupId = groupIdOverride ?? wizGroupId;
@@ -8838,7 +8962,7 @@ export function App(): React.JSX.Element {
         if (!res.ok) throw new Error('Errore durante il salvataggio della bozza');
         const created = await res.json();
         activeCampaignId = created.id;
-        setWizCampaignId(created.id);
+        assignWizCampaignId(created.id, epoch);
       } else {
         const res = await apiFetch(`/campaigns/${startingCampaignId}`, {
           method: 'PATCH',
@@ -9187,6 +9311,9 @@ export function App(): React.JSX.Element {
       if (!confirmContinueDespiteInvalidSignature(wizSignatureJobStatus)) return;
       forceUnsignedAttachments = true;
     }
+    // Epoca all'inizio del lancio: alla fine si esce dal wizard verso la
+    // dashboard solo se l'operatore è ancora qui.
+    const epoch = navEpoch.current;
     setWizSending(true);
 
     try {
@@ -9416,9 +9543,16 @@ export function App(): React.JSX.Element {
         await syncManualBucket(nextChannel, wizManualRows, needsTemplateStep ? 4 : 6, true, true, wizGroupId ?? undefined);
         alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. Procedi con il prossimo canale: "${nextChannel}".`);
       } else {
-        resetWizard();
         fetchCampaigns();
-        navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'leave-wizard' });
+        if (navEpoch.current === epoch) {
+          resetWizard();
+          navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'leave-wizard' });
+        } else if (routeRef.current.view !== 'invio-massivo-wizard') {
+          // Uscito dal wizard durante il lancio: la bozza lanciata non resta
+          // in memoria (Indietro non deve riaprirla), nessuna navigazione.
+          // Se è entrato in un altro wizard, quello non va toccato.
+          resetWizard();
+        }
         alert(
           wizGroupChannels.length > 0
             ? 'Gruppo multicanale completato: tutte le campagne sono state avviate.'
@@ -9523,7 +9657,6 @@ export function App(): React.JSX.Element {
   // (mai letti durante il render), così anche i rinvii dopo un await vedono
   // ruolo, flag IUN e wizard aggiornati invece della closure del clic.
   const navCtxRef = useRef<Pick<NavContext, 'role' | 'sendIunLookup' | 'wizardInMemory'>>({ role, sendIunLookup: 'no', wizardInMemory: null });
-  const navSelectedCampaignRef = useRef<string | null>(selectedCampaignId);
   useEffect(() => {
     navCtxRef.current = {
       role,
@@ -9531,12 +9664,14 @@ export function App(): React.JSX.Element {
       sendIunLookup: sendIunLookupEnabled ? 'yes' : 'no',
       wizardInMemory: { mode: wizSingleMode ? 'singolo' : 'massivo', campaignId: wizCampaignId },
     };
-    navSelectedCampaignRef.current = selectedCampaignId;
   });
 
   // Unico punto che cambia indirizzo e vista: decisione da resolveNavigation
   // (navigation.ts), poi epoca, cronologia, reset d'azione, scroll, route.
-  const navigate = (target: Route | null, opts: { origin?: NavOrigin; intent?: NavIntent } = {}): void => {
+  // keepEpoch: solo per l'indirizzo che segue la bozza dentro lo stesso wizard
+  // (nuova → bozza, bozza del canale successivo di un gruppo): il flusso di
+  // salvataggio/lancio in corso resta valido e prosegue.
+  const navigate = (target: Route | null, opts: { origin?: NavOrigin; intent?: NavIntent; keepEpoch?: boolean } = {}): void => {
     const origin = opts.origin ?? 'click';
     const decision = resolveNavigation(target, {
       origin,
@@ -9545,7 +9680,7 @@ export function App(): React.JSX.Element {
       ...navCtxRef.current,
     });
     const next = decision.route;
-    if (routeKey(next) !== routeKey(routeRef.current) || decision.resetWizard || decision.resetViewState) navEpoch.current++;
+    if (!opts.keepEpoch && (routeKey(next) !== routeKey(routeRef.current) || decision.resetWizard || decision.resetViewState)) navEpoch.current++;
     routeRef.current = next;
     const history = browserHistory();
     const path = routeToPath(next);
@@ -9567,24 +9702,6 @@ export function App(): React.JSX.Element {
         setDomicilioCf('');
         setDomicilioResult(null);
         setDomicilioForzaImpresa(false);
-      } else if (next.view === 'campaign-detail' && next.campaignId !== navSelectedCampaignRef.current) {
-        // Stessa campagna già in memoria (es. ritorno dal reinvio): filtri intatti.
-        setRecipientsSearch('');
-        setRecipientsPageNum(1);
-        setRecipientsStatusFilter('');
-        setRecipientsDeliveryStatusFilter('');
-        setRecipientsPostalDeliveryStatusFilter('');
-        // Bug reale segnalato dal vivo: questi due restavano impostati passando
-        // da una campagna all'altra (es. "Tipo invio" con un tag specifico
-        // della campagna precedente) — la nuova campagna mostrava "Nessun
-        // destinatario associato" perché il filtro non trovava mai match,
-        // scambiato per una perdita di dati reale.
-        setRecipientsTagsFilter([]);
-        setRecipientsDownloadFilter('');
-        setRecipientsDownloadChannelFilter('');
-        setRecipientsResentFilter('');
-        setRecipientsSortBy('alphabetical');
-        setRecipientsSortDir('ASC');
       }
     }
     if (decision.scrollTop) window.scrollTo(0, 0);
@@ -9615,35 +9732,59 @@ export function App(): React.JSX.Element {
     bootCorrectedFor.current = token;
     const cur = browserHistory().current();
     navigate(pathToRoute(cur.pathname, cur.hash), { origin: 'boot' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per token; navigate legge ruolo e route del render corrente
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per token; navigate legge ruolo e route dai ref aggiornati
   }, [token]);
 
-  const handleCampaignClick = (id: string) => {
-    selectedCampaignIdRef.current = id;
-    setSelectedCampaignId(id);
-    setCampaign(null);
-    setResendLatestJob(null);
-    setResendJobHistory([]);
+  // Caricatore del dettaglio campagna, chiamato dall'effetto della vista
+  // (route + token), mai dai clic. Stessa campagna già in memoria (es. ritorno
+  // da /reinvio/:jobId o Indietro): solo aggiornamento dati, filtri e pagina
+  // destinatari intatti. Campagna diversa: dati e filtri azzerati, anche con
+  // Indietro/Avanti (i filtri, es. "Tipo invio", sono specifici della campagna).
+  const loadCampaignDetail = async (id: string, epoch: number): Promise<void> => {
+    if (selectedCampaignIdRef.current !== id) {
+      selectedCampaignIdRef.current = id;
+      setSelectedCampaignId(id);
+      setCampaign(null);
+      setResendLatestJob(null);
+      setResendJobHistory([]);
+      setFailureGroups([]);
+      setRetryBulkJobId(null);
+      setRetryBulkStatus(null);
+      setRetryingGroup(null);
+      setChannelBreakdown(null);
+      setEffectiveChannelBreakdown(null);
+      setCampaignSendStageCounts(null);
+      setSendStatusBreakdown(null);
+      setPostalStatusBreakdown(null);
+      setPostalDeliveryStatusBreakdown(null);
+      setMaggioliSummary(null);
+      setCampaignCost(null);
+      setCampaignCostSavings(null);
+      setCampaignPaymentTotal(null);
+      setDownloadCombinations(null);
+      setPostalNoDigitalDownloaded(0);
+      setRecipientsPage(null);
+      setRecipientsFilterOptions(null);
+      setRecipientsSearch('');
+      setRecipientsPageNum(1);
+      setRecipientsStatusFilter('');
+      setRecipientsDeliveryStatusFilter('');
+      setRecipientsPostalDeliveryStatusFilter('');
+      // Bug reale segnalato dal vivo: questi due restavano impostati passando
+      // da una campagna all'altra (es. "Tipo invio" con un tag specifico
+      // della campagna precedente) — la nuova campagna mostrava "Nessun
+      // destinatario associato" perché il filtro non trovava mai match,
+      // scambiato per una perdita di dati reale.
+      setRecipientsTagsFilter([]);
+      setRecipientsDownloadFilter('');
+      setRecipientsDownloadChannelFilter('');
+      setRecipientsResentFilter('');
+      setRecipientsSortBy('alphabetical');
+      setRecipientsSortDir('ASC');
+    }
+    // Ogni fetch scrive solo se la campagna è ancora quella aperta
+    // (isCurrentCampaign); il rinvio su 404 controlla anche l'epoca.
     void fetchResendLatestJob(id);
-    setFailureGroups([]);
-    setRetryBulkJobId(null);
-    setRetryBulkStatus(null);
-    setRetryingGroup(null);
-    setChannelBreakdown(null);
-    setEffectiveChannelBreakdown(null);
-    setCampaignSendStageCounts(null);
-    setSendStatusBreakdown(null);
-    setPostalStatusBreakdown(null);
-    setPostalDeliveryStatusBreakdown(null);
-    setMaggioliSummary(null);
-    setCampaignCost(null);
-    setCampaignCostSavings(null);
-    setCampaignPaymentTotal(null);
-    setDownloadCombinations(null);
-    setPostalNoDigitalDownloaded(0);
-    setRecipientsPage(null);
-    setRecipientsFilterOptions(null);
-    fetchCampaignDetail(id);
     fetchFailureGroups(id);
     fetchChannelBreakdown(id);
     fetchEffectiveChannelBreakdown(id);
@@ -9657,7 +9798,21 @@ export function App(): React.JSX.Element {
     fetchCampaignPaymentTotal(id);
     fetchDownloadCombinationStats(id);
     fetchRecipientsFilterOptions(id);
+    await fetchCampaignDetail(id, epoch);
   };
+
+  // Dettaglio campagna: carica a ogni ingresso sulla route (clic, Indietro/
+  // Avanti, refresh, link diretto dopo il login). Guardia idempotente contro la
+  // doppia esecuzione di StrictMode; azzerata uscendo, così il rientro ricarica.
+  const detailLoadedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!detailRouteId || !token) { detailLoadedFor.current = null; return; }
+    const key = `${detailRouteId}|${token}`;
+    if (detailLoadedFor.current === key) return;
+    detailLoadedFor.current = key;
+    void loadCampaignDetail(detailRouteId, navEpoch.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- trigger: route + token; i caricatori non sono memoizzati
+  }, [detailRouteId, token]);
 
   // Un lancio multicanale (stesso group_id) conta come UNA campagna in
   // lista — conteggi sommati, stato peggiore vince, canale = elenco dei
@@ -10607,7 +10762,7 @@ export function App(): React.JSX.Element {
               onNewCampaign={() => navigate(wizCampaignId ? { view: 'invio-massivo-wizard', draftId: wizCampaignId } : { view: 'invio-massivo-wizard', draftId: null, wizardMode: wizSingleMode ? 'singolo' : 'massivo' })}
               onSearch={() => navigate({ view: 'notifiche-ricerca' })}
               onOpenStatistics={() => navigate({ view: 'statistiche' })}
-              onOpenCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); handleCampaignClick(id); }}
+              onOpenCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); }}
               onOpenEngines={() => { navigate({ view: 'impostazioni', settingsTab: 'motori' }); setActiveSettingsTab('motori'); fetchEngines(); }}
               onSeeAllCampaigns={() => navigate({ view: 'invio-massivo' })}
               isAdmin={role === 'admin'}
@@ -10840,7 +10995,7 @@ export function App(): React.JSX.Element {
 
                                 if (isChildOfPair) {
                                   return (
-                                    <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); handleCampaignClick(c.id); }}>
+                                    <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                                       <td
                                         colSpan={6}
                                         className="text-primary"
@@ -10856,7 +11011,7 @@ export function App(): React.JSX.Element {
                                 }
 
                                 return (
-                                  <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); handleCampaignClick(c.id); }}>
+                                  <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                                     <td className="fw-bold text-primary" style={{ ...cellStyle, borderLeft: pairBorderLeft }}>
                                       {isParentOfPair && <span title="Collegata a una campagna di prova"><Link className="text-primary me-2" /></span>}
                                       {c.name}
@@ -10898,7 +11053,7 @@ export function App(): React.JSX.Element {
                                           type="button"
                                           className="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
                                           title="Riprendi wizard campagna"
-                                          onClick={() => { navigate({ view: 'invio-massivo-wizard', draftId: (c.groupActionMember ?? c).id }); void handleResumeDraft((c.groupActionMember ?? c).id); }}
+                                          onClick={() => { navigate({ view: 'invio-massivo-wizard', draftId: (c.groupActionMember ?? c).id }); }}
                                         >
                                           <Pencil /> Riprendi
                                         </button>
@@ -10994,7 +11149,13 @@ export function App(): React.JSX.Element {
           })()}
 
           {/* VIEW: WIZARD INVIO MASSIVO */}
-          {view === 'invio-massivo-wizard' && (
+          {view === 'invio-massivo-wizard' && wizLoadingDraft && (
+            <div className="card shadow-sm bg-white p-4 text-center text-muted" role="status">
+              <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
+              Caricamento bozza…
+            </div>
+          )}
+          {view === 'invio-massivo-wizard' && !wizLoadingDraft && (
             <div className="card shadow-sm bg-white p-4">
               {/* Step Navigation Indicators */}
               <div className="d-flex justify-content-between align-items-center mb-4 border-bottom pb-3">
@@ -13982,7 +14143,7 @@ export function App(): React.JSX.Element {
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-primary"
-                            onClick={() => { navigate({ view: 'campaign-detail', campaignId: wizTestCampaignId }); handleCampaignClick(wizTestCampaignId); }}
+                            onClick={() => { navigate({ view: 'campaign-detail', campaignId: wizTestCampaignId }); }}
                             title="La campagna di prova riusa lo stesso destinatario tra invii successivi: qui vedi lo storico completo, non solo quello di questa sessione"
                           >
                             <ExternalLink className="me-1" size={16} />Vedi dettaglio test
@@ -14006,7 +14167,7 @@ export function App(): React.JSX.Element {
 
           {/* VIEW: STATISTICHE */}
           {view === 'statistiche' && (
-            <StatisticsView apiFetch={apiFetch} onOpenCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); handleCampaignClick(id); }} formatEuroCents={formatEuroCents} />
+            <StatisticsView apiFetch={apiFetch} onOpenCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); }} formatEuroCents={formatEuroCents} />
           )}
 
           {view === 'notifiche-ricerca' && (
@@ -14130,7 +14291,6 @@ export function App(): React.JSX.Element {
                                 e.preventDefault();
                                 e.stopPropagation();
                                 navigate({ view: 'campaign-detail', campaignId: r.campaignId });
-                                handleCampaignClick(r.campaignId);
                               }}
                             >
                               {r.campaignName}
@@ -14195,7 +14355,6 @@ export function App(): React.JSX.Element {
                               const campaignId = notifDetail.campaign.id;
                               setNotifDetail(null);
                               navigate({ view: 'campaign-detail', campaignId });
-                              handleCampaignClick(campaignId);
                             }}
                           >
                             {notifDetail.campaign.name}
@@ -15315,8 +15474,8 @@ export function App(): React.JSX.Element {
               key={resendJobId}
               apiFetch={apiFetch}
               jobId={resendJobId}
-              onBackToCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); handleCampaignClick(id); }}
-              onOpenDraft={(id) => { navigate({ view: 'invio-massivo-wizard', draftId: id }); void handleResumeDraft(id); }}
+              onBackToCampaign={(id) => { navigate({ view: 'campaign-detail', campaignId: id }); }}
+              onOpenDraft={(id) => { navigate({ view: 'invio-massivo-wizard', draftId: id }); }}
             />
           )}
 
@@ -16167,15 +16326,15 @@ export function App(): React.JSX.Element {
                         <span className="stx-job-links-label">Bozze create</span>
                         {job.secondaryCampaignId ? (
                           <>
-                            <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.campaignId! }); handleCampaignClick(job.campaignId!); }}>
+                            <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.campaignId! }); }}>
                               <CreditCard size={13} />Con PagoPA<ChevronRight size={13} />
                             </button>
-                            <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.secondaryCampaignId! }); handleCampaignClick(job.secondaryCampaignId!); }}>
+                            <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.secondaryCampaignId! }); }}>
                               <FileText size={13} />Senza PagoPA<ChevronRight size={13} />
                             </button>
                           </>
                         ) : (
-                          <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.campaignId! }); handleCampaignClick(job.campaignId!); }}>
+                          <button type="button" className="stx-link-chip" onClick={() => { navigate({ view: 'campaign-detail', campaignId: job.campaignId! }); }}>
                             <Megaphone size={13} />Campagna<ChevronRight size={13} />
                           </button>
                         )}
@@ -18803,11 +18962,10 @@ export function App(): React.JSX.Element {
                                       className="text-decoration-none fw-semibold"
                                       onClick={(e) => {
                                         e.preventDefault();
-                                        // Bug reale: bypassava handleCampaignClick, nessun filtro
-                                        // destinatari resettato — stesso sintomo "0 destinatari"
+                                        // Bug reale: bypassava il reset dei filtri destinatari
+                                        // (oggi in loadCampaignDetail) — stesso sintomo "0 destinatari"
                                         // di una campagna precedente con un filtro attivo.
                                         navigate({ view: 'campaign-detail', campaignId: log.campaignId! });
-                                        handleCampaignClick(log.campaignId!);
                                       }}
                                     >
                                       {log.campaignName || 'Visualizza Dettaglio'}
@@ -19015,7 +19173,7 @@ export function App(): React.JSX.Element {
                           <button
                             type="button"
                             className="btn btn-primary"
-                            onClick={() => { navigate({ view: 'invio-massivo-wizard', draftId: campaign.id }); void handleResumeDraft(campaign.id); }}
+                            onClick={() => { navigate({ view: 'invio-massivo-wizard', draftId: campaign.id }); }}
                           >
                             <Pencil className="me-1" /> Riprendi wizard campagna
                           </button>
@@ -19088,7 +19246,7 @@ export function App(): React.JSX.Element {
                             : `Verifica per il reinvio conclusa su ${resendLatestJob.total} destinatari: rivedi gli esiti e crea la bozza.`)}
                           {resendLatestJob.status === 'failed' && (resendLatestJob.errorMessage ?? 'Verifica per il reinvio non riuscita.')}
                         </span>
-                        <button type="button" className="btn btn-sm btn-outline-primary ms-auto" onClick={() => { navigate({ view: 'reinvio-esito', resendJobId: resendLatestJob.id }); openResendJob(resendLatestJob.id); }}>
+                        <button type="button" className="btn btn-sm btn-outline-primary ms-auto" onClick={() => { navigate({ view: 'reinvio-esito', resendJobId: resendLatestJob.id }); }}>
                           Apri verifica
                         </button>
                       </div>
@@ -19098,7 +19256,7 @@ export function App(): React.JSX.Element {
                       <div className="small text-muted mb-3 d-flex flex-wrap align-items-center gap-2">
                         <span>Verifiche di reinvio precedenti:</span>
                         {resendJobHistory.map((j) => (
-                          <button key={j.id} type="button" className="btn btn-link btn-sm p-0" onClick={() => { navigate({ view: 'reinvio-esito', resendJobId: j.id }); openResendJob(j.id); }}>
+                          <button key={j.id} type="button" className="btn btn-link btn-sm p-0" onClick={() => { navigate({ view: 'reinvio-esito', resendJobId: j.id }); }}>
                             {new Date(j.createdAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}
                             {' · '}{RESEND_JOB_STATUS_LABELS[j.status]}
                             {j.createdCampaignIds.length > 0 && ` · ${j.createdCampaignIds.length === 1 ? '1 bozza' : `${j.createdCampaignIds.length} bozze`}`}
@@ -19876,7 +20034,7 @@ export function App(): React.JSX.Element {
                                               className="badge bg-primary border-0 d-inline-flex align-items-center"
                                               style={{ cursor: 'pointer', lineHeight: 1 }}
                                               title={`Rimandato nella campagna «${r.resentCampaign.name}»: clic per aprirla`}
-                                              onClick={(e) => { e.stopPropagation(); navigate({ view: 'campaign-detail', campaignId: r.resentCampaign!.id }); handleCampaignClick(r.resentCampaign!.id); }}
+                                              onClick={(e) => { e.stopPropagation(); navigate({ view: 'campaign-detail', campaignId: r.resentCampaign!.id }); }}
                                             >
                                               <RotateCcw className="me-1" size={12} aria-hidden="true" />Rimandato
                                             </button>
@@ -20256,7 +20414,7 @@ export function App(): React.JSX.Element {
                               <button
                                 type="button"
                                 className="btn btn-link btn-sm p-0 ms-2"
-                                onClick={() => { navigate({ view: 'campaign-detail', campaignId: campaign.parentCampaignId! }); handleCampaignClick(campaign.parentCampaignId!); }}
+                                onClick={() => { navigate({ view: 'campaign-detail', campaignId: campaign.parentCampaignId! }); }}
                               >
                                 Vedi bozza madre
                               </button>
@@ -20274,7 +20432,7 @@ export function App(): React.JSX.Element {
                                   key={s.id}
                                   href="#"
                                   className="small"
-                                  onClick={(e) => { e.preventDefault(); navigate({ view: 'campaign-detail', campaignId: s.id }); handleCampaignClick(s.id); }}
+                                  onClick={(e) => { e.preventDefault(); navigate({ view: 'campaign-detail', campaignId: s.id }); }}
                                 >
                                   {getChannelMeta(s.channelType).label} — {s.totalRecipients} destinatari — {s.status}
                                 </a>
@@ -20349,7 +20507,7 @@ export function App(): React.JSX.Element {
                             <button
                               type="button"
                               className="btn btn-link btn-sm p-0"
-                              onClick={() => { navigate({ view: 'campaign-detail', campaignId: campaign.channelConfig['resendOfCampaignId'] as string }); handleCampaignClick(campaign.channelConfig['resendOfCampaignId'] as string); }}
+                              onClick={() => { navigate({ view: 'campaign-detail', campaignId: campaign.channelConfig['resendOfCampaignId'] as string }); }}
                             >
                               Apri la campagna originale
                             </button>

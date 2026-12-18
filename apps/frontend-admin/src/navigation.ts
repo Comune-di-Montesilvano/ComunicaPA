@@ -48,12 +48,17 @@ export function resolveNavigation(target: Route | null, ctx: NavContext): NavDec
 
   let resetWizard = newWizard;
   if (ctx.origin === 'pop' && target.view === 'invio-massivo-wizard' && target.draftId === null && 'wizardMode' in target) {
-    const mem = ctx.wizardInMemory;
-    resetWizard = !(mem && mem.campaignId === null && mem.mode === target.wizardMode);
+    resetWizard = shouldResetWizardOnEntry(target.wizardMode, ctx.wizardInMemory);
   }
 
   const passive = ctx.origin === 'pop' || ctx.origin === 'boot' || (inWizard && ctx.origin !== 'click');
   return { route: target, history, resetWizard, resetViewState: !passive, scrollTop: !passive };
+}
+
+// Ingresso passivo (Indietro/Avanti, refresh) su /campagne/nuova[/singolo]:
+// il wizard in memoria resta solo se mai salvato e della stessa modalità.
+export function shouldResetWizardOnEntry(mode: WizardMode, mem: NavContext['wizardInMemory']): boolean {
+  return !(mem && mem.campaignId === null && mem.mode === mode);
 }
 
 export interface HistoryPort {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { resolveNavigation, browserHistory, type NavContext } from '../src/navigation';
+import { resolveNavigation, browserHistory, shouldResetWizardOnEntry, type NavContext } from '../src/navigation';
 
 const ID = '3f2b8c1e-5a6d-4e7f-9a0b-1c2d3e4f5a6b';
 const wizNew = { view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' } as const;
@@ -63,5 +63,18 @@ describe('browserHistory', () => {
     const registered = win.addEventListener.mock.calls[0][1];
     expect(win.removeEventListener).toHaveBeenCalledWith('popstate', registered);
     expect(listeners.has('popstate')).toBe(false);
+  });
+});
+
+describe('shouldResetWizardOnEntry', () => {
+  it('nessun wizard in memoria -> reset', () => expect(shouldResetWizardOnEntry('massivo', null)).toBe(true));
+  it('wizard mai salvato della stessa modalità -> resta', () => expect(shouldResetWizardOnEntry('massivo', { mode: 'massivo', campaignId: null })).toBe(false));
+  it('wizard mai salvato di altra modalità -> reset', () => expect(shouldResetWizardOnEntry('singolo', { mode: 'massivo', campaignId: null })).toBe(true));
+  it('bozza salvata in memoria -> reset', () => expect(shouldResetWizardOnEntry('massivo', { mode: 'massivo', campaignId: ID })).toBe(true));
+  it('stessa regola di resolveNavigation su pop verso nuova', () => {
+    const mem = { mode: 'massivo' as const, campaignId: null };
+    expect(resolveNavigation(wizNew, ctx({ origin: 'pop', wizardInMemory: mem })).resetWizard).toBe(shouldResetWizardOnEntry('massivo', mem));
+    const saved = { mode: 'massivo' as const, campaignId: ID };
+    expect(resolveNavigation(wizNew, ctx({ origin: 'pop', wizardInMemory: saved })).resetWizard).toBe(shouldResetWizardOnEntry('massivo', saved));
   });
 });
