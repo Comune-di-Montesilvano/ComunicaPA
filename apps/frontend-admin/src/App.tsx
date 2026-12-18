@@ -626,8 +626,9 @@ export function App(): React.JSX.Element {
     },
   }), [navigate]);
 
-  // Contesto per shell e viste: identità stabili per i callback, valore nuovo
-  // solo quando cambia uno dei dati esposti.
+  // Contesto per shell e viste: callback con identità stabile. Gli store sono
+  // oggetti nuovi a ogni render di App, quindi anche il valore lo è: le viste
+  // non mettono funzioni degli store nelle deps degli effetti (setter e ref sì).
   // eslint-disable-next-line react-hooks/refs -- makeEpoch legge il ref solo dentro captureEpoch(), mai nel render
   const [{ captureEpoch }] = useState(() => makeEpoch(navEpoch));
   const currentRoute = useCallback(() => routeRef.current, []);

@@ -32,7 +32,9 @@ export function makeEpoch(ref: { current: number }): { captureEpoch(): () => boo
 /**
  * Callback con identità stabile che esegue sempre l'ultima versione di `fn`
  * (aggiornata in un layout effect, mai durante il render): i consumatori del
- * contesto non ripartono a ogni render di App.
+ * contesto non ripartono a ogni render di App. Chiamata durante il render o nei
+ * layout effect dei figli (che girano prima di quelli di App) esegue la versione
+ * del render precedente.
  */
 export function useLatestCallback<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
   const ref = useRef(fn);
@@ -62,7 +64,8 @@ export interface AppContextValue {
   currentRoute(): Route;
   /**
    * Contatore dei clic su un link alla route già aperta (es. voce di menu
-   * attiva): la route non cambia, chi vuole ricaricare lo osserva.
+   * attiva): la route non cambia, chi vuole ricaricare lo osserva. Conta anche
+   * i navigate da codice verso la route corrente con l'origine di default 'click'.
    */
   sameRouteClick: number;
   captureEpoch(): () => boolean;
