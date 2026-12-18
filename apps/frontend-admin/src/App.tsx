@@ -35,6 +35,8 @@ import {
 } from 'lucide-react';
 
 const CAMPAIGN_NOT_ACCESSIBLE_MESSAGE = 'Campagna non trovata o non accessibile';
+/** Righe per pagina del Registro Attività. */
+const AUDIT_PAGE_SIZE = 25;
 
 import { CHANNELS_REGISTRY, EMBEDDED_LOGOS, getChannelMeta, channelLabel } from './data/channels';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from './ocr-csv';
@@ -1460,7 +1462,6 @@ export function App(): React.JSX.Element {
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
   const [auditTotal, setAuditTotal] = useState(0);
   const [auditPage, setAuditPage] = useState(1);
-  const [auditPageSize] = useState(25);
   const [auditSearch, setAuditSearch] = useState('');
   const [auditLoading, setAuditLoading] = useState(false);
 
@@ -2390,16 +2391,6 @@ export function App(): React.JSX.Element {
     signatureRequired: boolean;
     resolve: (d: UnsignedDecision) => void;
   } | null>(null);
-  // Mappatura colonna→campo e colonne allegato salvate su una campagna sorgente
-  // (duplica/riprendi bozza), da riapplicare al prossimo CSV caricato SOLO se le
-  // stesse colonne sono presenti nell'intestazione (stesso formato CSV riusato,
-  // caso d'uso tipico). Se il CSV è diverso, restano inapplicate senza errori.
-  const [wizPendingMapping, setWizPendingMapping] = useState<typeof wizMapping | null>(null);
-  const [wizPendingAttachments, setWizPendingAttachments] = useState<Array<{ key: string; label: string }> | null>(null);
-  // Stessa logica di wizPendingMapping/wizPendingAttachments, ma per le colonne
-  // indirizzo postale (physicalAddressConfig) — riapplicata campo per campo se la
-  // colonna salvata esiste ancora nel nuovo CSV, altrimenti resta all'euristica.
-  const [wizPendingPhysicalAddressConfig, setWizPendingPhysicalAddressConfig] = useState<PhysicalAddressConfigColumns | null>(null);
   const [wizValidationErrors, setWizValidationErrors] = useState<Array<{ row: number; field: string; val: string; err: string }>>([]);
   const [wizValidationWarnings, setWizValidationWarnings] = useState<Array<{ row: number; field: string; val: string; warn: string }>>([]);
   const [wizValidRows, setWizValidRows] = useState<Record<string, string>[]>([]);
@@ -3431,6 +3422,7 @@ export function App(): React.JSX.Element {
     setUsername(null);
     setDisplayName(null);
     setRole(null);
+    setCanUsePostal(false);
     if (reason === 'voluntary') navigate({ view: 'dashboard' }, { origin: 'auto', intent: 'redirect' });
   };
 
@@ -4493,7 +4485,7 @@ export function App(): React.JSX.Element {
     try {
       const params = new URLSearchParams();
       params.append('page', String(page));
-      params.append('pageSize', String(auditPageSize));
+      params.append('pageSize', String(AUDIT_PAGE_SIZE));
       if (search) {
         params.append('search', search);
       }
@@ -7193,7 +7185,7 @@ export function App(): React.JSX.Element {
     // campo resta all'euristica/vuoto — gli altri campi già validi (es. email/pec
     // mappate correttamente) non vanno persi solo perché una colonna diversa
     // (es. un allegato) è stata rinominata o rimossa.
-    const effectivePendingMapping = pendingMappingOverride !== undefined ? pendingMappingOverride : wizPendingMapping;
+    const effectivePendingMapping = pendingMappingOverride;
     if (effectivePendingMapping) {
       (Object.keys(effectivePendingMapping) as Array<keyof typeof effectivePendingMapping>).forEach((field) => {
         const col = effectivePendingMapping[field];
@@ -7201,11 +7193,10 @@ export function App(): React.JSX.Element {
           newMapping[field] = col;
         }
       });
-      setWizPendingMapping(null);
     }
     setWizMapping(newMapping);
 
-    const effectivePendingAttachments = pendingAttachmentsOverride !== undefined ? pendingAttachmentsOverride : wizPendingAttachments;
+    const effectivePendingAttachments = pendingAttachmentsOverride;
     if (effectivePendingAttachments) {
       setWizAttachments(effectivePendingAttachments.filter(a => headers.includes(a.key)));
     } else {
@@ -7213,12 +7204,11 @@ export function App(): React.JSX.Element {
       // nessuna colonna "allegato" trovata, valorizzata per bozze Arricchimento).
       setWizAttachments(guessedAttachments);
     }
-    setWizPendingAttachments(null);
 
     // Stessa logica campo-per-campo di wizMapping sopra, applicata alle colonne
     // indirizzo postale: la mappatura salvata vince SOLO per i campi la cui
     // colonna esiste ancora nel nuovo CSV, gli altri restano all'euristica.
-    const effectivePendingPhysicalAddress = pendingPhysicalAddressOverride !== undefined ? pendingPhysicalAddressOverride : wizPendingPhysicalAddressConfig;
+    const effectivePendingPhysicalAddress = pendingPhysicalAddressOverride;
     if (effectivePendingPhysicalAddress) {
       (Object.keys(effectivePendingPhysicalAddress) as Array<keyof PhysicalAddressConfigColumns>).forEach((field) => {
         const col = effectivePendingPhysicalAddress[field];
@@ -7226,7 +7216,6 @@ export function App(): React.JSX.Element {
           newPhysicalAddress[field] = col;
         }
       });
-      setWizPendingPhysicalAddressConfig(null);
     }
     setWizPostalAddressColumn(newPhysicalAddress.addressColumn || '');
     setWizPostalMunicipalityColumn(newPhysicalAddress.municipalityColumn || '');
@@ -8198,9 +8187,9 @@ export function App(): React.JSX.Element {
 
     // Il CSV (già scaricato da loadDraft) viene riapplicato se stiamo
     // riprendendo una bozza con un file salvato. La mappatura/allegati salvati
-    // vanno passati come argomenti espliciti (non tramite wizPendingMapping/
-    // wizPendingAttachments state): lo stato impostato in questo stesso tick
-    // non sarebbe visibile alla closure di applyCsvText.
+    // vanno passati come argomenti espliciti (non tramite stato): lo stato
+    // impostato in questo stesso tick non sarebbe visibile alla closure di
+    // applyCsvText.
     const csv = !opts.isDuplicate && opts.campaignId && source.channelConfig?.wizCsvFilename ? opts.csv ?? null : null;
     if (csv && opts.campaignId) {
       const file = csv.file;
@@ -18800,10 +18789,10 @@ export function App(): React.JSX.Element {
                     </div>
 
                     {/* Pagination */}
-                    {auditTotal > auditPageSize && (
+                    {auditTotal > AUDIT_PAGE_SIZE && (
                       <div className="card-footer bg-white border-0 d-flex flex-column flex-md-row justify-content-between align-items-center gap-3 py-3 px-4">
                         <span className="small text-muted">
-                          Mostrati <strong>{((auditPage - 1) * auditPageSize) + 1}</strong> - <strong>{Math.min(auditPage * auditPageSize, auditTotal)}</strong> di <strong>{auditTotal}</strong> risultati
+                          Mostrati <strong>{((auditPage - 1) * AUDIT_PAGE_SIZE) + 1}</strong> - <strong>{Math.min(auditPage * AUDIT_PAGE_SIZE, auditTotal)}</strong> di <strong>{auditTotal}</strong> risultati
                         </span>
                         <nav aria-label="Navigazione pagine audit logs">
                           <ul className="pagination pagination-sm mb-0">
@@ -18816,9 +18805,9 @@ export function App(): React.JSX.Element {
                                 <ChevronLeft size={16} />
                               </button>
                             </li>
-                            {Array.from({ length: Math.ceil(auditTotal / auditPageSize) }, (_, i) => i + 1).map((p) => {
+                            {Array.from({ length: Math.ceil(auditTotal / AUDIT_PAGE_SIZE) }, (_, i) => i + 1).map((p) => {
                               const isNear = Math.abs(p - auditPage) <= 2;
-                              const isEdge = p === 1 || p === Math.ceil(auditTotal / auditPageSize);
+                              const isEdge = p === 1 || p === Math.ceil(auditTotal / AUDIT_PAGE_SIZE);
                               if (!isNear && !isEdge) return null;
                               
                               return (
@@ -18832,11 +18821,11 @@ export function App(): React.JSX.Element {
                                 </li>
                               );
                             })}
-                            <li className={`page-item ${auditPage >= Math.ceil(auditTotal / auditPageSize) ? 'disabled' : ''}`}>
+                            <li className={`page-item ${auditPage >= Math.ceil(auditTotal / AUDIT_PAGE_SIZE) ? 'disabled' : ''}`}>
                               <button
                                 className="page-link border-0 rounded-circle ms-1"
-                                onClick={() => setAuditPage((p) => Math.min(p + 1, Math.ceil(auditTotal / auditPageSize)))}
-                                disabled={auditPage >= Math.ceil(auditTotal / auditPageSize)}
+                                onClick={() => setAuditPage((p) => Math.min(p + 1, Math.ceil(auditTotal / AUDIT_PAGE_SIZE)))}
+                                disabled={auditPage >= Math.ceil(auditTotal / AUDIT_PAGE_SIZE)}
                               >
                                 <ChevronRight size={16} />
                               </button>
