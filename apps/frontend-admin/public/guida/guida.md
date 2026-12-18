@@ -294,7 +294,7 @@ Ogni pagina del portale ha il suo indirizzo (ad esempio `/campagne`, `/statistic
 - **Indietro e Avanti** del browser passano da una pagina all'altra, come su un normale sito. Dopo aver avviato una campagna, **Indietro** non riapre il wizard.
 - **Aggiorna** (F5) resta sulla pagina in cui sei. Una bozza già salvata si riapre dal suo indirizzo (`/campagne/<id>/bozza`), senza perderla; le modifiche non ancora salvate si perdono, come prima.
 - **Link da mandare ai colleghi**: copia l'indirizzo dalla barra del browser. Chi lo apre vede solo ciò che il suo profilo consente: un operatore che apre una pagina riservata agli amministratori (ad esempio Impostazioni) torna alla Dashboard, e se non può accedere a una campagna compare il consueto messaggio e si torna a **Lista Campagne**. Chi non ha ancora fatto l'accesso, dopo il login arriva direttamente alla pagina richiesta.
-- **Nuova scheda**: **Ctrl+clic** (o clic con la rotella) su una voce del menu o su una campagna la apre in una nuova scheda.
+- **Nuova scheda**: **Ctrl+clic** (o clic con la rotella) su una voce del menu o sui link a una campagna (ad esempio in Ricerca Notifiche o nel Registro Attività) la apre in una nuova scheda.
 
 ## Regole e riferimenti
 

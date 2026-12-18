@@ -76,8 +76,14 @@ test('Indietro dopo il lancio non riapre il wizard', async ({ page }) => {
   expect(alert.message()).toContain('avviata con successo');
   await alert.accept();
 
-  await expect(page.locator('h2.bo-topbar-title')).not.toContainText('Wizard');
+  // Dopo il lancio il wizard esce con replace verso la Dashboard: la cronologia e' ['/', '/'].
+  await expect(page).toHaveURL(`${ADMIN_URL}/`);
+  await expect(page.locator('h2.bo-topbar-title')).toHaveText('Dashboard');
   await page.goBack();
-  await expect(page.locator('h2.bo-topbar-title')).not.toContainText('Wizard');
+  await expect(page).toHaveURL(`${ADMIN_URL}/`);
+  await expect(page.locator('h2.bo-topbar-title')).toHaveText('Dashboard');
+  const { pathname } = new URL(page.url());
+  expect(pathname).not.toBe('/campagne/nuova');
+  expect(pathname).not.toMatch(/\/bozza$/);
   await expect(page.getByPlaceholder('Es: Avviso TARI 2026')).toHaveCount(0);
 });
