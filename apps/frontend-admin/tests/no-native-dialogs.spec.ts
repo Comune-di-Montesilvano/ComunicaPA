@@ -36,3 +36,18 @@ describe('nessun dialogo nativo in src/', () => {
     });
   }
 });
+
+// Un contenitore interno con overscroll-behavior none/contain non passa la rotella alla
+// pagina: se è corto o già al bordo la pagina resta bloccata (tabella destinatari, 2026-12-19).
+// Il rimbalzo nativo si spegne solo su html/body e sulle finestre (motion.css).
+describe('nessun overscroll-behavior nei componenti', () => {
+  it('niente overscrollBehavior in src/', async () => {
+    const hits: string[] = [];
+    for (const { file, text } of await sourceFiles()) {
+      text.split('\n').forEach((line, i) => {
+        if (/overscrollBehavior/.test(line)) hits.push(`${file}:${i + 1}`);
+      });
+    }
+    expect(hits).toEqual([]);
+  });
+});

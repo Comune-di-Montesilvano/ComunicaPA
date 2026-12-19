@@ -1860,7 +1860,7 @@ export function CampaignDetailView(): React.JSX.Element {
                     const hasCost = (campaignCost?.totalCostCents ?? 0) > 0;
                     return (
                     <>
-                      <div ref={setRecipientsScroller} className="table-responsive" style={{ maxHeight: 'max(420px, calc(100vh - 260px))', overflowY: 'auto', overscrollBehavior: 'none' }}>
+                      <div ref={setRecipientsScroller} className="table-responsive" style={{ maxHeight: 'max(420px, calc(100vh - 260px))', overflowY: 'auto' }}>
                         <table className="table table-sm table-striped table-hover align-middle mb-0" style={{ fontSize: '0.8rem' }}>
                           <thead className="table-light sticky-top">
                             <tr>

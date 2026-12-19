@@ -10,7 +10,10 @@ const WHEEL_SCALE = 0.5;
  * Rimbalzo elastico oltre il bordo di un contenitore scrollabile (rotella e touch).
  * Lo spostamento va nella variabile CSS `--rb` del contenitore (classi `rb-active`
  * mentre si tira, `rb-release` durante il ritorno a molla): lo stile è in motion.css.
- * Il rimbalzo nativo va spento (`overscroll-behavior: none`) per un effetto uguale ovunque.
+ * Il rimbalzo nativo è spento solo su html/body (motion.css): un contenitore interno NON
+ * deve avere `overscroll-behavior: none/contain`, altrimenti la rotella sopra di esso non
+ * passa più alla pagina (pagina bloccata se il contenitore è corto o già al bordo).
+ * Contenitore interno: rimbalza solo quando anche la pagina è al bordo in quella direzione.
  * Con prefers-reduced-motion non fa nulla.
  */
 export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } = {}): void {
@@ -58,6 +61,13 @@ export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } =
 
     // Contenitore che non scorre (contenuto più corto): la rotella deve restare alla pagina
     const scrollable = () => page || el.scrollHeight > el.clientHeight + 1;
+    // Contenitore interno al bordo: se la pagina può ancora scorrere in quella direzione,
+    // lo scorrimento passa alla pagina e il contenitore non rimbalza.
+    const pageCanScroll = (down: boolean): boolean => {
+      if (page) return false;
+      const se = (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+      return down ? se.scrollTop + se.clientHeight < se.scrollHeight - 1 : se.scrollTop > 0;
+    };
 
     const onWheel = (e: WheelEvent) => {
       if (reduced() || e.ctrlKey || !scrollable()) return;
@@ -69,6 +79,10 @@ export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } =
       }
       // Solo al bordo: risalire gli antenati con getComputedStyle a ogni scatto costa
       if (page && pageBlocked(e.target)) return;
+      if (pageCanScroll(pullingBottom)) {
+        if (raw !== 0) release();
+        return;
+      }
       raw -= e.deltaY * WHEEL_SCALE;
       apply();
       clearTimeout(wheelTimer);
@@ -88,6 +102,10 @@ export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } =
         if (page) {
           touchBlocked ??= pageBlocked(touchTarget);
           if (touchBlocked) return;
+        } else if (pageCanScroll(dy < 0)) {
+          touchY = y;
+          if (raw !== 0) release();
+          return;
         }
         raw = dy;
         apply();
