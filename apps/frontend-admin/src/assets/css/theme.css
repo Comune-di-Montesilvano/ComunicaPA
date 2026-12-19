@@ -13,9 +13,22 @@
 [data-theme="light"] {
   color-scheme: light;
 
+  /* Elevazione: più un elemento è in alto, più è illuminato. In chiaro le
+     superfici restano bianche e l'altezza la danno le ombre; in scuro i
+     livelli schiariscono e dal 2 in su hanno un bordo alto più chiaro. */
+  --bo-elev-0: #f4f6fa;          /* sfondo pagina */
+  --bo-elev-1: #ffffff;          /* riquadri, topbar, tabelle */
+  --bo-elev-2: #ffffff;          /* menu a tendina, popover, barre flottanti, select aperte */
+  --bo-elev-3: #ffffff;          /* finestre (.mshell), conferme */
+  --bo-elev-4: #ffffff;          /* messaggi (toast), suggerimenti */
+  --bo-elev-edge: var(--bo-border); /* bordo alto dei livelli 2-4 */
+  --bo-shadow-2: 0 8px 26px rgba(15, 27, 45, 0.13);  /* menu utente */
+  --bo-shadow-3: 0 18px 48px rgba(15, 23, 42, 0.22); /* .mshell */
+  --bo-shadow-4: 0 4px 14px rgba(0, 0, 0, 0.15);     /* toast */
+
   /* Fondi */
-  --bo-bg: #f4f6fa;              /* sfondo pagina */
-  --bo-surface: #ffffff;         /* card, topbar, finestre */
+  --bo-bg: var(--bo-elev-0);     /* sfondo pagina */
+  --bo-surface: var(--bo-elev-1); /* card, topbar */
   --bo-surface-soft: #f8fafc;    /* intestazioni tabella, pannelli tenui */
   --bo-input: #ffffff;           /* campi */
   --bo-row-hover: #f0f6ff;
@@ -42,7 +55,7 @@
   --bo-disabled-bg: #EEF1F5;
   --bo-disabled-ink: #7A8796;    /* WCAG 1.4.3 esenta i controlli disattivati: soglia 3:1 */
   --bo-disabled-border: #D5DAE3;
-  --bo-tooltip-bg: #ffffff;
+  --bo-tooltip-bg: var(--bo-elev-4);
   --bo-on-tooltip: #0f1b2d;
 
   /* Sidebar */
@@ -58,6 +71,7 @@
   --bo-on-danger: #ffffff;
   --bo-danger-soft: #fdecef;
   --bo-on-danger-soft: #7f1d2d;
+  --bo-danger-text: #D9364F;     /* testo di errore su superfici di qualunque livello */
   --bo-success: #1B7F3B;
   --bo-success-hover: #006b44;
   --bo-on-success: #ffffff;
@@ -85,8 +99,18 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bo-bg: #0e1621;
-  --bo-surface: #16212e;
+  --bo-elev-0: #0e1621;
+  --bo-elev-1: #16212e;
+  --bo-elev-2: #1d2a39;
+  --bo-elev-3: #233245;
+  --bo-elev-4: #2a3b50;
+  --bo-elev-edge: #3d5068;
+  --bo-shadow-2: 0 10px 30px rgba(0, 0, 0, 0.55);
+  --bo-shadow-3: 0 20px 56px rgba(0, 0, 0, 0.65);
+  --bo-shadow-4: 0 8px 24px rgba(0, 0, 0, 0.6);
+
+  --bo-bg: var(--bo-elev-0);
+  --bo-surface: var(--bo-elev-1);
   --bo-surface-soft: #1b2836;
   --bo-input: #111b27;
   --bo-row-hover: #1c2a3b;
@@ -99,7 +123,7 @@
 
   --bo-border: #263445;
   --bo-border-strong: #34465b;
-  --bo-field-border: #547294;
+  --bo-field-border: #5f7ea3;   /* 3:1 anche sul livello 3 (finestre) */
 
   --bo-accent: #4f8fd9;
   --bo-accent-hover: #6aa3e6;
@@ -109,7 +133,7 @@
   --bo-disabled-bg: #1e2a38;
   --bo-disabled-ink: #7d8ea5;
   --bo-disabled-border: #2c3a4b;
-  --bo-tooltip-bg: #22303f;
+  --bo-tooltip-bg: var(--bo-elev-4);
   --bo-on-tooltip: #e6edf5;
 
   --bo-sidebar-bg: #0a111a;
@@ -124,6 +148,7 @@
   --bo-on-danger: #0b1420;
   --bo-danger-soft: #3a1d24;
   --bo-on-danger-soft: #f7b0bb;
+  --bo-danger-text: #f6879a;     /* #ef5a70 scende sotto 4.5 dal livello 2 */
   --bo-success: #4cc07a;
   --bo-success-hover: #6fcf94;
   --bo-on-success: #0b1420;

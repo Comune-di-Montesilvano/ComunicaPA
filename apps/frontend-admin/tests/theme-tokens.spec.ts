@@ -110,12 +110,27 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ['--bo-ink-1', '--bo-row-alt'], ['--bo-ink-2', '--bo-row-alt'],
   ['--bo-ink-1', '--bo-row-hover'], ['--bo-ink-2', '--bo-row-hover'],
   ['--bo-on-tooltip', '--bo-tooltip-bg'],
+  // livelli di elevazione. Menu, popover, barre flottanti (2) e finestre (3):
+  // testo, link e stati come sulle card. Toast e suggerimenti (4): ink-1/ink-2
+  // e link; il testo tenue lì usa ink-2 (ink-3 scuro è 3.98 sul livello 4).
+  ...['--bo-elev-2', '--bo-elev-3'].flatMap((lvl): Array<[string, string]> => [
+    ['--bo-ink-1', lvl], ['--bo-ink-2', lvl], ['--bo-ink-3', lvl], ['--bo-link', lvl],
+    ['--bo-success', lvl], ['--bo-warning', lvl], ['--bo-info', lvl],
+  ]),
+  ['--bo-ink-1', '--bo-elev-4'], ['--bo-ink-2', '--bo-elev-4'], ['--bo-link', '--bo-elev-4'],
+  ['--bo-ink-1', '--bo-elev-0'], ['--bo-ink-2', '--bo-elev-0'],
+  // testo di errore sulle superfici, livelli 1-4 (il pieno --bo-danger scuro non
+  // basta dal 2); sul fondo pagina gli errori non compaiono senza un riquadro
+  ...['--bo-elev-1', '--bo-elev-2', '--bo-elev-3', '--bo-elev-4']
+    .map((lvl): [string, string] => ['--bo-danger-text', lvl]),
 ];
 // Bordi dei campi e componenti: 3:1
 const BORDER_PAIRS: Array<[string, string]> = [
   ['--bo-field-border', '--bo-input'],
   ['--bo-field-border', '--bo-surface'],
   ['--bo-field-border', '--bo-surface-soft'],
+  ['--bo-field-border', '--bo-elev-2'], // campi nei popover e nelle barre flottanti
+  ['--bo-field-border', '--bo-elev-3'], // campi nelle finestre
 ];
 // Controlli disattivati: esenti da WCAG 1.4.3, soglia di leggibilità 3:1
 const DISABLED_PAIRS: Array<[string, string]> = [
@@ -123,6 +138,8 @@ const DISABLED_PAIRS: Array<[string, string]> = [
 ];
 
 const ROLES = [
+  '--bo-elev-0', '--bo-elev-1', '--bo-elev-2', '--bo-elev-3', '--bo-elev-4', '--bo-elev-edge',
+  '--bo-shadow-2', '--bo-shadow-3', '--bo-shadow-4', '--bo-danger-text',
   '--bo-bg', '--bo-surface', '--bo-surface-soft', '--bo-input', '--bo-row-hover', '--bo-row-alt',
   '--bo-ink-1', '--bo-ink-2', '--bo-ink-3', '--bo-border', '--bo-border-strong', '--bo-field-border',
   '--bo-accent', '--bo-accent-hover', '--bo-on-accent', '--bo-accent-soft', '--bo-link', '--bo-shadow',
@@ -137,6 +154,16 @@ const ROLES = [
 // Colori di oggi (backoffice-shell.css :root e tabella dello spec); i valori
 // scuriti per AA sono annotati con il valore precedente.
 const LIGHT_TODAY: Vars = {
+  '--bo-elev-0': '#f4f6fa',
+  '--bo-elev-1': '#ffffff',
+  '--bo-elev-2': '#ffffff', // in chiaro l'altezza la danno le ombre
+  '--bo-elev-3': '#ffffff',
+  '--bo-elev-4': '#ffffff',
+  '--bo-elev-edge': '#e2e7ee', // = --bo-border: nessun bordo nuovo in chiaro
+  '--bo-shadow-2': '0 8px 26px rgba(15, 27, 45, 0.13)', // .bo-user-dropdown
+  '--bo-shadow-3': '0 18px 48px rgba(15, 23, 42, 0.22)', // .mshell
+  '--bo-shadow-4': '0 4px 14px rgba(0, 0, 0, 0.15)', // toast
+  '--bo-danger-text': '#D9364F',
   '--bo-bg': '#f4f6fa',
   '--bo-surface': '#ffffff',
   '--bo-surface-soft': '#f8fafc',
@@ -192,6 +219,12 @@ const LIGHT_TODAY: Vars = {
 };
 
 const DARK_SPEC: Vars = {
+  '--bo-elev-0': '#0e1621',
+  '--bo-elev-1': '#16212e',
+  '--bo-elev-2': '#1d2a39',
+  '--bo-elev-3': '#233245',
+  '--bo-elev-4': '#2a3b50',
+  '--bo-tooltip-bg': '#2a3b50', // suggerimenti = livello 4
   '--bo-bg': '#0e1621',
   '--bo-surface': '#16212e',
   '--bo-surface-soft': '#1b2836',
@@ -236,13 +269,24 @@ describe('theme.css: struttura', () => {
 
 describe('theme.css: valori', () => {
   it('tema chiaro = colori di oggi (salvo quelli scuriti per AA)', async () => {
-    const { light } = await themes();
-    for (const [k, v] of Object.entries(LIGHT_TODAY)) expect(light.vars[k], k).toBe(v);
+    const { light, base } = await themes();
+    for (const [k, v] of Object.entries(LIGHT_TODAY)) {
+      expect(resolve(light.vars[k], light.vars, base), k).toBe(resolve(v, light.vars, base));
+    }
   });
 
   it('tema scuro = palette approvata dello spec', async () => {
-    const { dark } = await themes();
-    for (const [k, v] of Object.entries(DARK_SPEC)) expect(dark.vars[k], k).toBe(v);
+    const { dark, base } = await themes();
+    for (const [k, v] of Object.entries(DARK_SPEC)) expect(resolve(dark.vars[k], dark.vars, base), k).toBe(v);
+  });
+});
+
+describe('theme.css: elevazione', () => {
+  it('in scuro più un livello è in alto più è chiaro; sidebar sotto il livello 1, bordo alto sopra il 4', async () => {
+    const { dark, base } = await themes();
+    const lum = (role: string) => luminance(resolve(dark.vars[role], dark.vars, base));
+    const order = ['--bo-sidebar-bg', '--bo-elev-0', '--bo-elev-1', '--bo-elev-2', '--bo-elev-3', '--bo-elev-4', '--bo-elev-edge'];
+    for (let i = 1; i < order.length; i++) expect(lum(order[i]), order[i]).toBeGreaterThan(lum(order[i - 1]));
   });
 });
 
