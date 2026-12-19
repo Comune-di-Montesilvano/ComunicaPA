@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { ApiAuthError } from '../../api';
+import { classifyActionError } from '../../action-error';
 import { errorMessage } from '../../error-message';
 import { notify } from '../../notify';
 
@@ -47,7 +47,7 @@ export function useActionRunner(
       await fn();
     } catch (err) {
       // Sessione scaduta: api.ts porta già al login, il bottone torna fermo senza esito
-      if (err instanceof ApiAuthError) {
+      if (classifyActionError(err) === 'silent') {
         if (mounted.current) {
           setPhase('idle');
           setMinWidth(undefined);

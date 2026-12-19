@@ -6,6 +6,12 @@ export interface Toast {
   id: number;
   kind: ToastKind;
   message: string;
+  /** Info/successo che non si chiude da solo (es. avviso appena prima di un cambio vista). */
+  sticky?: boolean;
+}
+
+export interface NotifyOptions {
+  sticky?: boolean;
 }
 
 export const TOAST_AUTO_DISMISS_MS = 5000;
@@ -39,8 +45,8 @@ export function createToastStore(deps: ToastStoreDeps = {}) {
 
   const arm = (t: Toast) => {
     clearFor(t.id);
-    // Gli errori restano finché l'operatore non li chiude
-    if (t.kind === 'error') return;
+    // Gli errori (e gli avvisi sticky) restano finché l'operatore non li chiude
+    if (t.kind === 'error' || t.sticky) return;
     timers.set(t.id, setTimer(() => dismiss(t.id), TOAST_AUTO_DISMISS_MS));
   };
 
@@ -51,14 +57,22 @@ export function createToastStore(deps: ToastStoreDeps = {}) {
     emit();
   }
 
-  function push(kind: ToastKind, message: string): void {
-    // Stesso tipo e stesso testo ancora visibile: niente doppione (info/successo ripartono da 5 s)
+  function push(kind: ToastKind, message: string, opts: NotifyOptions = {}): void {
+    // Stesso tipo e stesso testo ancora visibile: niente doppione (info/successo ripartono
+    // da 5 s; una nuova richiesta sticky rende persistente quello già visibile)
     const dup = list.find((t) => t.kind === kind && t.message === message);
     if (dup) {
+      if (opts.sticky && !dup.sticky) {
+        const upgraded = { ...dup, sticky: true };
+        list = list.map((t) => (t.id === dup.id ? upgraded : t));
+        arm(upgraded);
+        emit();
+        return;
+      }
       arm(dup);
       return;
     }
-    const toast: Toast = { id: nextId++, kind, message };
+    const toast: Toast = opts.sticky ? { id: nextId++, kind, message, sticky: true } : { id: nextId++, kind, message };
     if (list.length >= TOAST_MAX_VISIBLE) {
       const victim = list.find((t) => t.kind !== 'error') ?? (kind === 'error' ? list[0] : undefined);
       // Tutti errori e il nuovo non lo è: gli errori hanno la precedenza, il nuovo non si mostra
@@ -73,8 +87,8 @@ export function createToastStore(deps: ToastStoreDeps = {}) {
 
   return {
     error: (message: string) => push('error', message),
-    info: (message: string) => push('info', message),
-    success: (message: string) => push('success', message),
+    info: (message: string, opts?: NotifyOptions) => push('info', message, opts),
+    success: (message: string, opts?: NotifyOptions) => push('success', message, opts),
     dismiss,
     subscribe(fn: (list: Toast[]) => void): () => void {
       listeners.add(fn);

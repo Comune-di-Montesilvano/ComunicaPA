@@ -126,7 +126,7 @@ export function ArricchimentoView() {
     setEnrichAddressEditPdf, enrichAddressEditCf, setEnrichAddressEditCf, enrichAddressEditHeaders,
     setEnrichAddressEditHeaders, enrichAddressEditFields, setEnrichAddressEditFields,
     enrichAddressEditLoading, setEnrichAddressEditLoading,
-    setEnrichAddressEditAnprLoading, enrichAddressEditSaving, setEnrichAddressEditSaving,
+    enrichAddressEditSaving, setEnrichAddressEditSaving,
     enrichAddressEditError, setEnrichAddressEditError, enrichWarningResolution,
     setEnrichWarningResolution, enrichResolvedSectionOpen, setEnrichResolvedSectionOpen,
     enrichWarningCategoryOpen, setEnrichWarningCategoryOpen, enrichConversionStaleRef,
@@ -335,7 +335,6 @@ export function ArricchimentoView() {
   const runEnrichAddressAnprCheck = async () => {
     const cf = (enrichAddressEditFields['codice_fiscale'] || '').trim();
     if (!cf || !isValidCfOrPiva(cf)) return;
-    setEnrichAddressEditAnprLoading(true);
     try {
       const res = await apiFetch('/domicilio/cerca', {
         method: 'POST',
@@ -396,8 +395,6 @@ export function ArricchimentoView() {
       }
     } catch (err) {
       rethrowAction(err, 'Errore di connessione durante la verifica ANPR.');
-    } finally {
-      setEnrichAddressEditAnprLoading(false);
     }
   };
 

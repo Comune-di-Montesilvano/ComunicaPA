@@ -94,7 +94,6 @@ function useWizardCore(deps: WizardStoreDeps) {
   const [wizSingleAttachmentSlots, setWizSingleAttachmentSlots] = useState<
     Array<{ id: string; label: string; file: File | null }>
   >([]);
-  const [singleAnprLoading, setSingleAnprLoading] = useState(false);
   const [singleAnprCheckedCf, setSingleAnprCheckedCf] = useState<string | null>(null);
   const [singleInadForced, setSingleInadForced] = useState(false);
   const [singleInadAddress, setSingleInadAddress] = useState('');
@@ -505,7 +504,6 @@ function useWizardCore(deps: WizardStoreDeps) {
     setSinglePaymentImporto('');
     setSinglePaymentScadenza('');
     setWizSingleAttachmentSlots([]);
-    setSingleAnprLoading(false);
     setSingleAnprCheckedCf(null);
     setSingleInadForced(false);
     setSingleInadAddress('');
@@ -851,7 +849,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     setSingleMunicipality, singleZip, setSingleZip, singleProvince, setSingleProvince, singleCountry,
     setSingleCountry, singlePaymentIuv, setSinglePaymentIuv, singlePaymentImporto, setSinglePaymentImporto,
     singlePaymentScadenza, setSinglePaymentScadenza, wizSingleAttachmentSlots, setWizSingleAttachmentSlots,
-    singleAnprLoading, setSingleAnprLoading, singleAnprCheckedCf, setSingleAnprCheckedCf, singleInadForced,
+    singleAnprCheckedCf, setSingleAnprCheckedCf, singleInadForced,
     setSingleInadForced, singleInadAddress, setSingleInadAddress, singleRegistroImpreseNoPec,
     setSingleRegistroImpreseNoPec, singleAppIoActive, setSingleAppIoActive, wizManualRows, setWizManualRows,
     wizManualEditingId, setWizManualEditingId, wizManualChannelConfigs, setWizManualChannelConfigs,

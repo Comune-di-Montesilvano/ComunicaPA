@@ -111,6 +111,33 @@ describe('notify store', () => {
     expect(s.list).toHaveLength(1);
   });
 
+  it('info/successo sticky: mai auto-chiusi, restano info/successo', () => {
+    const s = setup();
+    s.store.info('Attenzione: firma', { sticky: true });
+    s.store.success('Allegati caricati', { sticky: true });
+    s.clock.advance(60_000);
+    expect(s.list.map((t) => [t.kind, t.message])).toEqual([['info', 'Attenzione: firma'], ['success', 'Allegati caricati']]);
+  });
+
+  it('sticky: il doppione non si duplica e diventa persistente', () => {
+    const s = setup();
+    s.store.info('x');
+    s.store.info('x', { sticky: true });
+    expect(s.list).toHaveLength(1);
+    s.clock.advance(60_000);
+    expect(s.list).toHaveLength(1);
+  });
+
+  it('sticky non-errore: sfrattato come gli altri non-errori', () => {
+    const s = setup();
+    s.store.info('i-sticky', { sticky: true });
+    s.store.error('e1');
+    s.store.error('e2');
+    s.store.success('s1');
+    s.store.info('nuovo');
+    expect(s.list.map((t) => t.message)).toEqual(['e1', 'e2', 's1', 'nuovo']);
+  });
+
   it('subscribe riceve subito lo stato e unsubscribe funziona', () => {
     const clock = fakeClock();
     const store = createToastStore(clock);

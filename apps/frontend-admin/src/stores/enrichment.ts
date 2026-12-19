@@ -78,7 +78,6 @@ export function useEnrichmentStore(apiFetch: ApiFetch, token: string | null) {
   const [enrichAddressEditHeaders, setEnrichAddressEditHeaders] = useState<string[]>([]);
   const [enrichAddressEditFields, setEnrichAddressEditFields] = useState<Record<string, string>>({});
   const [enrichAddressEditLoading, setEnrichAddressEditLoading] = useState(false);
-  const [enrichAddressEditAnprLoading, setEnrichAddressEditAnprLoading] = useState(false);
   const [enrichAddressEditSaving, setEnrichAddressEditSaving] = useState(false);
   const [enrichAddressEditError, setEnrichAddressEditError] = useState<string | null>(null);
   // Stato di risoluzione per pdf (per job) — riconciliato dal server via
@@ -208,7 +207,7 @@ export function useEnrichmentStore(apiFetch: ApiFetch, token: string | null) {
     enrichAddressEditPdf, setEnrichAddressEditPdf, enrichAddressEditCf, setEnrichAddressEditCf,
     enrichAddressEditHeaders, setEnrichAddressEditHeaders, enrichAddressEditFields,
     setEnrichAddressEditFields, enrichAddressEditLoading, setEnrichAddressEditLoading,
-    enrichAddressEditAnprLoading, setEnrichAddressEditAnprLoading, enrichAddressEditSaving,
+    enrichAddressEditSaving,
     setEnrichAddressEditSaving, enrichAddressEditError, setEnrichAddressEditError,
     enrichWarningResolution, setEnrichWarningResolution, enrichResolvedSectionOpen,
     setEnrichResolvedSectionOpen, enrichWarningCategoryOpen, setEnrichWarningCategoryOpen,

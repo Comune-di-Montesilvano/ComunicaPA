@@ -40,7 +40,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   const newWizardRouteMode = route.view === 'invio-massivo-wizard' && 'wizardMode' in route ? route.wizardMode : null;
   const {
     applyCsvText, assignWizCampaignId, loadDraft, releaseLaunchedDraft, resetWizard,
-    setSingleAddress, setSingleAnprCheckedCf, setSingleAnprLoading, setSingleAppIoActive,
+    setSingleAddress, setSingleAnprCheckedCf, setSingleAppIoActive,
     setSingleCf, setSingleCountry, setSingleEmail, setSingleFirstName, setSingleInadAddress,
     setSingleInadForced, setSingleMunicipality, setSinglePaymentImporto, setSinglePaymentIuv,
     setSinglePaymentScadenza, setSinglePec, setSingleProvince, setSingleRegistroImpreseNoPec,
@@ -336,7 +336,6 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     if (!isValidCfOrPiva(singleCf)) {
       throw new ActionError('Codice Fiscale/P.IVA non valido: 16 caratteri alfanumerici o 11 cifre.');
     }
-    setSingleAnprLoading(true);
     try {
       const res = await apiFetch('/domicilio/cerca', {
         method: 'POST',
@@ -443,8 +442,6 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       // Rifiuta: il bottone trema (sessione scaduta: silenzio)
       if (err instanceof ApiAuthError) throw err;
       throw new ActionError(errorMessage(err, 'Errore di connessione durante la verifica ANPR.'));
-    } finally {
-      setSingleAnprLoading(false);
     }
   };
 
@@ -1629,7 +1626,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
 
         const discardCount = lastAttachData?.discarded || 0;
         if (discardCount > 0) {
-          notify.success(`Allegati caricati con successo.\nNota: ${discardCount} file non referenziati da alcun cittadino sono stati scartati.`);
+          notify.success(`Allegati caricati con successo.\nNota: ${discardCount} file non referenziati da alcun cittadino sono stati scartati.`, { sticky: true });
         } else {
           notify.success('Allegati caricati con successo.');
         }
@@ -1884,7 +1881,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       }
 
       if (launchData?.signatureWarning) {
-        notify.info(`Attenzione: ${launchData.signatureWarning}`);
+        // Subito dopo si cambia vista: l'avviso resta finché l'operatore non lo chiude
+        notify.info(`Attenzione: ${launchData.signatureWarning}`, { sticky: true });
       }
 
       const hasNextBucket = wizGroupChannels.length > 0 && wizGroupIndex < wizGroupChannels.length - 1;
