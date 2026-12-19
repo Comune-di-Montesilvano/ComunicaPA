@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 
 // Guardia del tema scuro: fuori da theme.css (ruoli --bo-*) e tokens.css
-// (palette dello stemma) nessun colore scritto a mano nei .css e .tsx di src/.
+// (palette dello stemma) nessun colore scritto a mano nei .css/.ts/.tsx di src/.
 // Un colore che deve restare fisso (logo, fondino SEND, stemma, serie dei
-// grafici) porta sulla stessa riga il commento  /* theme-ok: <motivo> */.
+// grafici) porta sulla stessa riga il commento  /* theme-ok: <motivo> */
+// (nei .ts/.tsx anche  // theme-ok: <motivo>).
 // PENDING_FILES = file non ancora migrati ai ruoli: si svuota, non si allunga.
 
 const PENDING_FILES: string[] = [
@@ -19,6 +20,8 @@ const PENDING_FILES: string[] = [
   'components/StatisticsView.tsx',
   'components/TemplateEditor.tsx',
   'components/legal-attention/LegalAttentionCard.tsx',
+  'components/stats-utils.ts', // serie dei grafici: Task 5
+  'data/channels.ts', // colori dei canali: Task 5
   'views/ArricchimentoView.tsx',
   'views/CampaignListView.tsx',
   'views/TemplateView.tsx',
@@ -35,8 +38,9 @@ const PENDING_FILES: string[] = [
 const ALLOWED_FILES = ['assets/css/theme.css', 'assets/css/tokens.css'];
 
 const COLOR_PATTERNS: Array<[string, RegExp]> = [
-  ['esadecimale', /(?<![&\w])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])/],
+  ['esadecimale', /(?<![&\w])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/],
   ['rgb()', /\brgba?\(\s*[\d.]/],
+  ['hsl()', /\bhsla?\(\s*[\d.]/],
   ['nome', /(?<![\w-])(?:white|black)(?![\w-])/],
 ];
 
@@ -52,7 +56,7 @@ async function sourceFiles(): Promise<Array<{ file: string; text: string }>> {
   return fs
     .readdirSync(srcDir, { recursive: true })
     .map((f) => f.replace(/\\/g, '/'))
-    .filter((f) => /\.(css|tsx)$/.test(f) && !f.startsWith('debug/'))
+    .filter((f) => /\.(css|tsx?)$/.test(f) && !f.startsWith('debug/'))
     .map((file) => ({ file, text: fs.readFileSync(new URL(file, srcDir), 'utf8') }));
 }
 
@@ -74,6 +78,8 @@ describe('nessun colore fisso fuori dai token', () => {
     const sample = [
       'a { color: #fff; }',
       'b { background: rgba(0, 0, 0, .4); }',
+      'f { color: hsl(210 20% 40%); border-color: #abcd; }',
+      "const c = '#2a78d6' // theme-ok: serie del grafico",
       "<i style={{ color: 'white' }} />",
       'c { color: var(--bo-ink-1); white-space: nowrap; }',
       'd { background: #fff8d9; } /* theme-ok: fondino logo SEND */',
@@ -82,7 +88,7 @@ describe('nessun colore fisso fuori dai token', () => {
       '<a href="/guida#accesso">&#160;</a>',
     ].join('\n');
     expect(hardcodedColors('x.css', sample)).toEqual([
-      'x.css:1 [esadecimale]', 'x.css:2 [rgb()]', 'x.css:3 [nome]',
+      'x.css:1 [esadecimale]', 'x.css:2 [rgb()]', 'x.css:3 [esadecimale]', 'x.css:3 [hsl()]', 'x.css:5 [nome]',
     ]);
   });
 
