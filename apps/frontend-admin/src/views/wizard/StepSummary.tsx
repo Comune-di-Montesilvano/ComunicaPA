@@ -8,6 +8,7 @@ import { WizAddressAttachmentPreviewPanel, WizAttachmentInlinePreview, WizRecipi
 import { SEND_SUBJECT_MAX, wizDisplayStep } from '../../wizard-rules';
 import { useApp } from '../../app-context';
 import { WizardBackButton, WizardNavBar } from './WizardNavBar';
+import { LaunchSummaryCard } from './LaunchSummaryCard';
 
 export function StepSummary(): React.JSX.Element {
   const { apiFetch, config, role, token, username, wizard } = useApp();
@@ -34,6 +35,8 @@ export function StepSummary(): React.JSX.Element {
           </div>
         </div>
       )}
+
+      <LaunchSummaryCard />
 
       {wizChannel === 'SEND' && !wizSingleMode && wizCampaignId && (
         <SignaturePanel

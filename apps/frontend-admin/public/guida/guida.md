@@ -80,7 +80,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 4. **Mappatura & Validazione**: indica quale colonna contiene codice fiscale, nome, email o PEC, allegato. Per SEND e Posta anche le colonne dell'indirizzo (via, città, CAP, provincia, paese): via e città sono obbligatorie, la provincia per gli indirizzi italiani. Le righe con errori sono elencate con il motivo e restano fuori dall'invio.
 5. **Template & Anteprima**: scrivi oggetto e testo, con i segnaposto se servono (vedi sotto).
 6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP.
-7. **Anteprima e Invio**: controlla l'anteprima destinatario per destinatario. Per Email, PEC e App IO puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo, per controllare che il testo si legga bene. Per la Postalizzazione la prova c'è solo se sono attivi App IO o il controllo INAD, e **non spedisce mai la raccomandata**: arriva solo su App IO o via PEC, se il Codice Fiscale di prova ha un domicilio digitale su INAD. Per SEND l'invio di prova non c'è: ogni invio ha un costo e il contenuto è l'allegato, che controlli nell'anteprima.
+7. **Anteprima e Invio**: in cima, il riquadro **Cosa succede al lancio** riassume quanti destinatari validi partono, su quale canale (per la Posta anche quanti in Italia e quanti all'estero), mittente, fornitore e servizio App IO scelti, e se al lancio scattano la co-consegna App IO o il controllo INAD. Per Posta e SEND mostra anche una **stima del costo** al netto IVA, come fascia minimo–massimo ricavata dagli invii dello stesso tipo degli ultimi 6 mesi (vedi [Costi degli invii](#costi-degli-invii)). Poi controlla l'anteprima destinatario per destinatario. Per Email, PEC e App IO puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo, per controllare che il testo si legga bene. Per la Postalizzazione la prova c'è solo se sono attivi App IO o il controllo INAD, e **non spedisce mai la raccomandata**: arriva solo su App IO o via PEC, se il Codice Fiscale di prova ha un domicilio digitale su INAD. Per SEND l'invio di prova non c'è: ogni invio ha un costo e il contenuto è l'allegato, che controlli nell'anteprima.
 
 In ogni passo i bottoni **Indietro**, **Salva bozza**, **Avanti** (e, all'ultimo passo, **Conferma ed Avvia Campagna**) restano fissi in basso a destra della finestra: visibili mentre scorri, senza dover tornare in cima o scendere in fondo alla pagina. Lo stesso vale per **Aggiungi destinatario** e **Conferma e Invia** nell'Invio Manuale.
 
@@ -435,6 +435,8 @@ Email, PEC e App IO non costano nulla per notifica. SEND e Posta sì:
 
 - **SEND**: un costo base per notifica, circa 1 euro, indipendente da contenuto e numero di pagine. Il costo compare nel dettaglio entro 7 giorni.
 - **Posta**: il costo reale del fornitore (tipo, peso, ricevuta di ritorno), che arriva circa 24–48 ore dopo la spedizione.
+
+Prima del lancio il riepilogo del wizard stima il costo di una campagna di Posta o SEND dagli invii simili degli ultimi 6 mesi (escluse le prove): è una fascia indicativa, non un preventivo. Per SEND il minimo vale se tutti ricevono in digitale, il massimo se tutti ricevono la raccomandata. Con meno di 20 invii simili nello storico compare «Stima non disponibile»; la stima non blocca mai il lancio.
 
 Un destinatario dirottato su PEC non costa nulla in più. Il dettaglio della campagna mostra anche il risparmio stimato rispetto alla posta.
 
