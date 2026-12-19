@@ -3,6 +3,7 @@ import { Send, Trash2, Plus, Pencil, List, Minus, Star } from 'lucide-react';
 import { errorMessage } from '../../error-message';
 import { ApiAuthError } from '../../api';
 import { useApp } from '../../app-context';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 
 /** Scheda App IO: servizi configurati, creazione/modifica e messaggio di prova. */
 export function AppIoTab() {
@@ -103,9 +104,6 @@ export function AppIoTab() {
   const handleDeleteIoService = async (id: string) => {
     const svcToDelete = ioServices.find(s => s.id === id);
     if (!svcToDelete) return;
-    if (!confirm(`Sei sicuro di voler eliminare il servizio "${svcToDelete.nome}"?`)) {
-      return;
-    }
     const res = await apiFetch(`/io-services/${id}`, {
       method: 'DELETE',
     });
@@ -374,14 +372,16 @@ export function AppIoTab() {
                           >
                             <Pencil />
                           </button>
-                          <button
-                            type="button"
+                          <ConfirmButton
                             className="btn btn-sm btn-outline-danger border-0"
-                            onClick={() => handleDeleteIoService(s.id)}
+                            confirmLabel="Confermi l'eliminazione?"
+                            warning={() => `Sei sicuro di voler eliminare il servizio "${s.nome}"?`}
+                            onConfirm={() => handleDeleteIoService(s.id)}
                             title="Elimina"
+                            aria-label="Elimina"
                           >
                             <Trash2 />
-                          </button>
+                          </ConfirmButton>
                         </div>
                       </td>
                     </tr>

@@ -18,6 +18,7 @@ import { latestSendPosteLetter, posteVerificationsOf, sendAttemptName, sendPoste
 import { sendDocumentLabel, type SendDocumentItem } from '../components/notification-detail/send-documents';
 import type { SendTimelineEvent } from '../components/notification-detail/send-timeline';
 import { ATTACHMENT_RESTRICTED_MESSAGE } from '../components/signature/SignaturePanel';
+import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { getChannelMeta } from '../data/channels';
 import {
   POSTAL_STATUS_META, SEND_STATUS_META, SEND_STATUS_SINCE_TITLE, formatEuroCents, formatExternalErrorMessage,
@@ -166,10 +167,12 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
 
   // Annullamento su SEND (PN notificationCancellation): asincrono, lo stato
   // "Annullata" arriva con la sincronizzazione successiva.
+  const cancelSendPrompt = () => {
+    const who = notifDetail ? notifDetail.recipient.fullName || notifDetail.recipient.codiceFiscale : '';
+    return `Annullare su SEND la notifica a ${who}?\n\nSEND annulla l'invio e il destinatario non dovrà più tenerne conto. Si può fare solo finché la raccomandata non è partita, la PEC non è stata consegnata e il destinatario non ha aperto la notifica. L'operazione non si può revocare: per notificare di nuovo serve un nuovo invio.`;
+  };
   const cancelSendNotification = async () => {
     if (!notifDetail) return;
-    const who = notifDetail.recipient.fullName || notifDetail.recipient.codiceFiscale;
-    if (!confirm(`Annullare su SEND la notifica a ${who}?\n\nSEND annulla l'invio e il destinatario non dovrà più tenerne conto. Si può fare solo finché la raccomandata non è partita, la PEC non è stata consegnata e il destinatario non ha aperto la notifica. L'operazione non si può revocare: per notificare di nuovo serve un nuovo invio.`)) return;
     setSendCancelBusy(true);
     try {
       const res = await apiFetch(`/notifications-search/${notifDetail.recipient.id}/send-cancel`, { method: 'POST' });
@@ -890,15 +893,16 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                             Annullamento richiesto a SEND il {new Date(notifDetail.sendCancel.requestedAt).toLocaleString('it-IT')}: in attesa della conferma.
                           </span>
                         ) : notifDetail.sendCancel.allowed ? (
-                          <button
-                            type="button"
+                          <ConfirmButton
                             className="btn btn-sm btn-outline-danger"
-                            onClick={cancelSendNotification}
+                            confirmLabel="Confermi l'annullo su SEND?"
+                            warning={cancelSendPrompt}
+                            onConfirm={cancelSendNotification}
                             disabled={sendCancelBusy}
                           >
                             {sendCancelBusy ? <Loader2 className="icon-spin me-1" size={16} /> : <Ban className="me-1" size={16} />}
                             Annulla notifica su SEND
-                          </button>
+                          </ConfirmButton>
                         ) : notifDetail.sendCancel.blockedReason && !notifDetail.sendCancel.requestedAt ? (
                           <span className="small text-muted">{notifDetail.sendCancel.blockedReason}</span>
                         ) : null}

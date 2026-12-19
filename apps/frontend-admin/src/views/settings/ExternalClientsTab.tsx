@@ -3,6 +3,7 @@ import { Loader2, CheckCircle2, AlertTriangle, Trash2, Plus, Copy, Lock, Refresh
 import { errorMessage } from '../../error-message';
 import { ApiAuthError } from '../../api';
 import { useApp } from '../../app-context';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 
 /** Scheda API Esterne: client per il caricamento puntuale (dentro il modulo di Impostazioni). */
 export function ExternalClientsTab() {
@@ -84,8 +85,8 @@ export function ExternalClientsTab() {
     }
   };
 
-  const handleRevokeExternalClient = async (id: string, name: string) => {
-    if (!token || !window.confirm(`Revocare l'accesso del client "${name}"? La chiave attuale smetterà di funzionare.`)) return;
+  const handleRevokeExternalClient = async (id: string) => {
+    if (!token) return;
     setExternalClientBusyId(id);
     setExternalClientMsg(null);
     try {
@@ -207,14 +208,15 @@ export function ExternalClientsTab() {
                         </button>
                       )}
                       {c.active && (
-                        <button
-                          type="button"
+                        <ConfirmButton
                           className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1"
-                          onClick={() => handleRevokeExternalClient(c.id, c.name)}
+                          confirmLabel="Confermi la revoca?"
+                          warning={() => `Revocare l'accesso del client "${c.name}"? La chiave attuale smetterà di funzionare.`}
+                          onConfirm={() => handleRevokeExternalClient(c.id)}
                           disabled={externalClientBusyId === c.id}
                         >
                           <Trash2 size={14} /> Revoca
-                        </button>
+                        </ConfirmButton>
                       )}
                     </div>
                   </div>

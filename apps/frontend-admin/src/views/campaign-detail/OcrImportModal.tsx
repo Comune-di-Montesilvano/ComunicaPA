@@ -6,6 +6,7 @@
 
 import { useEffect, useState, type RefObject } from 'react';
 import { Loader2 } from 'lucide-react';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 import { useApp } from '../../app-context';
 import { useBackdropClose } from '../../backdrop-close';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from '../../ocr-csv';
@@ -42,11 +43,12 @@ export function OcrImportModal({ campaign, writingRef, onClose }: {
     setOcrImportCols(guessOcrColumns(csv.headers));
   };
 
+  // Scrittura che sostituisce OCR già presenti: il bottone chiede la conferma
+  // (ConfirmButton.when), l'anteprima e la scrittura senza sovrascritture no.
+  const ocrOverwriteCount = () => (ocrImportOverwrite ? ocrImportPreview?.sovrascritti ?? 0 : 0);
+
   const handleOcrImportRun = async (dryRun: boolean) => {
     if (!campaign || !ocrImportCsv || ocrImportCols.cf < 0 || ocrImportCols.ocr < 0) return;
-    const sovrascritti = ocrImportPreview?.sovrascritti ?? 0;
-    if (!dryRun && ocrImportOverwrite && sovrascritti > 0
-      && !confirm(`Verrà sostituito l'OCR già presente su ${sovrascritti} destinatari con quello del CSV. Procedere?`)) return;
     setOcrImportBusy(true);
     if (!dryRun) writingRef.current = true;
     try {
@@ -148,9 +150,13 @@ export function OcrImportModal({ campaign, writingRef, onClose }: {
             <button type="button" className="btn btn-outline-secondary" disabled={ocrImportBusy} onClick={onClose}>Chiudi</button>
             {!ocrImportDone && (
               <>
-                <button type="button" className="btn btn-primary" disabled={ocrImportBusy || !ocrImportPreview || ocrImportPreview.daScrivere === 0} onClick={() => handleOcrImportRun(false)}>
+                <ConfirmButton className="btn btn-primary" disabled={ocrImportBusy || !ocrImportPreview || ocrImportPreview.daScrivere === 0}
+                  confirmLabel="Confermi la sostituzione?"
+                  when={() => ocrOverwriteCount() > 0}
+                  warning={() => `Verrà sostituito l'OCR già presente su ${ocrOverwriteCount()} destinatari con quello del CSV. Procedere?`}
+                  onConfirm={() => handleOcrImportRun(false)}>
                   {ocrImportBusy ? <Loader2 className="icon-spin me-1" size={14} /> : null}Scrivi OCR
-                </button>
+                </ConfirmButton>
               </>
             )}
           </div>

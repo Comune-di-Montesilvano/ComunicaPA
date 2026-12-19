@@ -3,6 +3,7 @@
 import { AlertTriangle, ArrowLeft, CheckCircle2, Info, Loader2, Paperclip, Send, Smartphone, TestTube } from 'lucide-react';
 import { ADMIN_API_BASE } from '../../api';
 import { SignaturePanel } from '../../components/signature/SignaturePanel';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 import { WizAddressAttachmentPreviewPanel, WizAttachmentInlinePreview, WizRecipientPreviewPanel } from './WizardPreviews';
 import { SEND_SUBJECT_MAX, wizDisplayStep } from '../../wizard-rules';
 import { useApp } from '../../app-context';
@@ -10,7 +11,7 @@ import { useApp } from '../../app-context';
 export function StepSummary(): React.JSX.Element {
   const { apiFetch, config, role, token, username, wizard } = useApp();
   const {
-    handleWizLaunch, setWizCampaignAccessReload, setWizPreviewChannelTab, setWizPreviewIndex,
+    handleWizLaunch, wizLaunchNeedsUnsignedConfirm, wizUnsignedLaunchPrompt, setWizCampaignAccessReload, setWizPreviewChannelTab, setWizPreviewIndex,
     setWizStep, setWizSubject, syncAndGoToStep, wizAccess, wizAppIoMode, wizAttachments,
     wizCampaignId, wizChannel, wizCsvFile, wizGroupChannels, wizGroupIndex, wizMapping, wizName,
     wizPdfFiles, wizPostalAddressColumn, wizPostalMunicipalityColumn, wizPostalProvinceColumn,
@@ -75,9 +76,12 @@ export function StepSummary(): React.JSX.Element {
               <TestTube className="me-1" size={16} />Avvia Test
             </button>
           )}
-          <button
+          <ConfirmButton
             className="btn btn-success"
-            onClick={handleWizLaunch}
+            confirmLabel="Confermi il lancio?"
+            when={wizLaunchNeedsUnsignedConfirm}
+            warning={wizUnsignedLaunchPrompt}
+            onConfirm={handleWizLaunch}
             disabled={wizSending || (wizSingleMode && !wizSingleNeedsTemplateStep && (!wizSubject.trim() || wizSendSubjectLenInvalid)) || (wizChannel === 'SEND' && !wizSingleMode && (!wizSignatureJobStatus || wizSignatureJobStatus.status !== 'done'))}
           >
             {wizSending ? (
@@ -88,7 +92,7 @@ export function StepSummary(): React.JSX.Element {
             ) : (
               <><Send className="me-1" size={16} />Conferma ed Avvia Campagna</>
             )}
-          </button>
+          </ConfirmButton>
         </div>
       </div>
 
@@ -247,9 +251,12 @@ export function StepSummary(): React.JSX.Element {
               <TestTube className="me-1" size={16} />Avvia Test
             </button>
           )}
-          <button
+          <ConfirmButton
             className="btn btn-success"
-            onClick={handleWizLaunch}
+            confirmLabel="Confermi il lancio?"
+            when={wizLaunchNeedsUnsignedConfirm}
+            warning={wizUnsignedLaunchPrompt}
+            onConfirm={handleWizLaunch}
             disabled={wizSending || (wizSingleMode && !wizSingleNeedsTemplateStep && (!wizSubject.trim() || wizSendSubjectLenInvalid)) || (wizChannel === 'SEND' && !wizSingleMode && (!wizSignatureJobStatus || wizSignatureJobStatus.status !== 'done'))}
           >
             {wizSending ? (
@@ -260,7 +267,7 @@ export function StepSummary(): React.JSX.Element {
             ) : (
               <><Send className="me-1" size={16} />Conferma ed Avvia Campagna</>
             )}
-          </button>
+          </ConfirmButton>
         </div>
       </div>
     </div>

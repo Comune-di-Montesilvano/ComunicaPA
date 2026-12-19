@@ -8,7 +8,8 @@ import { useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Copy, Link, List, Loader2, Pencil, RefreshCw, Reply, Search, Trash2, Wand2, X } from 'lucide-react';
 import { ApiAuthError } from '../api';
 import { useApp } from '../app-context';
-import { campaignDeleteLocked, handleDeleteCampaign } from '../campaign-actions';
+import { campaignDeleteLocked, deleteCampaignPrompt, handleDeleteCampaign } from '../campaign-actions';
+import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { channelLabel, getChannelMeta } from '../data/channels';
 import { STATUS_META, postalBadgeExtra } from '../format';
 import { sendTaxonomyLabel } from '../send-taxonomy';
@@ -534,23 +535,25 @@ export function CampaignListView() {
                               <Copy /> Duplica
                             </button>
                             {(role === 'admin' || c.createdBy === username) && (
-                              <button
-                                type="button"
+                              <ConfirmButton
                                 className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1"
                                 disabled={campaignDeleteLocked(c.groupActionMember ?? c)}
                                 title={campaignDeleteLocked(c.groupActionMember ?? c) ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : 'Elimina campagna definitivamente'}
-                                onClick={() => {
+                                confirmLabel="Confermi l'eliminazione?"
+                                warning={() => {
                                   const target = c.groupActionMember ?? c;
-                                  handleDeleteCampaign(
-                                    { apiFetch, fetchCampaigns, navigate, selectedCampaignId },
-                                    target.id,
+                                  return deleteCampaignPrompt(
                                     c.groupActionMember ? `${target.name} (solo canale ${getChannelMeta(target.channelType).label})` : target.name,
                                     target.status,
                                   );
                                 }}
+                                onConfirm={() => handleDeleteCampaign(
+                                  { apiFetch, fetchCampaigns, navigate, selectedCampaignId },
+                                  (c.groupActionMember ?? c).id,
+                                )}
                               >
                                 <Trash2 /> Elimina
-                              </button>
+                              </ConfirmButton>
                             )}
                           </div>
                         </td>

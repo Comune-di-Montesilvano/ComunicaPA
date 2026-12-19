@@ -2,6 +2,7 @@ import { Truck, CheckCircle2, AlertTriangle, Trash2, Plus, Server, User, TestTub
 import { errorMessage } from '../../error-message';
 import { type PostalProviderItem } from '../../stores/app-config';
 import { useApp } from '../../app-context';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 
 const EMPTY_POSTAL_PROVIDER: Omit<PostalProviderItem, 'id' | 'testedAt' | 'active' | 'enabledServiceTypes' | 'contratti'> = {
   type: 'GLOBALCOM', name: '', baseUrl: '', username: '', password: '', group: '',
@@ -49,8 +50,8 @@ export function PostalProvidersTab() {
     }
   };
 
-  const handleRemovePostalAuthorizedUser = async (id: string, usernameLabel: string) => {
-    if (!token || !window.confirm(`Rimuovere "${usernameLabel}" dagli utenti abilitati?`)) return;
+  const handleRemovePostalAuthorizedUser = async (id: string) => {
+    if (!token) return;
     setPostalAuthorizedUserBusy(true);
     setPostalAuthorizedUserMsg(null);
     try {
@@ -113,8 +114,8 @@ export function PostalProvidersTab() {
     }
   };
 
-  const handleDeletePostalProvider = async (id: string, name: string) => {
-    if (!token || !window.confirm(`Eliminare il provider "${name}"?`)) return;
+  const handleDeletePostalProvider = async (id: string) => {
+    if (!token) return;
     setPostalProviderBusyId(id);
     setPostalProviderMsg(null);
     try {
@@ -329,15 +330,17 @@ export function PostalProvidersTab() {
                           >
                             <Pencil className="me-1" size={14} />Modifica
                           </button>
-                          <button
-                            type="button"
+                          <ConfirmButton
                             className="btn btn-sm btn-outline-danger px-2"
-                            onClick={() => handleDeletePostalProvider(p.id, p.name)}
+                            confirmLabel="Confermi l'eliminazione?"
+                            warning={() => `Eliminare il provider "${p.name}"?`}
+                            onConfirm={() => handleDeletePostalProvider(p.id)}
                             disabled={postalProviderBusyId === p.id}
                             title="Elimina"
+                            aria-label="Elimina"
                           >
                             <Trash2 />
-                          </button>
+                          </ConfirmButton>
                         </div>
                       </div>
                     </div>
@@ -402,14 +405,17 @@ export function PostalProvidersTab() {
                     <td>{u.addedByDisplayName || u.addedBy}</td>
                     <td>{new Date(u.createdAt).toLocaleDateString('it-IT')}</td>
                     <td className="text-end">
-                      <button
-                        type="button"
+                      <ConfirmButton
                         className="btn btn-sm btn-outline-danger"
                         disabled={postalAuthorizedUserBusy}
-                        onClick={() => handleRemovePostalAuthorizedUser(u.id, u.username)}
+                        confirmLabel="Confermi la rimozione?"
+                        warning={() => `Rimuovere "${u.username}" dagli utenti abilitati?`}
+                        onConfirm={() => handleRemovePostalAuthorizedUser(u.id)}
+                        title="Rimuovi"
+                        aria-label="Rimuovi"
                       >
                         <Trash2 size={14} />
-                      </button>
+                      </ConfirmButton>
                     </td>
                   </tr>
                 ))}

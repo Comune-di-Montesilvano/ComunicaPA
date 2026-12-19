@@ -5,6 +5,7 @@ import {
   RotateCw, Sparkles, Trash2, XCircle,
 } from 'lucide-react';
 import { ADMIN_API_BASE } from '../api';
+import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { useApp } from '../app-context';
 import { uploadFileInChunks } from '../chunked-upload';
 import { getChannelMeta } from '../data/channels';
@@ -235,7 +236,7 @@ export function ArricchimentoView() {
   };
 
   const handleEnrichDelete = async (jobId: string) => {
-    if (!token || !confirm('Eliminare il job e i suoi file? Azione irreversibile.')) return;
+    if (!token) return;
     try {
       const res = await apiFetch(`/enrichment/jobs/${jobId}`, { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
@@ -744,15 +745,16 @@ export function ArricchimentoView() {
                 </button>
               )}
               {role === 'admin' && (
-                <button
+                <ConfirmButton
                   className="btn btn-sm btn-outline-danger d-inline-flex align-items-center text-nowrap stx-push-right"
-                  type="button"
-                  onClick={() => handleEnrichDelete(job.id)}
+                  confirmLabel="Confermi l'eliminazione?"
+                  warning="Eliminare il job e i suoi file? Azione irreversibile."
+                  onConfirm={() => handleEnrichDelete(job.id)}
                   title={job.status === 'processing' ? 'Elimina forzando un job rimasto bloccato in elaborazione' : 'Elimina job e file'}
                 >
                   <Trash2 className="me-1" size={15} />
                   {job.status === 'processing' ? 'Elimina (forza)' : 'Elimina'}
-                </button>
+                </ConfirmButton>
               )}
             </div>
 

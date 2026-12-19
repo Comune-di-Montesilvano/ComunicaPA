@@ -13,6 +13,8 @@ export interface ConfirmButtonProps {
   className?: string;
   disabled?: boolean;
   title?: string;
+  /** Per i bottoni solo icona; da armato vale l'etichetta di conferma. */
+  'aria-label'?: string;
   successToast?: string;
   errorToast?: (err: unknown) => string;
   children: ReactNode;
@@ -31,6 +33,7 @@ export function ConfirmButton({
   className,
   disabled,
   title,
+  'aria-label': ariaLabel,
   successToast,
   errorToast,
   children,
@@ -128,7 +131,7 @@ export function ConfirmButton({
   };
 
   return (
-    <span className="confirm-wrap">
+    <>
       <button
         ref={ref}
         type="button"
@@ -136,6 +139,7 @@ export function ConfirmButton({
         style={minWidth ? { minWidth } : undefined}
         disabled={disabled}
         title={title}
+        aria-label={armed ? confirmLabel : ariaLabel}
         aria-busy={phase === 'busy' || undefined}
         onClick={handleClick}
         onKeyDown={(e) => {
@@ -156,6 +160,6 @@ export function ConfirmButton({
           </div>,
           document.body,
         )}
-    </span>
+    </>
   );
 }

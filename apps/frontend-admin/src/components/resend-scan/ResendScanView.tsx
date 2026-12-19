@@ -18,6 +18,7 @@ import {
   type ResendScanItemView,
   type ResendScanJobView,
 } from '../../resend-scan';
+import { ConfirmButton } from '../ui/ConfirmButton';
 
 export type ApiFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -242,7 +243,6 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
   };
 
   const cancelScan = async () => {
-    if (!confirm('Annullare la verifica? Le righe già verificate restano consultabili, ma non sarà possibile creare la bozza.')) return;
     setBusy('cancel');
     try {
       const res = await apiFetch(`/resend-scan/jobs/${jobId}/cancel`, { method: 'POST' });
@@ -303,9 +303,12 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                 <Loader2 size={16} className="icon-spin text-primary" />
                 Verifica in corso: {job.done} di {job.total}
               </div>
-              <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy === 'cancel'} onClick={() => void cancelScan()}>
+              <ConfirmButton className="btn btn-sm btn-outline-danger" disabled={busy === 'cancel'}
+                confirmLabel="Confermi l'annullo?"
+                warning="Annullare la verifica? Le righe già verificate restano consultabili, ma non sarà possibile creare la bozza."
+                onConfirm={cancelScan}>
                 Annulla verifica
-              </button>
+              </ConfirmButton>
             </div>
             <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} style={{ height: 8 }}>
               <div className="progress-bar" style={{ width: `${percent}%` }} />

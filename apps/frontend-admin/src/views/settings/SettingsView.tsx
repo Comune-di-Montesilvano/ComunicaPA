@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { SearchableSelect } from '../../components/SearchableSelect';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 import { RemoteSignModal } from '../../components/signature/RemoteSignModal';
 import { SEND_ENTITY_TYPES, SEND_TAXONOMY_CATALOG } from '@comunicapa/shared-types';
 import { MapPin, Settings2, CheckCircle2, AlertTriangle, Building2, Copy, Save, Info, Lock, Contact, Key, Star, PenLine } from 'lucide-react';
@@ -156,7 +157,6 @@ export function SettingsView() {
   };
 
   const handleExportPdndPrivateKey = async (env: 'test' | 'prod') => {
-    if (!confirm('La chiave privata verrà scaricata in chiaro sul tuo dispositivo. Continuare?')) return;
     try {
       const res = await apiFetch(`/settings/pdnd/${env}/private-key`);
       if (!res.ok) {
@@ -183,7 +183,6 @@ export function SettingsView() {
   };
 
   const handleGeneratePdndKeypair = async (env: 'test' | 'prod') => {
-    if (!confirm(`Generare una nuova coppia di chiavi RSA per l'ambiente ${env === 'prod' ? 'produzione' : 'collaudo'}? La chiave privata attuale verrà sostituita.`)) return;
     setSettPdndGeneratingKey(env);
     setSettPdndGeneratedPubKey(null);
     try {
@@ -666,14 +665,15 @@ export function SettingsView() {
                           <div className="form-text small text-muted">Carica una chiave generata altrove (es. via openssl): sostituisce il campo sopra, poi va salvata con "Salva impostazioni".</div>
                         </div>
                         <div className="mt-2 d-flex flex-wrap gap-2">
-                          <button
-                            type="button"
+                          <ConfirmButton
                             className="btn btn-outline-secondary btn-sm"
                             disabled={settPdndGeneratingKey === e.prefix}
-                            onClick={() => handleGeneratePdndKeypair(e.prefix)}
+                            confirmLabel="Confermi la rigenerazione?"
+                            warning={() => `Generare una nuova coppia di chiavi RSA per l'ambiente ${e.prefix === 'prod' ? 'produzione' : 'collaudo'}? La chiave privata attuale verrà sostituita.`}
+                            onConfirm={() => handleGeneratePdndKeypair(e.prefix)}
                           >
                             {settPdndGeneratingKey === e.prefix ? 'Generazione…' : 'Genera nuova coppia di chiavi RSA'}
-                          </button>
+                          </ConfirmButton>
                           <button
                             type="button"
                             className="btn btn-outline-secondary btn-sm"
@@ -681,13 +681,14 @@ export function SettingsView() {
                           >
                             Esporta chiave pubblica
                           </button>
-                          <button
-                            type="button"
+                          <ConfirmButton
                             className="btn btn-outline-secondary btn-sm"
-                            onClick={() => handleExportPdndPrivateKey(e.prefix)}
+                            confirmLabel="Confermi lo scaricamento?"
+                            warning="La chiave privata verrà scaricata in chiaro sul tuo dispositivo. Continuare?"
+                            onConfirm={() => handleExportPdndPrivateKey(e.prefix)}
                           >
                             Esporta chiave privata
-                          </button>
+                          </ConfirmButton>
                           <div className="form-text small text-muted w-100">"Genera" crea una nuova coppia e salva subito la privata. "Esporta pubblica" ricava la pubblica da quella già salvata sul server (funziona in ogni momento, non solo dopo "Genera"). "Esporta privata" scarica in chiaro quella salvata: usala solo per backup.</div>
                         </div>
                         {settPdndGeneratedPubKey?.env === e.prefix && (

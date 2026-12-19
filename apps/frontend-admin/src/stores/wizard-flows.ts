@@ -1467,22 +1467,32 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   // o pochi file, il job dovrebbe chiudersi in pochi secondi) — oltre il
   // timeout si desiste silenziosamente: il pannello di stato allo step 6/7
   // (massivo) o il gate al lancio (singolo) mostrano comunque l'esito reale.
-  // Per invio singolo: spiega la conseguenza normativa reale (l'allegato È il
-  // documento legale notificato su SEND, vedi "Allegati e co-consegna App IO
-  // — gotcha" in CLAUDE.md) e chiede conferma esplicita. `window.confirm` non
-  // permette di rinominare i bottoni nativi (restano OK/Annulla) né di
-  // impostarne il default a livello browser — il testo lo rende comunque
-  // esplicito: Annulla è l'opzione consigliata, OK prosegue a rischio
-  // dell'operatore. Ritorna `true` solo se l'operatore sceglie di proseguire.
-  const confirmContinueDespiteInvalidSignature = (status: SignatureJobStatus): boolean => {
+  // Avviso del lancio SEND massivo con allegati senza firma valida: spiega la
+  // conseguenza normativa reale (l'allegato È il documento legale notificato
+  // su SEND, vedi "Allegati e co-consegna App IO — gotcha" in CLAUDE.md). Lo
+  // mostra il bottone di lancio (ConfirmButton, con wizLaunchNeedsUnsignedConfirm
+  // come `when`): handleWizLaunch parte solo dopo la conferma.
+  const invalidSignaturePrompt = (status: SignatureJobStatus): string => {
     const files = invalidFilesPlainText(status.invalidFiles, status.invalidFilesTotal, status.totalRows);
-    return window.confirm(
+    return (
       `ATTENZIONE: ${invalidRecipientsText(status.invalidCount, status.totalRows)}.\n\n` +
       (files ? `${files}\n\n` : '') +
       `Per il canale SEND tutti gli allegati sono notificati al cittadino come documenti dell'atto: senza una firma digitale valida (o con firma non riconducibile a una CA della lista di fiducia AgID) non è garantita l'integrità né la provenienza del documento. La notifica rischia di NON avere piena validità legale/probatoria — possibili contestazioni su autenticità dell'atto o decorrenza dei termini.\n\n` +
-      `Premi ANNULLA (consigliato) per tornare indietro e caricare un allegato correttamente firmato.\n` +
-      `Premi OK solo se vuoi procedere comunque, sotto la tua responsabilità.`
+      `Premi Esc o clicca altrove (consigliato) per tornare indietro e caricare un allegato correttamente firmato.\n` +
+      `Conferma solo se vuoi procedere comunque, sotto la tua responsabilità.`
     );
+  };
+  // Il lancio chiede conferma solo per SEND massivo con allegati non firmati
+  // validamente e firma non obbligatoria (obbligatoria → handleWizLaunch blocca).
+  const wizUnsignedLaunchStatus = (): SignatureJobStatus | null =>
+    wizValidRows.length > 0 && wizChannel === 'SEND' && !wizSingleMode && wizSignatureJobStatus?.status === 'done'
+      && wizSignatureJobStatus.invalidCount > 0 && !wizSignatureJobStatus.required
+      ? wizSignatureJobStatus
+      : null;
+  const wizLaunchNeedsUnsignedConfirm = (): boolean => wizUnsignedLaunchStatus() !== null;
+  const wizUnsignedLaunchPrompt = (): string => {
+    const status = wizUnsignedLaunchStatus();
+    return status ? invalidSignaturePrompt(status) : '';
   };
 
   // Avvia la verifica firma (job unico, singolo o massivo — il job non
@@ -1644,7 +1654,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       return;
     }
     // SEND massivo con allegati non firmati validamente: lancio consentito
-    // solo dopo conferma esplicita (stesso avviso del singolo) — il backend
+    // solo dopo conferma esplicita sul bottone (wizUnsignedLaunchPrompt) — il backend
     // blocca senza il flag forceUnsignedAttachments e traccia la forzatura in audit.
     let forceUnsignedAttachments = false;
     if (wizChannel === 'SEND' && !wizSingleMode && wizSignatureJobStatus?.status === 'done' && wizSignatureJobStatus.invalidCount > 0) {
@@ -1653,7 +1663,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         alert(`${invalidRecipientsText(wizSignatureJobStatus.invalidCount, wizSignatureJobStatus.totalRows)}.${files ? `\n\n${files}` : ''}\n\nLa firma digitale è obbligatoria (Impostazioni → SEND): correggi o firma i file prima di avviare.`);
         return;
       }
-      if (!confirmContinueDespiteInvalidSignature(wizSignatureJobStatus)) return;
+      // Confermato sul bottone di lancio (wizLaunchNeedsUnsignedConfirm)
       forceUnsignedAttachments = true;
     }
     // Epoca all'inizio del lancio: alla fine si esce dal wizard verso la
@@ -2011,7 +2021,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     handleWizValidation, downloadErrorsCsv, buildWizChannelConfigDraft,
     buildNormalizedRecipientsCsvBlob, syncWizDraftAndRecipients, handleSaveWizardDraft,
     syncAndGoToStep, handleWizAdvanceToStep5, uploadAttachmentFilesCore,
-    confirmContinueDespiteInvalidSignature, askUnsignedDecision,
+    wizLaunchNeedsUnsignedConfirm, wizUnsignedLaunchPrompt, askUnsignedDecision,
     triggerAndAlertSignatureVerification, ensureWizSingleAttachmentsUploaded,
     addWizSingleAttachmentSlot, removeWizSingleAttachmentSlot, updateWizSingleAttachmentSlot,
     setManualRowOverride, handleWizUploadAttachments, handleWizLaunch, handleWizTestSend,

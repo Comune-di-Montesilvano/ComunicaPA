@@ -122,7 +122,6 @@
 @keyframes mo-arm-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes mo-ready-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
 
-.confirm-wrap { display: inline-block; }
 /* Portale su body, posizionato da ConfirmButton (top/left inline). z-index sopra
    le modali (9999) e i toast (10000): vive al massimo 5 s ed è legato al clic. */
 .confirm-warning {
@@ -138,7 +137,7 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 1.4;
-  white-space: normal;
+  white-space: pre-line; /* i testi delle conferme hanno a capo (\n\n) */
   text-align: left;
   color: var(--ms-danger, #D9364F);
   animation: mo-fade-up var(--motion-base) var(--ease-out);

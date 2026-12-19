@@ -32,15 +32,15 @@ export interface DeleteCampaignDeps {
   selectedCampaignId: string | null;
 }
 
-export const handleDeleteCampaign = async (deps: DeleteCampaignDeps, id: string, name: string, status?: string) => {
-  const { apiFetch, fetchCampaigns, navigate, selectedCampaignId } = deps;
-  const inProgress = !!status && campaignInProgress({ status });
-  const prompt = inProgress
+/** Avviso mostrato dal bottone Elimina (ConfirmButton) prima di handleDeleteCampaign. */
+export const deleteCampaignPrompt = (name: string, status?: string): string =>
+  status && campaignInProgress({ status })
     ? `La campagna "${name}" è ancora in coda: verrà prima annullata (nessun altro invio partirà) e poi eliminata definitivamente con destinatari, tentativi di invio e allegati. Azione irreversibile. Continuare?`
     : `Eliminare definitivamente la campagna "${name}"? Verranno cancellati destinatari, tentativi di invio e allegati. Azione irreversibile.`;
-  if (!confirm(prompt)) {
-    return;
-  }
+
+/** Elimina la campagna: la conferma è già avvenuta sul bottone. */
+export const handleDeleteCampaign = async (deps: DeleteCampaignDeps, id: string) => {
+  const { apiFetch, fetchCampaigns, navigate, selectedCampaignId } = deps;
   const res = await apiFetch(`/campaigns/${id}`, { method: 'DELETE' });
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
