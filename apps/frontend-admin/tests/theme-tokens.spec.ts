@@ -123,6 +123,25 @@ const TEXT_PAIRS: Array<[string, string]> = [
   // basta dal 2); sul fondo pagina gli errori non compaiono senza un riquadro
   ...['--bo-elev-1', '--bo-elev-2', '--bo-elev-3', '--bo-elev-4']
     .map((lvl): [string, string] => ['--bo-danger-text', lvl]),
+  // componenti base (shell, compat, app.css)
+  ['--bo-primary', '--bo-surface'], ['--bo-primary', '--bo-elev-2'],
+  ['--bo-on-success', '--bo-success-fill'], ['--bo-success-fill', '--bo-surface'],
+  ['--bo-warning-hover', '--bo-surface'], // testo del bottone outline giallo
+  ['--bo-on-neutral', '--bo-secondary'], ['--bo-on-neutral', '--bo-secondary-hover'],
+  ['--bo-ink-2', '--bo-neutral-soft'],
+  ['--bo-on-danger-soft', '--bo-alert-danger'], ['--bo-on-success-soft', '--bo-alert-success'],
+  ['--bo-on-alert-warning', '--bo-alert-warning'],
+  ['--bo-on-info-soft', '--bo-accent-soft'], // scheda attiva
+  ['--bo-on-badge-warning', '--bo-badge-warning'],
+  ['--bo-surface', '--bo-ink-1'], // fondo scuro invertito (.bg-dark, thead.table-dark)
+  ['--bo-sidebar-strong', '--bo-sidebar-bg'], ['--bo-sidebar-strong', '--bo-sidebar-active'],
+  ['--bo-sidebar-subtext', '--bo-sidebar-bg'], ['--bo-sidebar-offline-text', '--bo-sidebar-bg'],
+  ['--bo-stemma-ink', '--bo-border'], // codice nel piè del login
+  ['--bo-ink-1', '--bo-surface-soft'], ['--bo-ink-2', '--bo-border'],
+  // titoli, paragrafi e link di tokens.css (via gli alias --fg-*)
+  ...['--bo-bg', '--bo-surface', '--bo-surface-soft', '--bo-elev-2', '--bo-elev-3']
+    .flatMap((bg): Array<[string, string]> => [['--bo-heading', bg], ['--bo-prose', bg]]),
+  ['--bo-primary-hover', '--bo-surface'],
 ];
 // Bordi dei campi e componenti: 3:1
 const BORDER_PAIRS: Array<[string, string]> = [
@@ -131,6 +150,7 @@ const BORDER_PAIRS: Array<[string, string]> = [
   ['--bo-field-border', '--bo-surface-soft'],
   ['--bo-field-border', '--bo-elev-2'], // campi nei popover e nelle barre flottanti
   ['--bo-field-border', '--bo-elev-3'], // campi nelle finestre
+  ['--bo-stemma-focus', '--bo-input'], // campo del login a fuoco
 ];
 // Controlli disattivati: esenti da WCAG 1.4.3, soglia di leggibilità 3:1
 const DISABLED_PAIRS: Array<[string, string]> = [
@@ -140,6 +160,14 @@ const DISABLED_PAIRS: Array<[string, string]> = [
 const ROLES = [
   '--bo-elev-0', '--bo-elev-1', '--bo-elev-2', '--bo-elev-3', '--bo-elev-4', '--bo-elev-edge',
   '--bo-shadow-2', '--bo-shadow-3', '--bo-shadow-4', '--bo-danger-text',
+  '--bo-shadow-ink', '--bo-primary', '--bo-primary-hover', '--bo-heading', '--bo-prose', '--bo-mark', '--bo-success-fill', '--bo-secondary', '--bo-secondary-hover',
+  '--bo-neutral-soft', '--bo-field-icon',
+  ...['accent', 'danger', 'success', 'warning', 'info', 'neutral'].map((s) => `--bo-${s}-line`),
+  '--bo-alert-danger', '--bo-alert-success', '--bo-alert-warning', '--bo-on-alert-warning',
+  ...['danger', 'success', 'warning', 'info'].map((s) => `--bo-alert-${s}-line`),
+  '--bo-badge-warning', '--bo-on-badge-warning', '--bo-badge-warning-line',
+  '--bo-sidebar-strong', '--bo-sidebar-subtext', '--bo-sidebar-online', '--bo-sidebar-offline',
+  '--bo-sidebar-checking', '--bo-sidebar-offline-text', '--bo-stemma-ink', '--bo-stemma-focus',
   '--bo-bg', '--bo-surface', '--bo-surface-soft', '--bo-input', '--bo-row-hover', '--bo-row-alt',
   '--bo-ink-1', '--bo-ink-2', '--bo-ink-3', '--bo-border', '--bo-border-strong', '--bo-field-border',
   '--bo-accent', '--bo-accent-hover', '--bo-on-accent', '--bo-accent-soft', '--bo-link', '--bo-shadow',
@@ -164,6 +192,43 @@ const LIGHT_TODAY: Vars = {
   '--bo-shadow-3': '0 18px 48px rgba(15, 23, 42, 0.22)', // .mshell
   '--bo-shadow-4': '0 4px 14px rgba(0, 0, 0, 0.15)', // toast
   '--bo-danger-text': '#D9364F',
+  // componenti base: colori di oggi in no-bootstrap-compat.css, backoffice-shell.css, app.css
+  '--bo-shadow-ink': '#0f1b2d', // ombre rgba(15, 27, 45, …)
+  '--bo-primary': 'var(--bi-primary)', // .bo-topbar-product, spinner, --fg-link
+  '--bo-primary-hover': 'var(--bi-primary-h)', // --fg-link-hover
+  '--bo-heading': 'var(--ms-ink)', // --fg-1
+  '--bo-prose': 'var(--ms-slate-700)', // --fg-2
+  '--bo-mark': '#ffc107', // tr.highlight-row, mark.imp-mark
+  '--bo-success-fill': '#008758', // .btn-success (--ms-success)
+  '--bo-secondary': '#475569', // .btn-secondary
+  '--bo-secondary-hover': '#334155',
+  '--bo-neutral-soft': '#edf1f5', // .bg-secondary-subtle
+  '--bo-field-icon': '#94A3B8', // .login-input-icon
+  '--bo-accent-line': '#adc9ec', // .btn-outline-primary
+  '--bo-danger-line': '#efb3bc',
+  '--bo-success-line': '#a3e2c9',
+  '--bo-warning-line': '#f2d18d',
+  '--bo-info-line': '#9ac7ec',
+  '--bo-neutral-line': '#9aa8b8', // .btn-outline-dark
+  '--bo-alert-danger': '#fde9ec', // .alert-*
+  '--bo-alert-success': '#e7f6ed',
+  '--bo-alert-warning': '#fff3dc',
+  '--bo-on-alert-warning': '#704200',
+  '--bo-alert-danger-line': '#f8c8cf',
+  '--bo-alert-success-line': '#c9ebd7',
+  '--bo-alert-warning-line': '#f8e1ad',
+  '--bo-alert-info-line': '#c7ddf8',
+  '--bo-badge-warning': '#fffbeb', // .bg-warning
+  '--bo-on-badge-warning': '#92400e',
+  '--bo-badge-warning-line': '#fde68a',
+  '--bo-sidebar-strong': '#ffffff',
+  '--bo-sidebar-subtext': '#b8c4d4',
+  '--bo-sidebar-online': '#30ba6f',
+  '--bo-sidebar-offline': '#dc3545',
+  '--bo-sidebar-checking': '#ffc107',
+  '--bo-sidebar-offline-text': '#ff6b7a',
+  '--bo-stemma-ink': '#3B2162', // --ms-purple-700
+  '--bo-stemma-focus': '#5E3788', // --ms-purple-500
   '--bo-bg': '#f4f6fa',
   '--bo-surface': '#ffffff',
   '--bo-surface-soft': '#f8fafc',

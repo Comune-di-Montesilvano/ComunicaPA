@@ -94,6 +94,49 @@
   --bo-shadow: 0 4px 16px rgba(23, 50, 77, 0.10);
   --bo-overlay: rgba(15, 23, 42, 0.28);
   --bo-focus: rgba(0, 102, 204, 0.14);
+
+  /* Ruoli dei componenti base (Task 3): valori chiari = colori di oggi */
+  --bo-shadow-ink: #0f1b2d;      /* colore delle ombre, dosato con color-mix */
+  --bo-primary: var(--bi-primary); /* blu .italia: nome prodotto, tinte, spinner, link di tokens.css */
+  --bo-primary-hover: var(--bi-primary-h);
+  --bo-heading: var(--ms-ink);   /* titoli h1-h4 (--fg-1 di tokens.css) */
+  --bo-prose: var(--ms-slate-700); /* paragrafi (--fg-2 di tokens.css) */
+  --bo-mark: #ffc107;            /* evidenziazione (riga trovata, testo cercato) */
+  --bo-success-fill: #008758;    /* bottone/badge verde (.italia success) */
+  --bo-secondary: #475569;       /* bottone grigio */
+  --bo-secondary-hover: #334155;
+  --bo-neutral-soft: #edf1f5;    /* badge grigio tenue, piè di tabella */
+  --bo-field-icon: #94A3B8;      /* icone dentro i campi del login */
+  /* Bordi dei bottoni outline */
+  --bo-accent-line: #adc9ec;
+  --bo-danger-line: #efb3bc;
+  --bo-success-line: #a3e2c9;
+  --bo-warning-line: #f2d18d;
+  --bo-info-line: #9ac7ec;
+  --bo-neutral-line: #9aa8b8;
+  /* Avvisi (.alert-*): fondo e bordo di oggi; testo = --bo-on-*-soft */
+  --bo-alert-danger: #fde9ec;
+  --bo-alert-success: #e7f6ed;
+  --bo-alert-warning: #fff3dc;
+  --bo-on-alert-warning: #704200;
+  --bo-alert-danger-line: #f8c8cf;
+  --bo-alert-success-line: #c9ebd7;
+  --bo-alert-warning-line: #f8e1ad;
+  --bo-alert-info-line: #c7ddf8;
+  /* Badge giallo (.bg-warning) */
+  --bo-badge-warning: #fffbeb;
+  --bo-on-badge-warning: #92400e;
+  --bo-badge-warning-line: #fde68a;
+  /* Sidebar: resta scura in entrambi i temi */
+  --bo-sidebar-strong: #ffffff;  /* voce attiva/hover, titolo, logo */
+  --bo-sidebar-subtext: #b8c4d4;
+  --bo-sidebar-online: #30ba6f;
+  --bo-sidebar-offline: #dc3545;
+  --bo-sidebar-checking: #ffc107;
+  --bo-sidebar-offline-text: #ff6b7a;
+  /* Login: viola dello stemma */
+  --bo-stemma-ink: #3B2162;      /* codice nel piè del login */
+  --bo-stemma-focus: #5E3788;    /* bordo del campo a fuoco */
 }
 
 [data-theme="dark"] {
@@ -170,4 +213,41 @@
   --bo-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
   --bo-overlay: rgba(0, 0, 0, 0.55);
   --bo-focus: rgba(79, 143, 217, 0.35);
+
+  --bo-shadow-ink: #000000;
+  --bo-primary: #6aa3e6;
+  --bo-primary-hover: #9cc6f4;
+  --bo-heading: #e6edf5;
+  --bo-prose: #b8c4d3;
+  --bo-mark: #ffc107;
+  --bo-success-fill: #4cc07a;
+  --bo-secondary: #52627a;
+  --bo-secondary-hover: #5f708a;
+  --bo-neutral-soft: #223041;
+  --bo-field-icon: #7d8ea5;
+  --bo-accent-line: #2f5682;
+  --bo-danger-line: #7a3340;
+  --bo-success-line: #2c6b47;
+  --bo-warning-line: #6b5520;
+  --bo-info-line: #2b5a8a;
+  --bo-neutral-line: #52627a;
+  --bo-alert-danger: #3a1d24;
+  --bo-alert-success: #173323;
+  --bo-alert-warning: #3a3012;
+  --bo-on-alert-warning: #f0cd6e;
+  --bo-alert-danger-line: #5a2a33;
+  --bo-alert-success-line: #24503a;
+  --bo-alert-warning-line: #574a1f;
+  --bo-alert-info-line: #23456b;
+  --bo-badge-warning: #3a3012;
+  --bo-on-badge-warning: #f0cd6e;
+  --bo-badge-warning-line: #6b5520;
+  --bo-sidebar-strong: #ffffff;
+  --bo-sidebar-subtext: #aab7c6;
+  --bo-sidebar-online: #30ba6f;
+  --bo-sidebar-offline: #dc3545;
+  --bo-sidebar-checking: #ffc107;
+  --bo-sidebar-offline-text: #ff6b7a;
+  --bo-stemma-ink: #c7b6e0;
+  --bo-stemma-focus: #9C82BD;
 }

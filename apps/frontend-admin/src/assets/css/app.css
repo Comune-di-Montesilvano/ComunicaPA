@@ -1,8 +1,8 @@
 /* Piccolo CSS personalizzato per GOVPAY */
-body:not(.bo-shell) { background: #f8f9fa; }
-.it-title { color: #003366; }
+body:not(.bo-shell) { background: var(--bo-bg); }
+.it-title { color: var(--bo-accent); }
 .container .card { margin-top: 1rem; }
-#pendenze-output { white-space: pre-wrap; background: #fff; padding: 1rem; border-radius: 6px; border: 1px solid #e6e6e6; }
+#pendenze-output { white-space: pre-wrap; background: var(--bo-surface); padding: 1rem; border-radius: 6px; border: 1px solid var(--bo-border); }
 
 /* Sticky footer layout: il footer resta al fondo della finestra, senza coprire i contenuti */
 html, body { height: 100%; }
@@ -24,21 +24,21 @@ tr.highlight-row > td {
 	animation: highlightPulse 4s ease-out 1;
 }
 @keyframes highlightPulse {
-	0% { box-shadow: inset 0 0 0 9999px rgba(255,193,7,0); }
-	15% { box-shadow: inset 0 0 0 9999px rgba(255,193,7,.35); }
-	60% { box-shadow: inset 0 0 0 9999px rgba(255,193,7,.25); }
-	100% { box-shadow: inset 0 0 0 9999px rgba(255,193,7,0); }
+	0% { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--bo-mark) 0%, transparent); }
+	15% { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--bo-mark) 35%, transparent); }
+	60% { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--bo-mark) 25%, transparent); }
+	100% { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--bo-mark) 0%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
-	tr.highlight-row > td { animation: none; box-shadow: inset 0 0 0 9999px rgba(255,193,7,.25); }
+	tr.highlight-row > td { animation: none; box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--bo-mark) 25%, transparent); }
 }
 
 /* Date range panel */
 .date-range-container { position: relative; }
 .date-range-panel { position: absolute; top: 100%; left: 0; right: 0; z-index: 1060; }
-.date-range-panel .card-body { background: #fff; }
+.date-range-panel .card-body { background: var(--bo-surface); }
 /* Rendi cliccabile l'input del date range */
-.date-range-container #dateRangeInput { cursor: pointer; background-color: #fff; }
+.date-range-container #dateRangeInput { cursor: pointer; background-color: var(--bo-input); }
 html {
 	scroll-behavior: smooth;
 }
@@ -48,8 +48,8 @@ html {
 	width: 36px;
 	height: 36px;
 	border-radius: 50%;
-	background: #f8f9fa; /* light background to match badge */
-	color: #222;
+	background: var(--bo-surface-soft);
+	color: var(--bo-ink-1);
 	font-weight: 600;
 	font-size: 0.95rem;
 	line-height: 1;
@@ -57,13 +57,13 @@ html {
 	align-items: center;
 	justify-content: center;
 	text-transform: uppercase;
-	box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+	box-shadow: 0 1px 2px color-mix(in srgb, var(--bo-shadow-ink) 6%, transparent);
 	transition: transform 120ms ease, box-shadow 120ms ease;
 }
 .user-initials-avatar:focus,
 .user-initials-avatar:hover {
 	transform: translateY(-1px);
-	box-shadow: 0 4px 10px rgba(0,0,0,0.12);
+	box-shadow: 0 4px 10px color-mix(in srgb, var(--bo-shadow-ink) 12%, transparent);
 }
 
 /* Slightly smaller on very small screens */
@@ -77,8 +77,8 @@ html {
 .it-header-wrapper .dropdown-menu .dropdown-item.list-item.active > span,
 .theme-dark .dropdown-menu .dropdown-item.list-item.active,
 .theme-dark .dropdown-menu .dropdown-item.list-item.active > span {
-    background-color: var(--bs-primary, #0d6efd) !important;
-    color: #fff !important;
+    background-color: var(--bo-accent) !important;
+    color: var(--bo-on-accent) !important;
 }
 
 /* 100% e non 100vw: con la barra di scorrimento verticale 100vw è più largo della
@@ -122,7 +122,7 @@ body:not(.bo-shell) {
   position: absolute;
   width: 600px;
   height: 600px;
-  background: radial-gradient(circle, rgba(94, 55, 136, 0.15) 0%, rgba(94, 55, 136, 0) 70%);
+  background: radial-gradient(circle, rgba(94, 55, 136, 0.15) 0%, rgba(94, 55, 136, 0) 70%); /* theme-ok: alone dello stemma sul fondo scuro del login */
   top: -10%;
   left: -10%;
   pointer-events: none;
@@ -131,18 +131,18 @@ body:not(.bo-shell) {
   position: absolute;
   width: 500px;
   height: 500px;
-  background: radial-gradient(circle, rgba(181, 142, 47, 0.08) 0%, rgba(181, 142, 47, 0) 70%);
+  background: radial-gradient(circle, rgba(181, 142, 47, 0.08) 0%, rgba(181, 142, 47, 0) 70%); /* theme-ok: alone dello stemma sul fondo scuro del login */
   bottom: -5%;
   right: -5%;
   pointer-events: none;
 }
 
 .login-card {
-  background: rgba(255, 255, 255, 0.95);
+  background: color-mix(in srgb, var(--bo-surface) 95%, transparent);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.2); /* theme-ok: filo chiaro sul fondo scuro del login */
   border-radius: 16px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 20px 40px color-mix(in srgb, var(--bo-shadow-ink) 30%, transparent);
   width: 100%;
   max-width: 440px;
   overflow: hidden;
@@ -152,14 +152,14 @@ body:not(.bo-shell) {
 
 .login-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 24px 48px color-mix(in srgb, var(--bo-shadow-ink) 35%, transparent);
 }
 
 .login-header {
   padding: 2.5rem 2rem 2rem 2rem;
   text-align: center;
   background: linear-gradient(135deg, var(--ms-purple-700) 0%, var(--ms-purple-900) 100%);
-  color: #fff;
+  color: #fff; /* theme-ok: testo sul gradiente dello stemma */
   position: relative;
 }
 
@@ -179,11 +179,11 @@ body:not(.bo-shell) {
   justify-content: center;
   width: 64px;
   height: 64px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.1); /* theme-ok: sul gradiente dello stemma */
   border-radius: 50%;
   margin-bottom: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2); /* theme-ok: sul gradiente dello stemma */
+  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--bo-shadow-ink) 10%, transparent);
 }
 
 .login-logo-container i {
@@ -196,12 +196,12 @@ body:not(.bo-shell) {
   font-weight: 700;
   letter-spacing: -0.5px;
   margin-bottom: 0.25rem;
-  color: #fff;
+  color: #fff; /* theme-ok: testo sul gradiente dello stemma */
 }
 
 .login-subtitle {
   font-size: 0.875rem;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(255, 255, 255, 0.7); /* theme-ok: sul gradiente dello stemma */
   font-weight: 400;
 }
 
@@ -213,8 +213,8 @@ body:not(.bo-shell) {
   margin-top: 14px;
   padding: 5px 12px 5px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1); /* theme-ok: sul gradiente dello stemma */
+  color: #ffffff; /* theme-ok: sul gradiente dello stemma */
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -236,7 +236,7 @@ body:not(.bo-shell) {
   display: block;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--ms-slate-700);
+  color: var(--bo-ink-2);
   margin-bottom: 0.5rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -252,7 +252,7 @@ body:not(.bo-shell) {
 .login-input-icon {
   position: absolute;
   left: 1rem;
-  color: var(--ms-slate-400);
+  color: var(--bo-field-icon);
   font-size: 1rem;
   transition: color 0.2s ease;
   z-index: 2;
@@ -262,36 +262,36 @@ body:not(.bo-shell) {
   width: 100%;
   padding: 0.75rem 1rem 0.75rem 2.75rem;
   font-size: 0.9375rem;
-  border: 1px solid var(--ms-slate-300);
+  border: 1px solid var(--bo-field-border);
   border-radius: 8px;
-  background-color: var(--ms-slate-050);
-  color: var(--ms-slate-900);
+  background-color: var(--bo-surface-soft);
+  color: var(--bo-ink-1);
   transition: all 0.2s ease;
 }
 
 .login-input:focus {
   outline: none;
-  border-color: var(--ms-purple-500);
-  background-color: #fff;
-  box-shadow: 0 0 0 4px rgba(94, 55, 136, 0.15);
+  border-color: var(--bo-stemma-focus);
+  background-color: var(--bo-input);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bo-stemma-focus) 15%, transparent);
 }
 
 .login-input:focus + .login-input-icon {
-  color: var(--ms-purple-500);
+  color: var(--bo-stemma-focus);
 }
 
 .login-button {
   width: 100%;
   padding: 0.875rem;
   background: linear-gradient(135deg, var(--ms-purple-600) 0%, var(--ms-purple-700) 100%);
-  color: #fff;
+  color: #fff; /* theme-ok: testo sul gradiente dello stemma */
   border: none;
   border-radius: 8px;
   font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 6px rgba(74, 42, 110, 0.2);
+  box-shadow: 0 4px 6px color-mix(in srgb, var(--ms-purple-600) 20%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -300,13 +300,13 @@ body:not(.bo-shell) {
 
 .login-button:hover {
   background: linear-gradient(135deg, var(--ms-purple-700) 0%, var(--ms-purple-900) 100%);
-  box-shadow: 0 6px 12px rgba(74, 42, 110, 0.3);
+  box-shadow: 0 6px 12px color-mix(in srgb, var(--ms-purple-600) 30%, transparent);
   transform: translateY(-1px);
 }
 
 .login-button:active {
   transform: translateY(0);
-  box-shadow: 0 2px 4px rgba(74, 42, 110, 0.2);
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--ms-purple-600) 20%, transparent);
 }
 
 .login-button:disabled {
@@ -317,9 +317,9 @@ body:not(.bo-shell) {
 }
 
 .login-error-alert {
-  background-color: var(--ms-danger-bg);
-  border: 1px solid rgba(217, 54, 79, 0.2);
-  color: var(--ms-danger);
+  background-color: var(--bo-alert-danger);
+  border: 1px solid var(--bo-alert-danger-line);
+  color: var(--bo-on-danger-soft); /* AA: era --ms-danger, 3.9:1 */
   padding: 0.75rem 1rem;
   border-radius: 8px;
   font-size: 0.875rem;
@@ -338,14 +338,14 @@ body:not(.bo-shell) {
 
 .login-footer {
   padding: 1.25rem 2rem;
-  background-color: var(--ms-slate-050);
-  border-top: 1px solid var(--ms-slate-200);
+  background-color: var(--bo-surface-soft);
+  border-top: 1px solid var(--bo-border);
   text-align: center;
 }
 
 .login-footer-text {
   font-size: 0.8125rem;
-  color: var(--ms-slate-600);
+  color: var(--bo-ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -354,20 +354,20 @@ body:not(.bo-shell) {
 }
 
 .login-footer-code {
-  background-color: var(--ms-slate-200);
+  background-color: var(--bo-border);
   padding: 0.125rem 0.375rem;
   border-radius: 4px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.75rem;
-  color: var(--ms-purple-700);
+  color: var(--bo-stemma-ink);
   font-weight: 600;
 }
 /* Anteprima template con "Dati di esempio": segnaposto senza valore di esempio */
 mark.tpl-unresolved {
   padding: 0 .15em;
   border-radius: 3px;
-  background: #fff3cd;
-  color: #664d03;
-  border-bottom: 1px dashed #c69500;
+  background: var(--bo-alert-warning);
+  color: var(--bo-on-alert-warning);
+  border-bottom: 1px dashed var(--bo-warning);
   cursor: help;
 }
