@@ -5,7 +5,7 @@ import {
   Network, History, RefreshCw, Loader2, CalendarDays, PieChart as PieChartIcon, Clock,
 } from 'lucide-react';
 import { getChannelMeta, ENGINE_LABELS } from '../data/channels';
-import { CHART, channelColor, channelRank, fmt, pct, plural, iso, formatDay } from './stats-utils';
+import { AXIS_INK, CHART, channelColor, channelRank, fmt, pct, plural, iso, formatDay } from './stats-utils';
 import { Kpi, BarRow, ChartTooltip, Sparkline } from './stats-ui';
 import '../assets/css/statistics.css';
 import { LegalAttentionCard } from './legal-attention/LegalAttentionCard';
@@ -253,7 +253,7 @@ export function DashboardView(props: Props) {
       {alerts.total > 0 && (
         <div className="stx-card stx-alerts">
           <div className="stx-card-head">
-            <h3 className="stx-card-title"><AlertTriangle size={16} style={{ color: '#c98500' }} />Da attenzionare</h3>
+            <h3 className="stx-card-title"><AlertTriangle size={16} style={{ color: 'var(--bo-attention-ink)' }} />Da attenzionare</h3>
             <span className="stx-status is-warn">{plural(alerts.total, 'avviso', 'avvisi')}</span>
           </div>
           {alerts.pecReviews.map((c) => (
@@ -336,13 +336,13 @@ export function DashboardView(props: Props) {
               <div style={{ flex: 1, minHeight: 240 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={daily} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barCategoryGap={3}>
-                  <CartesianGrid vertical={false} stroke="#edf1f6" />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} interval={4} />
-                  <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} tickFormatter={fmt} />
-                  <Tooltip content={<ChartTooltip format={fmt} showTotal />} cursor={{ fill: 'rgba(42,120,214,0.06)' }} />
+                  <CartesianGrid vertical={false} stroke="var(--bo-neutral-soft)" />
+                  <XAxis dataKey="label" tick={{ fill: AXIS_INK }} tickLine={false} axisLine={false} fontSize={11} interval={4} />
+                  <YAxis allowDecimals={false} tick={{ fill: AXIS_INK }} tickLine={false} axisLine={false} fontSize={11} tickFormatter={fmt} />
+                  <Tooltip content={<ChartTooltip format={fmt} showTotal />} cursor={{ fill: 'var(--bo-chart-cursor)' }} />
                   <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="sent" name="Inviati" stackId="d" fill={CHART.blue} isAnimationActive={false} stroke="#fff" strokeWidth={1} />
-                  <Bar dataKey="failed" name="Falliti" stackId="d" fill={CHART.critical} radius={[3, 3, 0, 0]} isAnimationActive={false} stroke="#fff" strokeWidth={1} />
+                  <Bar dataKey="sent" name="Inviati" stackId="d" fill={CHART.blue} isAnimationActive={false} stroke="var(--bo-surface)" strokeWidth={1} />
+                  <Bar dataKey="failed" name="Falliti" stackId="d" fill={CHART.critical} radius={[3, 3, 0, 0]} isAnimationActive={false} stroke="var(--bo-surface)" strokeWidth={1} />
                 </BarChart>
               </ResponsiveContainer>
               </div>

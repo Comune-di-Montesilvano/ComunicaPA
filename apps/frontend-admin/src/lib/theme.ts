@@ -177,3 +177,27 @@ export function useTheme(): {
 
   return { mode, theme: resolveTheme(mode, systemDark), setMode };
 }
+
+/** Tema effettivo scritto su un elemento (data-theme); senza valore valido: chiaro. */
+export function themeOf(el: HTMLElement | null | undefined): EffectiveTheme {
+  return el?.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+/**
+ * Tema effettivo della pagina per chi deve solo seguirlo (data-color-mode di
+ * MDEditor): legge data-theme da <html> e lo osserva, così segue il selettore
+ * della topbar e il sistema senza un secondo stato della preferenza.
+ */
+export function useEffectiveTheme(): EffectiveTheme {
+  const root = typeof document === 'undefined' ? null : document.documentElement;
+  const [theme, setTheme] = useState<EffectiveTheme>(() => themeOf(root));
+  useEffect(() => {
+    if (!root || typeof MutationObserver === 'undefined') return;
+    const sync = (): void => setTheme(themeOf(root));
+    const mo = new MutationObserver(sync);
+    mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    sync();
+    return () => mo.disconnect();
+  }, [root]);
+  return theme;
+}

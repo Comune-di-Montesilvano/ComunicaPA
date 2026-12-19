@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TransitionEnv } from '../src/lib/view-transition';
 import {
-  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, readThemeMode, resolveTheme, saveThemeMode,
+  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, readThemeMode, resolveTheme, saveThemeMode, themeOf,
 } from '../src/lib/theme';
 
 function memoryStorage(initial?: string) {
@@ -89,6 +89,18 @@ describe('applyTheme', () => {
     applyTheme('light', root as unknown as HTMLElement);
     expect(root.dataset.theme).toBe('light');
     expect(root.style.colorScheme).toBe('light');
+  });
+});
+
+describe('themeOf (tema effettivo letto dalla pagina)', () => {
+  it('scuro solo con data-theme="dark"; assente, sconosciuto o senza radice: chiaro', () => {
+    const root = fakeRoot();
+    expect(themeOf(root as unknown as HTMLElement)).toBe('light');
+    applyTheme('dark', root as unknown as HTMLElement);
+    expect(themeOf(root as unknown as HTMLElement)).toBe('dark');
+    root.dataset.theme = 'blue';
+    expect(themeOf(root as unknown as HTMLElement)).toBe('light');
+    expect(themeOf(null)).toBe('light');
   });
 });
 

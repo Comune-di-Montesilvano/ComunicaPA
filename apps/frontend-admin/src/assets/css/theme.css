@@ -185,7 +185,7 @@
   --bo-switch-shade: rgba(15, 23, 42, 0.28);
   --bo-skeleton: #eef2f7;        /* scheletro di caricamento (con --bo-surface-soft) */
   --bo-option-selected: #f3f8fe; /* scheda opzione postale scelta */
-  --bo-ink-3-tint: #657388;      /* testo tenue su fondi tenui: ink-3 scurito al minimo per 4.5 su #f3f8fe */
+  --bo-ink-3-tint: #647288;      /* testo tenue su fondi tenui: ink-3 scurito al minimo per 4.5 su #f4f7fc (era #657388) */
   /* Dettaglio campagna e notifica */
   --bo-ink-muted: #5B6675;       /* testo secondario dei dettagli */
   --bo-rule: #D5DAE3;            /* filetti, rotaia del percorso, binario della barra esito */
@@ -227,6 +227,44 @@
   --bo-drop-filled: #f5f9fe;
   --bo-row-open: #fbfcfe;
   --bo-icon-tile: #eef3fa;
+
+  /* Colori inline dei .tsx, grafici e loghi (Task 5): valori chiari = colori di oggi */
+  --bo-tint-soft: #f4f7fc;       /* righe dei template/campagne in coppia, pannello filtri */
+  --bo-tint-accent: #eef6ff;     /* riquadro evidenziato (ID esterno del wizard) */
+  --bo-attention-ink: #c98500;   /* icona "Da attenzionare" */
+  /* Grafici (recharts): etichette degli assi, colonna sotto il puntatore, bordo del tooltip */
+  --bo-chart-axis: #666666;
+  --bo-chart-cursor: rgba(42, 120, 214, 0.06);
+  --bo-chart-tip-line: #cccccc;
+  /* Canali (registro data/channels.ts): torte, bordi e tessere dei Motori */
+  --bo-ch-email: #008758;
+  --bo-ch-pec: #0073E6;
+  --bo-ch-app-io: #0B3EE3;
+  --bo-ch-send: #003366;
+  --bo-ch-postal: #475569;
+  --bo-ch-protocol: #334155;
+  --bo-ch-inad: #0066CC;         /* INAD e Portale Cittadino */
+  --bo-ch-unknown: #64748B;
+  /* Dati: segmenti, torte e stati del dettaglio campagna; in scuro schiariti
+     solo dove scendono sotto 3:1 sul fondo (o devono restare tenui) */
+  --bo-data-critical: #c0352b;   /* serie "Falliti" */
+  --bo-data-navy: var(--bi-navy);
+  --bo-data-gold: var(--ms-gold-500);
+  --bo-data-primary: var(--bi-primary);
+  --bo-data-green: #198754;
+  --bo-data-red: #dc3545;
+  --bo-data-grey: #6c757d;
+  --bo-data-silver: #adb5bd;     /* in attesa, non tracciato */
+  --bo-data-cyan: #0dcaf0;
+  --bo-data-yellow: #ffc107;
+  --bo-data-blue: #0d6efd;
+  --bo-data-teal: #20c997;
+  --bo-data-indigo: #6610f2;
+  --bo-data-orange: #fd7e14;
+  --bo-data-pink: #d63384;
+  /* Fondino dei loghi canale, pensati per fondo chiaro */
+  --bo-logo-plate: #ffffff;
+  --bo-logo-plate-send: #ffffff;
 }
 
 [data-theme="dark"] {
@@ -418,9 +456,68 @@
   --bo-drop-filled: #132233;
   --bo-row-open: #1b2836;
   --bo-icon-tile: #1d2f45;
+
+  --bo-tint-soft: #1a2838;
+  --bo-tint-accent: #15283d;
+  --bo-attention-ink: #e0a93b;
+  --bo-chart-axis: #8a9ab0;
+  --bo-chart-cursor: rgba(90, 162, 240, 0.12);
+  --bo-chart-tip-line: #34465b;
+  /* Canali schiariti: 3:1 sul fondo e icona scura (--bo-on-accent) sulle tessere */
+  --bo-ch-email: #4cc07a;
+  --bo-ch-pec: #5aa2f0;
+  --bo-ch-app-io: #7f9cf5;
+  --bo-ch-send: #6fa8e6;
+  --bo-ch-postal: #94a3b8;
+  --bo-ch-protocol: #8a9ab0;
+  --bo-ch-inad: #4f8fd9;
+  --bo-ch-unknown: #8a9ab0;
+  --bo-data-critical: #e5645a;
+  --bo-data-navy: #6fa8e6;
+  --bo-data-gold: #d4b45a;
+  --bo-data-primary: #5aa2f0;
+  --bo-data-green: #198754;
+  --bo-data-red: #dc3545;
+  --bo-data-grey: #8a9ab0;
+  --bo-data-silver: #6f8097;     /* resta tenue sul fondo scuro */
+  --bo-data-cyan: #0dcaf0;
+  --bo-data-yellow: #ffc107;
+  --bo-data-blue: #0d6efd;
+  --bo-data-teal: #20c997;
+  --bo-data-indigo: #a98bf5;     /* #6610f2 è 2.3:1 sul fondo */
+  --bo-data-orange: #fd7e14;
+  --bo-data-pink: #d63384;
+  --bo-logo-plate: #ffffff;
+  --bo-logo-plate-send: #fff8d9; /* fondino SEND: meno abbagliante del bianco sul fondo scuro */
 }
 
 /* Elevazione relativa: dentro una finestra (livello 3) menu e tendine salgono al 4.
    In scuro la voce sotto il puntatore resta un gradino sopra la tendina. */
 .mshell { --bo-elev-pop: var(--bo-elev-4); }
 [data-theme="dark"] .mshell { --bo-menu-hover: color-mix(in srgb, var(--bo-veil) 8%, var(--bo-elev-pop)); }
+
+/* Anteprime di ciò che riceve il cittadino (email/PEC, App IO, template, PDF):
+   sempre chiare. data-theme="light" sul contenitore riporta i ruoli ai valori
+   chiari; colore del testo e fondo si riallineano qui (ereditati dal tema scuro). */
+.bo-citizen-preview {
+  color-scheme: light;
+  color: var(--bo-ink-1);
+  background-color: var(--bo-surface);
+}
+
+/* Loghi canale pensati per fondo chiaro. .bo-logo-plate: tessera già chiara
+   in entrambi i temi (badge, Motori); .bo-logo: logo nudo su una superficie,
+   che in scuro riceve il suo fondino. .is-send: fondino giallo chiaro di SEND. */
+.bo-logo-plate { background-color: var(--bo-logo-plate) !important; }
+.bo-logo-plate.is-send { background-color: var(--bo-logo-plate-send) !important; }
+[data-theme="dark"] .bo-logo {
+  background-color: var(--bo-logo-plate);
+  padding: 2px 3px;
+  border-radius: 3px;
+  box-sizing: content-box;
+}
+[data-theme="dark"] .bo-logo.is-send { background-color: var(--bo-logo-plate-send); }
+
+/* Tooltip predefinito di recharts (torte del dettaglio campagna): in scuro le voci
+   colorate come la serie scendono sotto 4.5:1 sul livello 4, testo del tooltip. */
+[data-theme="dark"] .recharts-default-tooltip .recharts-tooltip-item { color: var(--bo-on-tooltip) !important; }

@@ -388,7 +388,7 @@ export function StepSetup(): React.JSX.Element {
       )}
 
       {(wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && (
-        <div className="card mb-3 border-light shadow-sm" style={{ background: '#f8f9fc' }}>
+        <div className="card mb-3 border-light shadow-sm" style={{ background: 'var(--bo-surface-soft)' }}>
           <div className="card-body p-3">
             <h6 className="small fw-bold text-dark mb-3"><Smartphone className="me-2 text-primary" />Co-consegna su App IO</h6>
             <div className="mb-3">

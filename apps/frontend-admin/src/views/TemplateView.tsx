@@ -12,6 +12,7 @@ import { errorMessage } from '../error-message';
 import type { TemplateItem } from '../stores/app-config';
 import { ChannelBadge } from '../ui/badges';
 import { stripHtmlTags } from '../html-text';
+import { useEffectiveTheme } from '../lib/theme';
 
 /**
  * Template: elenco (da `config.templates`, ricaricato con
@@ -20,6 +21,7 @@ import { stripHtmlTags } from '../html-text';
  */
 export function TemplateView() {
   const { apiFetch, config, memory } = useApp();
+  const theme = useEffectiveTheme();
   const { templates } = config;
   const fetchTemplates = config.reloadTemplates;
   const {
@@ -298,11 +300,13 @@ export function TemplateView() {
                 const isFirstOfPair = isPaired && t.type === 'MAIL';
                 const isSecondOfPair = isPaired && t.type === 'APP_IO';
 
-                const rowStyle: React.CSSProperties = isPaired ? {
-                  backgroundColor: '#f4f7fc',
-                } : {};
+                // Coppia Mail/PEC + App IO: fondo tinto; testo tenue in ink-3-tint (4.5:1 sulla tinta).
+                const rowStyle = (isPaired ? {
+                  backgroundColor: 'var(--bo-tint-soft)',
+                  '--text-muted': 'var(--bo-ink-3-tint)',
+                } : {}) as React.CSSProperties;
 
-                const borderLeftStyle = isPaired ? '3px solid var(--bs-primary, #0066cc)' : undefined;
+                const borderLeftStyle = isPaired ? '3px solid var(--bo-primary)' : undefined;
 
                 return (
                   <tr key={t.id} style={rowStyle}>
@@ -419,7 +423,7 @@ export function TemplateView() {
                       </div>
 
                       {tmplDifferentiateAppIo && (
-                        <div className="card mb-3 ms-4 border-light shadow-sm" style={{ background: '#f8f9fc' }}>
+                        <div className="card mb-3 ms-4 border-light shadow-sm" style={{ background: 'var(--bo-surface-soft)' }}>
                           <div className="card-body p-3">
                             <h6 className="small fw-bold text-dark mb-3">
                               <Smartphone className="me-2 text-primary" size={16} />Configurazione App IO Gemello
@@ -516,9 +520,9 @@ export function TemplateView() {
               )}
             </>
           ) : (
-            <div className="mb-3" data-color-mode="light">
+            <div className="mb-3" data-color-mode={theme}>
               <label className="form-label small fw-bold">Corpo (Markdown App IO)</label>
-              <div className="p-3 border rounded bg-light mb-3" style={{ borderLeft: '4px solid var(--bo-accent, #0066cc)' }}>
+              <div className="p-3 border rounded bg-light mb-3" style={{ borderLeft: '4px solid var(--bo-accent)' }}>
                 <strong className="small text-dark d-block mb-3">
                   <Keyboard className="me-1 text-primary" size={16} />Clicca per aggiungere il parametro di sistema al testo ({tmplLastFocusedField === 'subject' ? 'Oggetto' : 'Corpo'}):
                 </strong>

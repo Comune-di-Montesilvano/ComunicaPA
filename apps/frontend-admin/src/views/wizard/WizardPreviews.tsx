@@ -99,7 +99,7 @@ export function WizRecipientPreviewPanel({
       </div>
 
       {wizValidRows[wizPreviewIndex] && (
-        <div className="border rounded p-3" style={{ background: '#f8fafc' }}>
+        <div className="border rounded p-3" style={{ background: 'var(--bo-surface-soft)' }}>
           <div className="mb-2 text-muted" style={{ fontSize: '0.8rem' }}>
             <strong>A:</strong> {wizValidRows[wizPreviewIndex][wizMapping.email || ''] || wizValidRows[wizPreviewIndex][wizMapping.pec || ''] || 'N/A'}<br />
             <strong>Oggetto:</strong> {wizPreviewLoading ? '...' : (wizPreviewResult?.subject ?? '')}
@@ -109,11 +109,11 @@ export function WizRecipientPreviewPanel({
               <Loader2 className="icon-spin me-1" size={16} /> Rendering anteprima...
             </div>
           ) : wizPreviewChannelTab === 'APP_IO' ? (
-            <div className="bg-white border rounded p-3" data-color-mode="light">
+            <div className="bg-white border rounded p-3 bo-citizen-preview" data-theme="light" data-color-mode="light">
               <MDEditor.Markdown source={wizPreviewResult?.bodyMarkdown ?? ''} />
             </div>
           ) : wizPreviewChannelTab === 'MAIN' && wizChannel === 'POSTAL' ? (
-            <div className="bg-white border rounded overflow-hidden" style={{ padding: '4px' }}>
+            <div className="bg-white border rounded overflow-hidden bo-citizen-preview" data-theme="light" style={{ padding: '4px' }}>
               {(() => {
                 const row = wizValidRows[wizPreviewIndex];
                 if (!row) return null;
@@ -141,12 +141,13 @@ export function WizRecipientPreviewPanel({
             </div>
           ) : wizPreviewResult?.bodyHtml ? (
             <div
-              className="bg-white border rounded overflow-hidden"
+              className="bg-white border rounded overflow-hidden bo-citizen-preview"
+              data-theme="light"
               style={{ padding: '4px' }}
               dangerouslySetInnerHTML={{ __html: wizPreviewResult.bodyHtml }}
             />
           ) : wizPreviewResult?.bodyMarkdown ? (
-            <div className="bg-white border rounded p-3" data-color-mode="light">
+            <div className="bg-white border rounded p-3 bo-citizen-preview" data-theme="light" data-color-mode="light">
               <MDEditor.Markdown source={wizPreviewResult.bodyMarkdown} />
             </div>
           ) : (
@@ -250,7 +251,7 @@ export function WizAttachmentInlinePreview({
         // Altezza in proporzione A4 (1:1.414) invece di un valore fisso: si
         // adatta alla larghezza reale della colonna invece di un'altezza
         // arbitraria scollegata dalla larghezza disponibile.
-        <embed type="application/pdf" src={objectUrl} style={{ width: '100%', aspectRatio: '1 / 1.414', border: '1px solid #dee2e6', borderRadius: '4px' }} />
+        <embed type="application/pdf" src={objectUrl} className="bo-citizen-preview" data-theme="light" style={{ width: '100%', aspectRatio: '1 / 1.414', border: '1px solid var(--bo-border)', borderRadius: '4px' }} />
       )}
       {!loading && !error && objectUrl && (
         <a href={objectUrl} download={filename} className="btn btn-sm btn-outline-secondary mt-2">
@@ -320,7 +321,7 @@ export function WizAddressAttachmentPreviewPanel({
       </div>
 
       {row && (
-        <div className="border rounded p-3" style={{ background: '#f8fafc' }}>
+        <div className="border rounded p-3" style={{ background: 'var(--bo-surface-soft)' }}>
           <div className="mb-2 text-muted" style={{ fontSize: '0.85rem' }}>
             <strong>Indirizzo:</strong> {row[wizPostalAddressColumn] || 'N/A'}<br />
             <strong>Comune:</strong> {row[wizPostalMunicipalityColumn] || 'N/A'} &nbsp;

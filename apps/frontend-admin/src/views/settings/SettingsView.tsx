@@ -458,7 +458,7 @@ export function SettingsView() {
                   onClick={handleClick}
                 >
                   {item.logoSrc ? (
-                    <img src={item.logoSrc} alt={item.label} style={{ height: item.logoHeight ?? 16, width: 'auto', flexShrink: 0 }} />
+                    <img src={item.logoSrc} alt={item.label} className={`bo-logo${item.channelKey === 'SEND' ? ' is-send' : ''}`} style={{ height: item.logoHeight ?? 16, width: 'auto', flexShrink: 0 }} />
                   ) : Icon ? (
                     <Icon size={16} style={{ flexShrink: 0 }} />
                   ) : null}
@@ -1476,7 +1476,7 @@ export function SettingsView() {
                       <div className="form-text small text-muted">End session endpoint del provider, usato per terminare la sessione SPID/CIE al logout.</div>
                     </div>
                     <div className="col-12">
-                      <div className="border rounded p-3" style={{ background: '#fafbfc' }}>
+                      <div className="border rounded p-3" style={{ background: 'var(--bo-surface-soft)' }}>
                         <div className="form-check mb-1">
                           <input
                             type="checkbox"
@@ -1511,7 +1511,7 @@ export function SettingsView() {
                       </div>
                     </div>
                     <div className="col-12">
-                      <div className="border border-primary rounded p-3 mt-2" style={{background:'#f4f8fd'}}>
+                      <div className="border border-primary rounded p-3 mt-2" style={{ background: 'var(--bo-option-selected)' }}>
                         <h6 className="small fw-bold text-dark mb-2"><Info className="me-1 text-primary" />Parametri da configurare nel proxy OIDC</h6>
                         <p className="small text-muted mb-2">Usa questi dati per registrare il client nella WebUI del proxy (es. pa-sso-proxy):</p>
                         <label className="form-label small fw-semibold text-muted mb-1">Redirect URI</label>
@@ -1557,7 +1557,7 @@ export function SettingsView() {
                   <button
                     type="submit"
                     className="btn btn-primary px-4 py-2"
-                    style={{ backgroundColor: 'var(--bi-navy)', border: 'none' }}
+                    style={{ border: 'none' }}
                   >
                     <Save className="me-2" />Salva Impostazioni
                   </button>

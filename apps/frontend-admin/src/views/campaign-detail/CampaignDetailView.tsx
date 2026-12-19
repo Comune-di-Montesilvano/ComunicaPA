@@ -77,7 +77,7 @@ function ChannelStatusBar({ breakdown, meta, pendingLabel, colorMap }: { breakdo
   // toccare SEND che già usa classi solide.
   const colorFor = (status: string | null): string | undefined => {
     if (!colorMap) return undefined;
-    if (!status) return '#adb5bd';
+    if (!status) return 'var(--bo-data-silver)';
     return colorMap[status] ?? stableColorForKey(status);
   };
   return (
@@ -117,12 +117,12 @@ function ChannelStatusBar({ breakdown, meta, pendingLabel, colorMap }: { breakdo
 // Esito legale POSTAL ("Stato Documento"): unico registro etichette/colori,
 // codici calcolati dal backend (campaigns/postal-legal-outcome.util.ts).
 const POSTAL_LEGAL_OUTCOME_META: Record<string, { label: string; badge: string; color: string; tone: OutcomeTone; icon: React.ComponentType<{ className?: string; size?: number }> }> = {
-  delivered: { label: 'Consegnato', badge: 'bg-success-subtle text-success-emphasis border', color: '#198754', tone: 'ok', icon: CheckCircle2 },
-  not_delivered: { label: 'Non consegnato', badge: 'bg-danger-subtle text-danger-emphasis border', color: '#dc3545', tone: 'ko', icon: XCircle },
-  in_progress: { label: 'In corso', badge: 'bg-light text-dark border', color: '#adb5bd', tone: 'muted', icon: Clock },
-  no_legal_value: { label: 'Senza valore legale (solo App IO)', badge: 'bg-info-subtle text-info-emphasis border', color: '#0dcaf0', tone: 'alt', icon: Smartphone },
-  no_ar: { label: 'Senza AR', badge: 'bg-secondary-subtle text-secondary-emphasis border', color: '#6c757d', tone: 'muted', icon: HelpCircle },
-  unclassified: { label: 'Non classificato', badge: 'bg-secondary-subtle text-secondary-emphasis border', color: '#6c757d', tone: 'muted', icon: HelpCircle },
+  delivered: { label: 'Consegnato', badge: 'bg-success-subtle text-success-emphasis border', color: 'var(--bo-data-green)', tone: 'ok', icon: CheckCircle2 },
+  not_delivered: { label: 'Non consegnato', badge: 'bg-danger-subtle text-danger-emphasis border', color: 'var(--bo-data-red)', tone: 'ko', icon: XCircle },
+  in_progress: { label: 'In corso', badge: 'bg-light text-dark border', color: 'var(--bo-data-silver)', tone: 'muted', icon: Clock },
+  no_legal_value: { label: 'Senza valore legale (solo App IO)', badge: 'bg-info-subtle text-info-emphasis border', color: 'var(--bo-data-cyan)', tone: 'alt', icon: Smartphone },
+  no_ar: { label: 'Senza AR', badge: 'bg-secondary-subtle text-secondary-emphasis border', color: 'var(--bo-data-grey)', tone: 'muted', icon: HelpCircle },
+  unclassified: { label: 'Non classificato', badge: 'bg-secondary-subtle text-secondary-emphasis border', color: 'var(--bo-data-grey)', tone: 'muted', icon: HelpCircle },
 };
 const POSTAL_LEGAL_OUTCOME_RANK: Record<string, number> = { delivered: 0, not_delivered: 1, in_progress: 2, no_legal_value: 3, no_ar: 4, unclassified: 5 };
 
@@ -188,61 +188,61 @@ function PostalDeliveryWithPosteBadge({ postalStatus, postalDeliveryStatus, post
 // uscivano dello stesso colore. Progressione: grigio → azzurro → giallo →
 // blu → verde; esiti negativi in rosso/arancio.
 const SEND_STATUS_COLORS: Record<string, string> = {
-  IN_VALIDATION: '#6c757d',
-  ACCEPTED: '#0dcaf0',
-  DELIVERING: '#ffc107',
-  DELIVERED: '#0d6efd',
-  VIEWED: '#198754',
-  EFFECTIVE_DATE: '#20c997',
-  PAID: '#6610f2',
-  UNREACHABLE: '#fd7e14',
-  REFUSED: '#dc3545',
-  RETURNED_TO_SENDER: '#d63384',
-  CANCELLED: '#adb5bd',
+  IN_VALIDATION: 'var(--bo-data-grey)',
+  ACCEPTED: 'var(--bo-data-cyan)',
+  DELIVERING: 'var(--bo-data-yellow)',
+  DELIVERED: 'var(--bo-data-blue)',
+  VIEWED: 'var(--bo-data-green)',
+  EFFECTIVE_DATE: 'var(--bo-data-teal)',
+  PAID: 'var(--bo-data-indigo)',
+  UNREACHABLE: 'var(--bo-data-orange)',
+  REFUSED: 'var(--bo-data-red)',
+  RETURNED_TO_SENDER: 'var(--bo-data-pink)',
+  CANCELLED: 'var(--bo-data-silver)',
 };
 
 const POSTAL_STATUS_PIE_COLORS: Record<string, string> = {
-  FAILED: '#dc3545',
-  Accettato: '#6c757d',
-  Sospeso: '#6c757d',
-  Verificato: '#0dcaf0',
-  Normalizzazione: '#ffc107',
-  Inviato: '#0dcaf0',
-  Elaborato: '#0dcaf0',
-  AttesaStampa: '#0dcaf0',
-  Confermato: '#0d6efd',
-  Rimandato: '#ffc107',
-  Consegnato: '#198754',
-  NonConsegnato: '#dc3545',
-  ConsegnaParziale: '#ffc107',
-  Errore: '#dc3545',
-  Eliminato: '#6c757d',
+  FAILED: 'var(--bo-data-red)',
+  Accettato: 'var(--bo-data-grey)',
+  Sospeso: 'var(--bo-data-grey)',
+  Verificato: 'var(--bo-data-cyan)',
+  Normalizzazione: 'var(--bo-data-yellow)',
+  Inviato: 'var(--bo-data-cyan)',
+  Elaborato: 'var(--bo-data-cyan)',
+  AttesaStampa: 'var(--bo-data-cyan)',
+  Confermato: 'var(--bo-data-blue)',
+  Rimandato: 'var(--bo-data-yellow)',
+  Consegnato: 'var(--bo-data-green)',
+  NonConsegnato: 'var(--bo-data-red)',
+  ConsegnaParziale: 'var(--bo-data-yellow)',
+  Errore: 'var(--bo-data-red)',
+  Eliminato: 'var(--bo-data-grey)',
 };
 
 const POSTAL_DELIVERY_STATUS_PIE_COLORS: Record<string, string> = {
-  FAILED: '#dc3545',
-  AppIoSostituito: '#0dcaf0',
-  DirottatoAPec: '#6610f2',
-  NonTracciato: '#adb5bd',
-  ConsegnatoVerificaPoste: '#20c997',
-  'Accettato online': '#0dcaf0',
-  'Consegnato': '#198754',
-  'Consegnato a persona abilitata': '#198754',
-  'Consegnato CAF': '#198754',
-  'Assente': '#ffc107',
-  'Assente – avviso lasciato': '#ffc107',
-  'Giacenza': '#ffc107',
-  'In lavorazione': '#0dcaf0',
-  'Rifiuto': '#dc3545',
-  'Sconosciuto': '#dc3545',
-  'Trasferito': '#dc3545',
-  'Deceduto': '#6c757d',
-  'Consegnato a Domicilio': '#198754',
-  'Consegnato a Sportello': '#198754',
-  'Consegnato in Digitale': '#198754',
-  'Compiuta Giacenza': '#198754',
-  'Invio Rifiutato': '#198754',
-  'In giacenza': '#ffc107',
+  FAILED: 'var(--bo-data-red)',
+  AppIoSostituito: 'var(--bo-data-cyan)',
+  DirottatoAPec: 'var(--bo-data-indigo)',
+  NonTracciato: 'var(--bo-data-silver)',
+  ConsegnatoVerificaPoste: 'var(--bo-data-teal)',
+  'Accettato online': 'var(--bo-data-cyan)',
+  'Consegnato': 'var(--bo-data-green)',
+  'Consegnato a persona abilitata': 'var(--bo-data-green)',
+  'Consegnato CAF': 'var(--bo-data-green)',
+  'Assente': 'var(--bo-data-yellow)',
+  'Assente – avviso lasciato': 'var(--bo-data-yellow)',
+  'Giacenza': 'var(--bo-data-yellow)',
+  'In lavorazione': 'var(--bo-data-cyan)',
+  'Rifiuto': 'var(--bo-data-red)',
+  'Sconosciuto': 'var(--bo-data-red)',
+  'Trasferito': 'var(--bo-data-red)',
+  'Deceduto': 'var(--bo-data-grey)',
+  'Consegnato a Domicilio': 'var(--bo-data-green)',
+  'Consegnato a Sportello': 'var(--bo-data-green)',
+  'Consegnato in Digitale': 'var(--bo-data-green)',
+  'Compiuta Giacenza': 'var(--bo-data-green)',
+  'Invio Rifiutato': 'var(--bo-data-green)',
+  'In giacenza': 'var(--bo-data-yellow)',
 };
 
 function downloadComboLabel(channels: string[]): string {
@@ -301,13 +301,13 @@ function renderDonutCard(
                 <Cell key={`cell-${idx}-${entry.label}`} fill={entry.color} />
               ))}
             </Pie>
-            <text x="50%" y="44%" textAnchor="middle" dominantBaseline="middle" className="fw-bold" style={{ fontSize: '1.2rem', fill: '#111827' }}>
+            <text x="50%" y="44%" textAnchor="middle" dominantBaseline="middle" className="fw-bold" style={{ fontSize: '1.2rem', fill: 'var(--bo-ink-1)' }}>
               {topPct}%
             </text>
-            <text x="50%" y="62%" textAnchor="middle" dominantBaseline="middle" style={{ fontSize: '0.65rem', fill: '#6b7280', fontWeight: 600 }}>
+            <text x="50%" y="62%" textAnchor="middle" dominantBaseline="middle" style={{ fontSize: '0.65rem', fill: 'var(--bo-ink-3)', fontWeight: 600 }}>
               {topItem?.label ? shortCenterLabel(topItem.label) : ''}
             </text>
-            <Tooltip formatter={(val, name) => [`${val} (${total > 0 ? Math.round((Number(val) / total) * 100) : 0}%)`, name || 'Quantità']} />
+            <Tooltip contentStyle={PIE_TOOLTIP_STYLE} formatter={(val, name) => [`${val} (${total > 0 ? Math.round((Number(val) / total) * 100) : 0}%)`, name || 'Quantità']} />
           </PieChart>
         </ResponsiveContainer>
       </div>
@@ -331,7 +331,7 @@ function renderDonutCard(
                   <span className="text-muted small">({pct}%)</span>
                 </div>
               </div>
-              <div className="progress" style={{ height: 4, borderRadius: 2, backgroundColor: '#e9ecef' }}>
+              <div className="progress" style={{ height: 4, borderRadius: 2, backgroundColor: 'var(--bo-neutral-soft)' }}>
                 <div
                   className="progress-bar"
                   role="progressbar"
@@ -390,7 +390,7 @@ function renderProgressListCard(
                   <span className="text-muted font-monospace">({pct}%)</span>
                 </div>
               </div>
-              <div className="progress" style={{ height: 4, borderRadius: 2, backgroundColor: '#e9ecef' }}>
+              <div className="progress" style={{ height: 4, borderRadius: 2, backgroundColor: 'var(--bo-neutral-soft)' }}>
                 <div
                   className="progress-bar"
                   role="progressbar"
@@ -408,7 +408,9 @@ function renderProgressListCard(
   );
 }
 
-const PIE_COLORS = ['var(--bi-navy)', 'var(--ms-purple-600)', 'var(--ms-gold-500)', 'var(--ms-green-600)', 'var(--bi-primary)'];
+// Tooltip predefinito di recharts (fondo #fff, bordo #ccc) con i ruoli del tema.
+const PIE_TOOLTIP_STYLE: React.CSSProperties = { backgroundColor: 'var(--bo-tooltip-bg)', borderColor: 'var(--bo-chart-tip-line)' };
+const PIE_COLORS = ['var(--bo-data-navy)', 'var(--bo-tone-plum)', 'var(--bo-data-gold)', 'var(--bo-tone-green)', 'var(--bo-data-primary)'];
 
 // Colore stabile per chiave (mai per indice in array): un pie che si
 // ricalcola a ogni polling (nuova categoria comparsa/scomparsa tra un fetch
@@ -1193,7 +1195,7 @@ export function CampaignDetailView(): React.JSX.Element {
                 }
               } else if (campaign.channelType === 'SEND' && sendStatusBreakdown) {
                 segments = sendStatusBreakdown.map((b) => b.status === null
-                  ? seg('pending', 'In attesa', b.count, 'muted', 'delivery', PENDING_DELIVERY_STATUS_SENTINEL, '#adb5bd')
+                  ? seg('pending', 'In attesa', b.count, 'muted', 'delivery', PENDING_DELIVERY_STATUS_SENTINEL, 'var(--bo-data-silver)')
                   : b.status === 'FAILED'
                     ? seg('FAILED', 'Invio fallito', b.count, 'ko', 'status', 'failed')
                     : seg(b.status, SEND_STATUS_META[b.status]?.label ?? b.status, b.count, 'progress', 'delivery', b.status, SEND_STATUS_COLORS[b.status] ?? stableColorForKey(b.status)));
@@ -1611,7 +1613,7 @@ export function CampaignDetailView(): React.JSX.Element {
                     <div
                       ref={recipientsFiltersBoxRef}
                       className="rounded border p-3"
-                      style={{ position: 'relative', background: '#f4f7fb', boxShadow: 'inset 4px 0 0 var(--bs-primary, #0066cc)' }}
+                      style={{ position: 'relative', background: 'var(--bo-tint-soft)', boxShadow: 'inset 4px 0 0 var(--bo-primary)' }}
                     >
                     {recipientsFiltersCaretLeft != null && (
                       <span
@@ -1622,9 +1624,9 @@ export function CampaignDetailView(): React.JSX.Element {
                           left: recipientsFiltersCaretLeft - 6,
                           width: 12,
                           height: 12,
-                          background: '#f4f7fb',
-                          borderTop: '1px solid var(--bs-border-color, #dee2e6)',
-                          borderLeft: '1px solid var(--bs-border-color, #dee2e6)',
+                          background: 'var(--bo-tint-soft)',
+                          borderTop: '1px solid var(--bo-border)',
+                          borderLeft: '1px solid var(--bo-border)',
                           transform: 'rotate(45deg)',
                         }}
                       />
@@ -2259,9 +2261,9 @@ export function CampaignDetailView(): React.JSX.Element {
                     <div className="card-body">
                       {(() => {
                         const OUTCOME_COLORS: Record<string, string> = {
-                          'Inviati con successo': 'var(--bi-success, #198754)',
-                          'Falliti': 'var(--bi-danger, #dc3545)',
-                          'In coda': 'var(--bi-secondary, #6c757d)',
+                          'Inviati con successo': 'var(--bo-data-green)',
+                          'Falliti': 'var(--bo-data-red)',
+                          'In coda': 'var(--bo-data-grey)',
                         };
                         const safeSent = Math.max(0, campaign.sentCount);
                         const safeFailed = Math.max(0, campaign.failedCount);
@@ -2290,7 +2292,7 @@ export function CampaignDetailView(): React.JSX.Element {
                           .map((item) => ({
                             label: item.status ? (POSTAL_DELIVERY_STATUS_META[item.status]?.label ?? item.status) : 'In corso',
                             value: item.count,
-                            color: item.status ? (POSTAL_DELIVERY_STATUS_PIE_COLORS[item.status] ?? stableColorForKey(item.status)) : '#adb5bd',
+                            color: item.status ? (POSTAL_DELIVERY_STATUS_PIE_COLORS[item.status] ?? stableColorForKey(item.status)) : 'var(--bo-data-silver)',
                           }))
                           .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
 
@@ -2422,7 +2424,7 @@ export function CampaignDetailView(): React.JSX.Element {
                         const downloaded = sentCount - notDownloaded;
                         const pct = (n: number) => (sentCount > 0 ? `${Math.round((n / sentCount) * 100)}%` : '0%');
 
-                        const colorFor = (c: { channels: string[] }) => (c.channels.length === 0 ? '#adb5bd' : stableColorForKey(c.channels.join('+')));
+                        const colorFor = (c: { channels: string[] }) => (c.channels.length === 0 ? 'var(--bo-data-silver)' : stableColorForKey(c.channels.join('+')));
 
                         return (
                           <>
@@ -2550,8 +2552,8 @@ export function CampaignDetailView(): React.JSX.Element {
                           className="badge"
                           style={
                             campaign.channelConfig?.['postalColorPrint']
-                              ? { background: 'linear-gradient(90deg, #e53935, #fb8c00, #fdd835, #43a047, #1e88e5, #8e24aa)', color: '#fff' }
-                              : { background: '#6c757d', color: '#fff' }
+                              ? { background: 'linear-gradient(90deg, #e53935, #fb8c00, #fdd835, #43a047, #1e88e5, #8e24aa)', color: '#fff' } // theme-ok: arcobaleno della stampa a colori, testo bianco su pieno in entrambi i temi
+                              : { background: '#6c757d', color: '#fff' } // theme-ok: grigio pieno della stampa b/n, testo bianco 4.7:1 in entrambi i temi
                           }
                         >
                           {campaign.channelConfig?.['postalColorPrint'] ? 'Stampa a colori' : 'Stampa bianco/nero'}
@@ -3021,7 +3023,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                   <div
                                     key={b.id || idx}
                                     className="d-flex justify-content-between align-items-center p-2 rounded bg-light border-start border-4"
-                                    style={{ borderColor: b.done || b.state === 'DISPONIBILE' ? '#198754' : b.error ? '#dc3545' : '#ffc107' }}
+                                    style={{ borderColor: b.done || b.state === 'DISPONIBILE' ? 'var(--bo-data-green)' : b.error ? 'var(--bo-data-red)' : 'var(--bo-data-yellow)' }}
                                   >
                                     <div className="small">
                                       <span className="fw-bold text-dark">Batch {idx + 1}</span> ({b.recipientCount} destinatari)

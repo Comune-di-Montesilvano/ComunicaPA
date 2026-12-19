@@ -5,28 +5,6 @@ import { describe, it, expect } from 'vitest';
 // Un colore che deve restare fisso (logo, fondino SEND, stemma, serie dei
 // grafici) porta sulla stessa riga il commento  /* theme-ok: <motivo> */
 // (nei .ts/.tsx anche  // theme-ok: <motivo>).
-// PENDING_FILES = file non ancora migrati ai ruoli: si svuota, non si allunga.
-
-const PENDING_FILES: string[] = [
-  'App.tsx',
-  'components/DashboardView.tsx',
-  'components/StatisticsView.tsx',
-  'components/TemplateEditor.tsx',
-  'components/legal-attention/LegalAttentionCard.tsx',
-  'components/stats-utils.ts', // serie dei grafici: Task 5
-  'data/channels.ts', // colori dei canali: Task 5
-  'views/ArricchimentoView.tsx',
-  'views/CampaignListView.tsx',
-  'views/TemplateView.tsx',
-  'views/campaign-detail/CampaignDetailView.tsx',
-  'views/settings/MotoriTab.tsx',
-  'views/settings/SettingsView.tsx',
-  'views/wizard/StepMapping.tsx',
-  'views/wizard/StepSetup.tsx',
-  'views/wizard/StepSingleRecipients.tsx',
-  'views/wizard/StepTemplate.tsx',
-  'views/wizard/WizardPreviews.tsx',
-];
 
 const ALLOWED_FILES = ['assets/css/theme.css', 'assets/css/tokens.css'];
 
@@ -85,16 +63,21 @@ describe('nessun colore fisso fuori dai token', () => {
     ]);
   });
 
-  it('i file migrati non hanno colori fissi', async () => {
+  it('nessun file ha colori fissi', async () => {
     const hits = (await sourceFiles())
-      .filter(({ file }) => !ALLOWED_FILES.includes(file) && !PENDING_FILES.includes(file))
+      .filter(({ file }) => !ALLOWED_FILES.includes(file))
       .flatMap(({ file, text }) => hardcodedColors(file, text));
     expect(hits).toEqual([]);
   });
 
-  it('PENDING_FILES elenca solo file esistenti che hanno ancora colori fissi', async () => {
-    const files = new Map((await sourceFiles()).map((f) => [f.file, f.text]));
-    const stale = PENDING_FILES.filter((f) => !files.has(f) || hardcodedColors(f, files.get(f) ?? '').length === 0);
-    expect(stale).toEqual([]);
+  // Nei .tsx/.ts i colori passano solo dai ruoli: --bi-*/--ms-* (palette fissa
+  // dello stemma) e --bs-* (con il fallback di oggi) non cambiano col tema.
+  // Bug reale: "Salva Impostazioni" con var(--bi-navy) restava navy in scuro.
+  it('nei .tsx/.ts nessuna variabile di colore fuori dai ruoli --bo-*', async () => {
+    const hits = (await sourceFiles())
+      .filter(({ file }) => /\.tsx?$/.test(file))
+      .flatMap(({ file, text }) => text.split('\n').flatMap((line, i) =>
+        /var\(--(?:bi|ms|bs)-/.test(line) && !/theme-ok:\s*\S/.test(line) ? [`${file}:${i + 1}`] : []));
+    expect(hits).toEqual([]);
   });
 });

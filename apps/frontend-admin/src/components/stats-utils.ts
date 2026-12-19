@@ -5,17 +5,21 @@
 // I colori del registro canali (loghi/badge) sono troppo vicini tra loro per
 // un grafico (PEC e App IO sono due blu quasi identici): qui serve una
 // palette categorica distinguibile anche con daltonismo.
+// Le serie restano uguali nei due temi (≥3:1 anche sul fondo scuro #16212e);
+// il rosso critico scende a 2.9:1 sul fondo scuro e passa per il ruolo del tema.
 export const CHART = {
-  blue: '#2a78d6',
-  orange: '#eb6834',
-  aqua: '#1baf7a',
-  yellow: '#eda100',
-  magenta: '#e87ba4',
-  green: '#008300',
-  grey: '#94a3b8',
+  blue: '#2a78d6', // theme-ok: serie validata, 3.7:1 sul fondo scuro
+  orange: '#eb6834', // theme-ok: serie validata, 5.1:1 sul fondo scuro
+  aqua: '#1baf7a', // theme-ok: serie validata, 5.8:1 sul fondo scuro
+  yellow: '#eda100', // theme-ok: serie validata, 7.5:1 sul fondo scuro
+  magenta: '#e87ba4', // theme-ok: serie validata, 6.0:1 sul fondo scuro
+  green: '#008300', // theme-ok: serie validata, 3.3:1 sul fondo scuro
+  grey: '#94a3b8', // theme-ok: serie validata, 6.3:1 sul fondo scuro
   /** Stato "critico" riservato ai fallimenti, mai usato come colore di serie. */
-  critical: '#c0352b',
+  critical: 'var(--bo-data-critical)',
 };
+/** Etichette degli assi recharts (in chiaro il #666 predefinito di recharts). */
+export const AXIS_INK = 'var(--bo-chart-axis)';
 const CHANNEL_ORDER = ['EMAIL', 'PEC', 'APP_IO', 'SEND', 'POSTAL', 'CITIZEN_PORTAL'];
 const CHANNEL_COLOR: Record<string, string> = {
   EMAIL: CHART.blue,

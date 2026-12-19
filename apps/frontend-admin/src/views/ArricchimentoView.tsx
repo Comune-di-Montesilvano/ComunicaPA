@@ -659,7 +659,7 @@ export function ArricchimentoView() {
 
             {job.status === 'processing' && job.totalRecords > 0 && (
               <div className="stx-job-progress" title={`${job.processedRecords}/${job.totalRecords} righe`}>
-                <div className="stx-bar-track"><div className="stx-bar-fill" style={{ width: `${progress}%`, background: '#2a78d6' }} /></div>
+                <div className="stx-bar-track"><div className="stx-bar-fill" style={{ width: `${progress}%`, background: 'var(--bo-bright-line)' }} /></div>
                 <small>{job.processedRecords.toLocaleString('it-IT')} / {job.totalRecords.toLocaleString('it-IT')} righe</small>
               </div>
             )}

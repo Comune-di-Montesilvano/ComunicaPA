@@ -713,10 +713,10 @@ export function StepSingleRecipients(): React.JSX.Element {
             <h5 className="h6 fw-bold text-secondary text-uppercase tracking-wider mb-2">Opzioni di Invio</h5>
 
             {(wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && (
-              <div className="card border-0 rounded-3 mb-2 shadow-sm" style={{ background: '#f8f9fc' }}>
+              <div className="card border-0 rounded-3 mb-2 shadow-sm" style={{ background: 'var(--bo-surface-soft)' }}>
                 <div className="card-body p-2">
                   <div className="d-flex align-items-center gap-2 mb-2">
-                    <img src={EMBEDDED_LOGOS.APP_IO} alt="App IO" style={{ height: '22px', width: 'auto' }} />
+                    <img src={EMBEDDED_LOGOS.APP_IO} alt="App IO" className="bo-logo" style={{ height: '22px', width: 'auto' }} />
                     <h6 className="fw-bold text-dark mb-0 small">Co-consegna su App IO</h6>
                   </div>
                   {/* La disponibilità reale (checkProfile) si verifica solo al momento
@@ -773,7 +773,7 @@ export function StepSingleRecipients(): React.JSX.Element {
               </div>
             )}
 
-            <div className="card border-0 rounded-3 mb-2 shadow-sm" style={{ background: '#f8f9fc' }}>
+            <div className="card border-0 rounded-3 mb-2 shadow-sm" style={{ background: 'var(--bo-surface-soft)' }}>
               <div className="card-body p-2">
                 <div className="d-flex align-items-center gap-2 mb-2">
                   <Stamp className="text-secondary" size={18} />
@@ -805,7 +805,7 @@ export function StepSingleRecipients(): React.JSX.Element {
               </div>
             </div>
 
-            <div className="card border-0 rounded-3 mb-2 shadow-sm" style={{ background: '#f8f9fc' }}>
+            <div className="card border-0 rounded-3 mb-2 shadow-sm" style={{ background: 'var(--bo-surface-soft)' }}>
               <div className="card-body p-2">
                 <div className="d-flex align-items-center gap-2 mb-2">
                   <ShieldCheck className="text-secondary" size={18} />
@@ -836,7 +836,7 @@ export function StepSingleRecipients(): React.JSX.Element {
             </div>
 
             {(wizChannel === 'SEND' || wizChannel === 'APP_IO' || wizAppIoMode !== 'none') && (
-              <div className="card border-0 rounded-3 mb-2 shadow-sm" style={{ background: '#f8f9fc' }}>
+              <div className="card border-0 rounded-3 mb-2 shadow-sm" style={{ background: 'var(--bo-surface-soft)' }}>
                 <div className="card-body p-2">
                   <div className="d-flex align-items-center gap-2 mb-2">
                     <CreditCard className="text-secondary" size={18} />

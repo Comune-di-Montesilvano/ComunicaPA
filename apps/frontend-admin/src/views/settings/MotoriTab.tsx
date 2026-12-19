@@ -172,10 +172,10 @@ export function MotoriTab() {
                   <div className="d-flex justify-content-between align-items-start flex-wrap gap-2">
                     <div className="d-flex align-items-center gap-3">
                       <div
-                        className={`d-flex align-items-center justify-content-center rounded ${eng.paused ? 'bg-warning' : ''}`}
+                        className={`d-flex align-items-center justify-content-center rounded ${eng.paused ? 'bg-warning' : engMeta.logoUrl ? `bo-logo-plate${engMeta.key === 'SEND' ? ' is-send' : ''}` : ''}`}
                         style={{
                           width: 44, height: 44, flexShrink: 0,
-                          background: eng.paused ? undefined : (engMeta.logoUrl ? '#fff' : engMeta.color),
+                          background: eng.paused || engMeta.logoUrl ? undefined : engMeta.color,
                           border: engMeta.logoUrl && !eng.paused ? `2px solid ${engMeta.color}` : undefined,
                         }}
                       >
@@ -346,7 +346,7 @@ export function MotoriTab() {
                         <div className="d-flex align-items-center gap-3 mb-2">
                           <div
                             className="d-flex align-items-center justify-content-center rounded"
-                            style={{ width: 44, height: 44, flexShrink: 0, background: isStale ? '#fff' : '#6c757d', border: isStale ? '2px solid #dc3545' : undefined }}
+                            style={{ width: 44, height: 44, flexShrink: 0, background: isStale ? 'var(--bo-surface)' : 'var(--bo-data-grey)', border: isStale ? '2px solid var(--bo-data-red)' : undefined }}
                           >
                             <Clock size={22} className={isStale ? 'text-danger' : 'text-white'} />
                           </div>
@@ -400,7 +400,7 @@ export function MotoriTab() {
                     <div className={`card border shadow-sm ${paused ? 'border-warning' : 'border-light'}`}>
                       <div className="card-body p-3">
                         <div className="d-flex align-items-center gap-3 mb-2">
-                          <div className="d-flex align-items-center justify-content-center rounded" style={{ width: 44, height: 44, flexShrink: 0, background: paused ? '#fff' : '#8E6F1F', border: paused ? '2px solid #B45309' : undefined }}>
+                          <div className="d-flex align-items-center justify-content-center rounded" style={{ width: 44, height: 44, flexShrink: 0, background: paused ? 'var(--bo-surface)' : 'var(--bo-tone-gold)', border: paused ? '2px solid var(--bo-tone-amber)' : undefined }}>
                             <Truck size={22} className={paused ? 'text-warning' : 'text-white'} />
                           </div>
                           <div>
@@ -454,8 +454,8 @@ export function MotoriTab() {
                   <div className="card-body p-3">
                     <div className="d-flex align-items-center gap-3 mb-2">
                       <div
-                        className="d-flex align-items-center justify-content-center rounded"
-                        style={{ width: 44, height: 44, flexShrink: 0, background: '#fff', border: `2px solid ${sendMeta.color}` }}
+                        className="d-flex align-items-center justify-content-center rounded bo-logo-plate is-send"
+                        style={{ width: 44, height: 44, flexShrink: 0, border: `2px solid ${sendMeta.color}` }}
                       >
                         <img
                           src={sendMeta.logoUrl}

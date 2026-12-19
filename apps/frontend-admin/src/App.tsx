@@ -862,7 +862,7 @@ export function App(): React.JSX.Element {
       {newVersionAvailable && (
         <div
           className="position-fixed bottom-0 end-0 m-3 p-3 bg-dark text-white rounded shadow-lg d-flex align-items-center gap-3"
-          style={{ zIndex: 9999, maxWidth: '440px', border: '1px solid #0d6efd' }}
+          style={{ zIndex: 9999, maxWidth: '440px', border: '1px solid var(--bo-link-bright)' }}
         >
           <div className="small">
             <div className="fw-bold text-warning d-flex align-items-center gap-1 mb-1">

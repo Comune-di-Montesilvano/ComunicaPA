@@ -1758,6 +1758,19 @@ body:has(.mshell) .litepicker { --lp-bg-color: var(--bo-elev-4); }
   border-color: var(--bo-border-strong) !important;
 }
 
+/* MDEditor in scuro (Guida, corpo App IO): superfici, testo e link dai ruoli
+   del tema invece della palette GitHub della libreria. Le anteprime del
+   cittadino restano in data-color-mode="light" e non sono toccate. */
+[data-theme="dark"] [data-color-mode="dark"] :is(.wmde-markdown, .wmde-markdown-var) {
+  --color-canvas-default: var(--bo-surface);
+  --color-canvas-subtle: var(--bo-surface-soft);
+  --color-border-default: var(--bo-border);
+  --color-border-muted: var(--bo-border);
+  --color-fg-default: var(--bo-ink-1);
+  --color-fg-muted: var(--bo-ink-2);
+  --color-accent-fg: var(--bo-link);
+}
+
 /* Guida operatori (vista Guida, Markdown di public/guida/guida.md) */
 .bo-guida .wmde-markdown {
   font-family: inherit;

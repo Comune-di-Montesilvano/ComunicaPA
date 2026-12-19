@@ -53,7 +53,7 @@ export function TemplateEditor({
 
   return (
     <div>
-      <div className="p-3 border rounded bg-light mb-3" style={{ borderLeft: '4px solid var(--bo-accent, #0066cc)' }}>
+      <div className="p-3 border rounded bg-light mb-3" style={{ borderLeft: '4px solid var(--bo-accent)' }}>
         <strong className="small text-dark d-block mb-3">
           <Keyboard className="me-1 text-primary" size={14} />Clicca per inserire il parametro nel campo attivo ({wizLastFocusedField === 'subject' ? 'Oggetto' : 'Corpo'}):
         </strong>
@@ -155,7 +155,8 @@ export function TemplateEditor({
         </label>
       </div>
       <div
-        className="border rounded mx-auto bg-white"
+        className="border rounded mx-auto bg-white bo-citizen-preview"
+        data-theme="light"
         style={{ maxWidth: viewport === 'mobile' ? '375px' : '100%', transition: 'max-width 0.2s' }}
         dangerouslySetInnerHTML={{ __html: showSample ? fillSample(editor.getHTML()) : editor.getHTML() }}
       />

@@ -11,7 +11,7 @@ import { ActionError, rethrowAction } from '../action-error';
 import { ActionButton } from './ui/ActionButton';
 import { useSkeletonHandoff } from '../lib/use-skeleton-handoff';
 import { useSlidingIndicator } from '../lib/use-sliding-indicator';
-import { CHART, channelColor, channelRank, formatMonth, fmt, pct, plural, iso } from './stats-utils';
+import { AXIS_INK, CHART, channelColor, channelRank, formatMonth, fmt, pct, plural, iso } from './stats-utils';
 import { Kpi, BarRow, ChartTooltip } from './stats-ui';
 import { sendTaxonomyLabel, sendTaxonomyOptions, type SendTaxonomyStat } from '../send-taxonomy';
 import '../assets/css/statistics.css';
@@ -263,13 +263,13 @@ export function StatisticsView({ apiFetch, onOpenCampaign, formatEuroCents }: Pr
                 {monthly.length === 0 ? <div className="stx-empty">Nessun invio nel periodo selezionato.</div> : (
                   <ResponsiveContainer width="100%" height={260}>
                     <ComposedChart data={monthly} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                      <CartesianGrid vertical={false} stroke="#edf1f6" />
-                      <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} />
-                      <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} tickFormatter={fmt} />
-                      <Tooltip content={<ChartTooltip format={(v) => fmt(v)} />} cursor={{ fill: 'rgba(42,120,214,0.06)' }} />
+                      <CartesianGrid vertical={false} stroke="var(--bo-neutral-soft)" />
+                      <XAxis dataKey="label" tick={{ fill: AXIS_INK }} tickLine={false} axisLine={false} fontSize={11} />
+                      <YAxis allowDecimals={false} tick={{ fill: AXIS_INK }} tickLine={false} axisLine={false} fontSize={11} tickFormatter={fmt} />
+                      <Tooltip content={<ChartTooltip format={(v) => fmt(v)} />} cursor={{ fill: 'var(--bo-chart-cursor)' }} />
                       <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} />
                       <Bar dataKey="sent" name="Inviati" fill={CHART.blue} radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
-                      <Line dataKey="downloaded" name="Scaricati" stroke={CHART.aqua} strokeWidth={2} dot={{ r: 4, fill: CHART.aqua, stroke: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+                      <Line dataKey="downloaded" name="Scaricati" stroke={CHART.aqua} strokeWidth={2} dot={{ r: 4, fill: CHART.aqua, stroke: 'var(--bo-surface)', strokeWidth: 2 }} isAnimationActive={false} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 )}
@@ -434,14 +434,14 @@ export function StatisticsView({ apiFetch, onOpenCampaign, formatEuroCents }: Pr
                 {costMonthly.length === 0 ? <div className="stx-empty">Nessun costo nel periodo.</div> : (
                   <ResponsiveContainer width="100%" height={250}>
                     <BarChart data={costMonthly} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
-                      <CartesianGrid vertical={false} stroke="#edf1f6" />
-                      <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} />
-                      <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v: number) => `${fmt(v)} €`} />
-                      <Tooltip content={<ChartTooltip format={(v) => formatEuroCents(Math.round(v * 100))} showTotal />} cursor={{ fill: 'rgba(42,120,214,0.06)' }} />
+                      <CartesianGrid vertical={false} stroke="var(--bo-neutral-soft)" />
+                      <XAxis dataKey="label" tick={{ fill: AXIS_INK }} tickLine={false} axisLine={false} fontSize={11} />
+                      <YAxis tick={{ fill: AXIS_INK }} tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v: number) => `${fmt(v)} €`} />
+                      <Tooltip content={<ChartTooltip format={(v) => formatEuroCents(Math.round(v * 100))} showTotal />} cursor={{ fill: 'var(--bo-chart-cursor)' }} />
                       <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} />
-                      <Bar dataKey="sendDigital" name="SEND digitale" stackId="c" fill={CHART.blue} maxBarSize={40} isAnimationActive={false} stroke="#fff" strokeWidth={1} />
-                      <Bar dataKey="sendAnalog" name="SEND cartaceo" stackId="c" fill={CHART.orange} maxBarSize={40} isAnimationActive={false} stroke="#fff" strokeWidth={1} />
-                      <Bar dataKey="postal" name="Postalizzazione" stackId="c" fill={CHART.magenta} maxBarSize={40} radius={[4, 4, 0, 0]} isAnimationActive={false} stroke="#fff" strokeWidth={1} />
+                      <Bar dataKey="sendDigital" name="SEND digitale" stackId="c" fill={CHART.blue} maxBarSize={40} isAnimationActive={false} stroke="var(--bo-surface)" strokeWidth={1} />
+                      <Bar dataKey="sendAnalog" name="SEND cartaceo" stackId="c" fill={CHART.orange} maxBarSize={40} isAnimationActive={false} stroke="var(--bo-surface)" strokeWidth={1} />
+                      <Bar dataKey="postal" name="Postalizzazione" stackId="c" fill={CHART.magenta} maxBarSize={40} radius={[4, 4, 0, 0]} isAnimationActive={false} stroke="var(--bo-surface)" strokeWidth={1} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}

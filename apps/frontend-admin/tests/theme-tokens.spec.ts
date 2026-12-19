@@ -83,6 +83,13 @@ async function themes() {
 // [testo, fondo, sotto la tinta trasparente (predefinito --bo-surface)]; un colore
 // '#…' al posto del ruolo = colore fisso con theme-ok (fascia della dashboard)
 type Pair = [string, string, string?];
+// Colori dei canali (data/channels.ts) e dei dati (grafici del dettaglio campagna)
+const CHANNEL_ROLES = ['email', 'pec', 'app-io', 'send', 'postal', 'protocol', 'inad', 'unknown'].map((c) => `--bo-ch-${c}`);
+const DATA_ROLES = [
+  'critical', 'navy', 'gold', 'primary', 'green', 'red', 'grey', 'silver',
+  'cyan', 'yellow', 'blue', 'teal', 'indigo', 'orange', 'pink',
+].map((c) => `--bo-data-${c}`);
+
 const TEXT_PAIRS: Pair[] = [
   ['--bo-ink-1', '--bo-bg'], ['--bo-ink-1', '--bo-surface'], ['--bo-ink-1', '--bo-surface-soft'],
   ['--bo-ink-2', '--bo-bg'], ['--bo-ink-2', '--bo-surface'], ['--bo-ink-2', '--bo-surface-soft'],
@@ -176,6 +183,13 @@ const TEXT_PAIRS: Pair[] = [
   ['--bo-on-chip-ok', '--bo-pill-ok'], ['--bo-on-chip-ok', '--bo-chip-ok-hover'],
   ['#ffffff', '--bo-hero-from'], ['#ffffff', '--bo-hero-to'],
   ['--bo-hero-from', '#ffffff'], ['--bo-hero-from', '#eef3f9'], // bottone bianco della fascia
+  // Task 5: righe in coppia, riquadro evidenziato, etichette degli assi
+  ['--bo-ink-1', '--bo-tint-soft'], ['--bo-ink-2', '--bo-tint-soft'], ['--bo-ink-3-tint', '--bo-tint-soft'],
+  ['--bo-primary', '--bo-tint-soft'],
+  ['--bo-ink-1', '--bo-tint-accent'], ['--bo-ink-2', '--bo-tint-accent'],
+  ['--bo-ink-1', '--bo-option-selected'],
+  ['--bo-chart-axis', '--bo-surface'],
+  ['--bo-on-tooltip', '--bo-tooltip-bg'],
 ];
 // Bordi dei campi e componenti: 3:1
 const BORDER_PAIRS: Pair[] = [
@@ -196,6 +210,20 @@ const BORDER_PAIRS: Pair[] = [
     .map((t): [string, string] => [t, '--bo-surface']),
   ...['--bo-tone-green', '--bo-tone-navy', '--bo-tone-plum', '--bo-tone-gold', '--bo-tone-teal', '--bo-primary', '--bo-ink-muted']
     .map((t): [string, string] => [t, '--bo-elev-3']),
+];
+// Colori dei dati e icone: 3:1 sul fondo in scuro (in chiaro restano quelli di oggi,
+// anche dove sono sotto 3:1: serie esistenti, fuori dallo scopo del tema)
+const DARK_GRAPHIC_PAIRS: Pair[] = [
+  ...[...CHANNEL_ROLES, '--bo-data-critical', '--bo-data-navy', '--bo-data-gold', '--bo-data-primary', '--bo-data-grey',
+    '--bo-data-silver', '--bo-data-indigo', '--bo-attention-ink', '--bo-tone-plum', '--bo-tone-green']
+    .map((t): Pair => [t, '--bo-surface']),
+  // icona scura (.text-white = --bo-on-accent) sulle tessere dei Motori
+  ...[...CHANNEL_ROLES, '--bo-data-grey', '--bo-tone-gold'].map((t): Pair => ['--bo-on-accent', t]),
+];
+// In chiaro: tessere dei Motori con icona bianca e icone di stato, come oggi
+const LIGHT_GRAPHIC_PAIRS: Pair[] = [
+  ...[...CHANNEL_ROLES, '--bo-data-grey', '--bo-tone-gold'].map((t): Pair => ['--bo-on-accent', t]),
+  ['--bo-attention-ink', '--bo-surface'], ['--bo-data-critical', '--bo-surface'],
 ];
 // Controlli disattivati: esenti da WCAG 1.4.3, soglia di leggibilità 3:1
 const DISABLED_PAIRS: Pair[] = [
@@ -240,6 +268,10 @@ const ROLES = [
   '--bo-on-pill-idle', '--bo-chip-ok-line', '--bo-on-chip-ok', '--bo-chip-ok-hover',
   '--bo-hero-from', '--bo-hero-to',
   '--bo-bright-line', '--bo-drop-hover', '--bo-drop-filled', '--bo-row-open', '--bo-icon-tile',
+  // colori inline dei .tsx, grafici e loghi (Task 5)
+  '--bo-tint-soft', '--bo-tint-accent', '--bo-attention-ink',
+  '--bo-chart-axis', '--bo-chart-cursor', '--bo-chart-tip-line',
+  ...CHANNEL_ROLES, ...DATA_ROLES, '--bo-logo-plate', '--bo-logo-plate-send',
 ];
 
 // Colori di oggi (backoffice-shell.css :root e tabella dello spec); i valori
@@ -381,7 +413,7 @@ const LIGHT_TODAY: Vars = {
   '--bo-switch-shade': 'rgba(15, 23, 42, 0.28)',
   '--bo-skeleton': '#eef2f7',
   '--bo-option-selected': '#f3f8fe',
-  '--bo-ink-3-tint': '#657388', // era ink-3 (4.25:1 su #f3f8fe), scurito al minimo
+  '--bo-ink-3-tint': '#647288', // era ink-3 (4.2:1 su #f3f8fe/#f4f7fc), scurito al minimo
   '--bo-ink-muted': '#5B6675',
   '--bo-rule': '#D5DAE3',
   '--bo-item-hover': '#F1F3F7',
@@ -420,6 +452,38 @@ const LIGHT_TODAY: Vars = {
   '--bo-drop-filled': '#f5f9fe',
   '--bo-row-open': '#fbfcfe',
   '--bo-icon-tile': '#eef3fa',
+  // Task 5: colori inline di oggi nei .tsx
+  '--bo-tint-soft': '#f4f7fc', // righe in coppia (anche #f4f7fb del pannello filtri, ΔE < 1)
+  '--bo-tint-accent': '#eef6ff',
+  '--bo-attention-ink': '#c98500',
+  '--bo-chart-axis': '#666666', // etichette predefinite di recharts
+  '--bo-chart-cursor': 'rgba(42, 120, 214, 0.06)',
+  '--bo-chart-tip-line': '#cccccc', // bordo del tooltip predefinito di recharts
+  '--bo-ch-email': '#008758',
+  '--bo-ch-pec': '#0073E6',
+  '--bo-ch-app-io': '#0B3EE3',
+  '--bo-ch-send': '#003366',
+  '--bo-ch-postal': '#475569',
+  '--bo-ch-protocol': '#334155',
+  '--bo-ch-inad': '#0066CC',
+  '--bo-ch-unknown': '#64748B',
+  '--bo-data-critical': '#c0352b',
+  '--bo-data-navy': 'var(--bi-navy)',
+  '--bo-data-gold': 'var(--ms-gold-500)',
+  '--bo-data-primary': 'var(--bi-primary)',
+  '--bo-data-green': '#198754',
+  '--bo-data-red': '#dc3545',
+  '--bo-data-grey': '#6c757d',
+  '--bo-data-silver': '#adb5bd',
+  '--bo-data-cyan': '#0dcaf0',
+  '--bo-data-yellow': '#ffc107',
+  '--bo-data-blue': '#0d6efd',
+  '--bo-data-teal': '#20c997',
+  '--bo-data-indigo': '#6610f2',
+  '--bo-data-orange': '#fd7e14',
+  '--bo-data-pink': '#d63384',
+  '--bo-logo-plate': '#ffffff', // il bg-white di oggi sotto i loghi
+  '--bo-logo-plate-send': '#ffffff',
 };
 
 const DARK_SPEC: Vars = {
@@ -518,6 +582,10 @@ describe('theme.css: contrasto WCAG AA', () => {
 
     it(`testo disattivato ≥ 3:1 in ${name}`, async () => {
       expect(await below(name, DISABLED_PAIRS, 3)).toEqual([]);
+    });
+
+    it(`colori dei dati e icone ≥ 3:1 in ${name}`, async () => {
+      expect(await below(name, name === 'dark' ? DARK_GRAPHIC_PAIRS : LIGHT_GRAPHIC_PAIRS, 3)).toEqual([]);
     });
   }
 

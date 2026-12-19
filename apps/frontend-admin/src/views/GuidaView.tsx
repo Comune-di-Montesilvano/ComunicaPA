@@ -3,6 +3,7 @@ import MDEditor from '@uiw/react-md-editor';
 import { Loader2 } from 'lucide-react';
 import { useApp } from '../app-context';
 import { GUIDA_URL, guidaSections } from '../guida';
+import { useEffectiveTheme } from '../lib/theme';
 
 // Guida operatori (public/guida/guida.md): scaricata alla prima apertura,
 // poi tenuta in memoria per tutta la vita dell'app (anche a vista smontata).
@@ -15,6 +16,7 @@ let guidaMdCache: string | null = null;
  */
 export function GuidaView() {
   const { route } = useApp();
+  const theme = useEffectiveTheme();
   const [guidaMd, setGuidaMd] = useState<string | null>(guidaMdCache);
   const [guidaError, setGuidaError] = useState(false);
   const [guidaActiveId, setGuidaActiveId] = useState<string | null>(null);
@@ -107,7 +109,7 @@ export function GuidaView() {
       </nav>
 
       <div className="card shadow-sm border-0 rounded-3 bo-guida-body">
-        <div className="card-body p-4 bo-guida" data-color-mode="light">
+        <div className="card-body p-4 bo-guida" data-color-mode={theme}>
           {/* skipHtml={false} = HTML grezzo scartato: per react-markdown-preview
               il default (true) significa "rendi l'HTML" (vedi preview.js). */}
           <MDEditor.Markdown
