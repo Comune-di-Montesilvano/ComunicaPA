@@ -76,6 +76,16 @@ description:
       - Tracciamento esiti, download allegati con link firmati e retention configurabile
       - Portale admin con wizard guidato per operatori PA
       - Configurazione runtime da UI (branding, SMTP/PEC, provider, retention), nessun redeploy
+    screenshots:
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/01-login.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/02-dashboard.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/03-campagne.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/04-wizard-template.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/05-dettaglio-campagna.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/06-statistiche.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/07-template.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/08-impostazioni.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/ComunicaPA/main/docs/screenshots/09-cittadino.png
 
 legal:
   license: EUPL-1.2
