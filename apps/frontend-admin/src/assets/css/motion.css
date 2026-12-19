@@ -678,6 +678,30 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
   select:not([multiple]):not([size]) { appearance: auto; -webkit-appearance: auto; background-image: none !important; }
 }
 
+/* ---------- Barra di scorrimento del menu laterale ---------- */
+/* Sottile, senza frecce né binario, chiara sul navy; quasi invisibile finché il
+   puntatore non è sul menu. */
+.bo-nav { scrollbar-gutter: stable; }
+/* Proprietà standard solo dove mancano gli pseudo-elementi webkit (Firefox): in Chrome
+   scrollbar-width/color disattivano ::-webkit-scrollbar e tornano le frecce */
+@supports not selector(::-webkit-scrollbar) {
+  .bo-nav { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .bo-nav:hover,
+  .bo-nav:focus-within { scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+}
+.bo-nav::-webkit-scrollbar { width: 8px; }
+.bo-nav::-webkit-scrollbar-track { background: transparent; }
+.bo-nav::-webkit-scrollbar-button { display: none; height: 0; }
+.bo-nav::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.bo-nav:hover::-webkit-scrollbar-thumb,
+.bo-nav:focus-within::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .28); }
+.bo-nav::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .45); }
+
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
