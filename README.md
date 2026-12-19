@@ -16,6 +16,7 @@ ComunicaPA consente agli enti pubblici di inviare comunicazioni di massa (TARI, 
 
 ## Indice
 
+- [Screenshot](#screenshot)
 - [Perché ComunicaPA](#perché-comunicapa)
 - [Canali supportati](#canali-supportati)
 - [Altre funzionalità](#altre-funzionalità)
@@ -29,6 +30,30 @@ ComunicaPA consente agli enti pubblici di inviare comunicazioni di massa (TARI, 
 - [Riuso da parte di altre PA](#riuso-da-parte-di-altre-pa)
 - [Contribuire](#contribuire)
 - [Licenza](#licenza)
+
+## Screenshot
+
+Backoffice in tema chiaro o scuro secondo il sistema, oppure scelto dal selettore **Tema** in alto a destra. Le immagini seguono il tema di GitHub; il portale cittadini è solo chiaro. Dati di esempio fittizi.
+
+| Login | Dashboard |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/01-login-dark.png"><img src="docs/screenshots/01-login.png" alt="Login operatori"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/02-dashboard-dark.png"><img src="docs/screenshots/02-dashboard.png" alt="Dashboard"></picture> |
+
+| Lista campagne | Wizard: template e anteprima |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/03-campagne-dark.png"><img src="docs/screenshots/03-campagne.png" alt="Lista campagne"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/04-wizard-template-dark.png"><img src="docs/screenshots/04-wizard-template.png" alt="Wizard nuova campagna, template e anteprima"></picture> |
+
+| Dettaglio campagna | Statistiche |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/05-dettaglio-campagna-dark.png"><img src="docs/screenshots/05-dettaglio-campagna.png" alt="Dettaglio campagna"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/06-statistiche-dark.png"><img src="docs/screenshots/06-statistiche.png" alt="Statistiche"></picture> |
+
+| Template | Impostazioni |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/07-template-dark.png"><img src="docs/screenshots/07-template.png" alt="Modifica template"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/08-impostazioni-dark.png"><img src="docs/screenshots/08-impostazioni.png" alt="Impostazioni, personalizzazione ente"></picture> |
+
+| Portale cittadini: le mie notifiche |
+|---|
+| <img src="docs/screenshots/09-cittadino.png" alt="Portale cittadini, elenco comunicazioni"> |
 
 ## Perché ComunicaPA
 
