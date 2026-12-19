@@ -5,11 +5,18 @@ type ClassTarget = { classList: { add: (c: string) => void; remove: (c: string) 
 
 /** Dipendenze dal browser, iniettabili per i test (ambiente node, niente DOM). */
 export interface TransitionEnv {
-  startViewTransition?: (cb: () => void) => { finished?: Promise<unknown> } | void;
+  startViewTransition?: (cb: () => void) => TransitionHandle | void;
   prefersReducedMotion: boolean;
   flushSync: (fn: () => void) => void;
   /** <html>: riceve `rootClass` per la durata della transizione. */
   root?: ClassTarget;
+}
+
+/** Le promesse di una ViewTransition che il chiamante osserva. */
+export interface TransitionHandle {
+  finished?: Promise<unknown>;
+  ready?: Promise<unknown>;
+  updateCallbackDone?: Promise<unknown>;
 }
 
 export interface TransitionOptions {
@@ -34,7 +41,7 @@ export function browserTransitionEnv(): TransitionEnv {
   }
   return {
     startViewTransition: typeof document.startViewTransition === 'function'
-      ? (cb) => document.startViewTransition(cb) as { finished: Promise<unknown> }
+      ? (cb) => document.startViewTransition(cb)
       : undefined,
     prefersReducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     flushSync: (fn) => flushSync(fn),
@@ -85,6 +92,10 @@ export function withViewTransition(
   }
   try {
     const t = env.startViewTransition(run);
+    // Una transizione saltata (ne parte un'altra, es. Indietro e subito un clic sul menu)
+    // rifiuta `ready` con AbortError: senza gestore diventa un errore di pagina non gestito.
+    t?.ready?.catch(() => {});
+    t?.updateCallbackDone?.catch(() => {});
     const finished = t ? t.finished : undefined;
     if (finished) finished.then(cleanup, cleanup);
     else cleanup();

@@ -140,4 +140,22 @@ describe('withViewTransition', () => {
     expect(start).toHaveBeenCalledTimes(1);
     expect(u).toHaveBeenCalledTimes(1);
   });
+
+  it('transizione saltata da una piu recente: ready rifiutato non resta senza gestore', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    // Ambiente node dei test; i tipi node non sono nel tsconfig dei test frontend.
+    type Listener = (reason: unknown) => void;
+    const proc = (globalThis as unknown as { process: { on(e: string, f: Listener): void; off(e: string, f: Listener): void } }).process;
+    proc.on('unhandledRejection', onUnhandled);
+    try {
+      const skipped = () => Promise.reject(new DOMException('Transition was skipped', 'AbortError'));
+      withViewTransition(() => {}, undefined,
+        env({ startViewTransition: (cb) => { cb(); return { finished: Promise.resolve(), ready: skipped(), updateCallbackDone: Promise.resolve() }; } }));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(unhandled).toEqual([]);
+    } finally {
+      proc.off('unhandledRejection', onUnhandled);
+    }
+  });
 });
