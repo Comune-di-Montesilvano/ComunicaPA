@@ -7,6 +7,8 @@ import {
   PiggyBank, Trophy, LineChart as LineChartIcon, PieChart as PieChartIcon, Wallet, Globe, Info, Hourglass, Tags,
 } from 'lucide-react';
 import { getChannelMeta } from '../data/channels';
+import { ActionError, rethrowAction } from '../action-error';
+import { ActionButton } from './ui/ActionButton';
 import { CHART, channelColor, channelRank, formatMonth, fmt, pct, plural, iso } from './stats-utils';
 import { Kpi, BarRow, ChartTooltip } from './stats-ui';
 import { sendTaxonomyLabel, sendTaxonomyOptions, type SendTaxonomyStat } from '../send-taxonomy';
@@ -131,14 +133,16 @@ export function StatisticsView({ apiFetch, onOpenCampaign, formatEuroCents }: Pr
   const exportNeverDownloaded = async () => {
     try {
       const res = await apiFetch(`/campaigns/stats/global/never-downloaded.csv?${query}`);
-      if (!res.ok) { alert('Impossibile esportare il report.'); return; }
+      if (!res.ok) throw new ActionError('Impossibile esportare il report.');
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
       a.download = 'mai_scaricato.csv';
       a.click();
       URL.revokeObjectURL(url);
-    } catch { /* gestito da apiFetch */ }
+    } catch (err) {
+      rethrowAction(err, 'Impossibile esportare il report.');
+    }
   };
 
   const channelRows = useMemo(() => (stats?.channelTotals ?? [])
@@ -233,9 +237,9 @@ export function StatisticsView({ apiFetch, onOpenCampaign, formatEuroCents }: Pr
               title="Sugli inviati che potevano scaricare: tutti i canali digitali; per la Posta solo i dirottati su PEC o con App IO (una lettera solo cartacea non ha nulla da scaricare)."
               sub={<><strong>{fmt(t.totalDownloaded)}</strong> su {fmt(t.totalDownloadable)} raggiunti online</>} />
             <Kpi icon={<EyeOff size={14} />} label="Mai scaricato" value={fmt(stats!.neverDownloadedCount)}
-              sub={<button type="button" className="btn btn-link p-0" style={{ fontSize: '0.78rem' }} onClick={exportNeverDownloaded}>
+              sub={<ActionButton className="btn btn-link p-0" style={{ fontSize: '0.78rem' }} onAction={exportNeverDownloaded}>
                 <FileSpreadsheet size={12} className="me-1" />Esporta elenco CSV
-              </button>} />
+              </ActionButton>} />
           </div>
 
           {/* ── Trend + canali ── */}

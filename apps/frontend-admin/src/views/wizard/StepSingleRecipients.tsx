@@ -1,9 +1,10 @@
 // Invio Manuale, passo 1: dettagli, destinatari (form + elenco righe) e canale.
 
 import { COUNTRIES, isValidCap } from '@comunicapa/shared-types';
-import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Contact, CreditCard, Info, Loader2, Pencil, Plus, ShieldCheck, Stamp, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Contact, CreditCard, Info, Pencil, Plus, ShieldCheck, Stamp, Trash2 } from 'lucide-react';
 import React from 'react';
 import { SearchableSelect } from '../../components/SearchableSelect';
+import { ActionButton } from '../../components/ui/ActionButton';
 import { EMBEDDED_LOGOS, channelLabel, getChannelMeta } from '../../data/channels';
 import { POSTAL_SERVICE_TYPE_META, isChannelAlwaysLegalValue, isValidCfOrPiva, isValidEmailFormat, postalServiceTypeLabel, resolvePostalContract } from '../../format';
 import type { Campaign } from '../../stores/campaigns';
@@ -27,7 +28,7 @@ export function StepSingleRecipients(): React.JSX.Element {
     setWizPostalAgolSecondoTentativo, setWizPostalAgolTipoNotificante, setWizPostalCodiceContratto,
     setWizPostalColorPrint, setWizPostalDuplex, setWizPostalIdCoverPage, setWizPostalReturnReceipt,
     setWizPostalServiceType, setWizProtocolla, setWizTaxonomyCode, singleAddress,
-    singleAnprCheckedCf, singleAnprLoading, singleAppIoActive, singleCf, singleCountry,
+    singleAnprCheckedCf, singleAppIoActive, singleCf, singleCountry,
     singleEmail, singleFirstName, singleInadAddress, singleInadForced, singleMunicipality,
     singlePaymentImporto, singlePaymentIuv, singlePaymentScadenza, singlePec, singleProvince,
     singleRegistroImpreseNoPec, singleSurname, singleZip, startEditManualRow,
@@ -214,15 +215,13 @@ export function StepSingleRecipients(): React.JSX.Element {
                   }
                 }}
               />
-              <button
+              <ActionButton
                 className="btn btn-outline-primary fw-medium"
-                type="button"
-                disabled={!isValidCfOrPiva(singleCf) || singleAnprLoading}
-                onClick={runWizAnprCheck}
+                disabled={!isValidCfOrPiva(singleCf)}
+                onAction={runWizAnprCheck}
               >
-                {singleAnprLoading ? <Loader2 className="icon-spin me-1" size={16} /> : null}
                 Carica dati PDND
-              </button>
+              </ActionButton>
             </div>
           </div>
           <div className="col-md-3">

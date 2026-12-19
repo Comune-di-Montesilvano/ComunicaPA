@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { actionClasses, useActionRunner, type ActionPhase } from './use-action-runner';
 
 /** Spinner e spunta (disegnata con mo-draw) sovrapposti all'etichetta. */
@@ -20,12 +20,13 @@ export interface ActionButtonProps {
   className?: string;
   disabled?: boolean;
   title?: string;
+  style?: CSSProperties;
   successToast?: string;
   errorToast?: (err: unknown) => string;
   children: ReactNode;
 }
 
-export function ActionButton({ onAction, className, disabled, title, successToast, errorToast, children }: ActionButtonProps) {
+export function ActionButton({ onAction, className, disabled, title, style, successToast, errorToast, children }: ActionButtonProps) {
   const ref = useRef<HTMLButtonElement>(null);
   const { phase, minWidth, run } = useActionRunner(ref, { successToast, errorToast });
   return (
@@ -33,7 +34,7 @@ export function ActionButton({ onAction, className, disabled, title, successToas
       ref={ref}
       type="button"
       className={actionClasses(className, phase)}
-      style={minWidth ? { minWidth } : undefined}
+      style={minWidth ? { ...style, minWidth } : style}
       disabled={disabled}
       title={title}
       aria-busy={phase === 'busy' || undefined}

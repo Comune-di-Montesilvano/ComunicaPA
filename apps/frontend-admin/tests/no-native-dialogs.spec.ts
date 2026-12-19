@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 
 // Nessun dialogo nativo del browser nel backoffice: le azioni irreversibili si
 // confermano con ConfirmButton (doppio clic con pausa), gli esiti con notify.
-const PATTERNS: Array<[string, RegExp]> = [['confirm', /\b(window\.)?confirm\(/]];
+const PATTERNS: Array<[string, RegExp]> = [
+  ['confirm', /\b(window\.)?confirm\(/],
+  ['alert', /\b(window\.)?alert\(/],
+];
 
 type Fs = {
   readFileSync(p: URL, enc: 'utf8'): string;

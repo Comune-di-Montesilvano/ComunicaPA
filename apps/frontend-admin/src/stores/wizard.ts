@@ -12,6 +12,7 @@ import { ApiAuthError, type ApiFetch } from '../api';
 import type { NavigateOpts } from '../app-context';
 import type { SignatureJobStatus } from '../components/signature/types';
 import { isChannelAlwaysLegalValue } from '../format';
+import { notify } from '../notify';
 import type { Route } from '../routes';
 import { useWizardFlows, type WizardFlowDeps } from './wizard-flows';
 import {
@@ -751,7 +752,7 @@ function useWizardCore(deps: WizardStoreDeps) {
       const res = await apiFetch(`/campaigns/${id}/duplicate-source`);
       if (stale()) return;
       if (res.status === 404) {
-        alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
+        notify.error(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
         navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
         void fetchCampaigns();
         return;
@@ -787,7 +788,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     } catch (err) {
       if (err instanceof ApiAuthError || stale()) return;
       // Da link diretto non c'è una vista precedente: si torna alla Lista Campagne.
-      alert('Impossibile leggere i dati della bozza.');
+      notify.error('Impossibile leggere i dati della bozza.');
       navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
     } finally {
       // Il segnaposto si spegne anche se l'operatore è andato altrove, a meno

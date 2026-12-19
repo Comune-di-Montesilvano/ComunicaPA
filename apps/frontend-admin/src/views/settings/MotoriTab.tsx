@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Truck, Clock, Loader2, Pause, Check, AlertTriangle, List, Search, RefreshCw, Play } from 'lucide-react';
 import { getChannelMeta } from '../../data/channels';
 import { errorMessage } from '../../error-message';
+import { notify } from '../../notify';
 import { useApp } from '../../app-context';
 
 /** Scheda Motori di Invio: stato code BullMQ, pausa/ripresa, job e log. */
@@ -66,7 +67,7 @@ export function MotoriTab() {
         throw new Error(data.message || 'Errore controllo job orfani');
       }
       await fetchEngines();
-      alert(
+      notify.success(
         data.repaired > 0
           ? `Controllati ${data.checked} attempt in coda: riparati ${data.repaired} job orfani (job BullMQ mancante, es. perso su riavvio Redis). Il motore riprenderà a processarli.`
           : `Controllati ${data.checked} attempt in coda: nessun job orfano trovato.`,

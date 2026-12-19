@@ -5,6 +5,7 @@
 import { Check, Lock, Save, Wand2, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useApp } from '../../app-context';
+import { ActionButton } from '../../components/ui/ActionButton';
 import { StepSingleRecipients } from './StepSingleRecipients';
 import { StepSetup } from './StepSetup';
 import { StepUpload } from './StepUpload';
@@ -57,9 +58,9 @@ export function WizardView(): React.JSX.Element {
           <h3 className="h5 mb-0 fw-bold text-dark"><Wand2 className="me-2 text-primary" />Procedura Guidata Campagna</h3>
         </div>
         <div className="d-flex gap-2">
-          <button className="btn btn-outline-primary btn-sm" onClick={handleSaveWizardDraft} disabled={wizDraftSaving}>
+          <ActionButton className="btn btn-outline-primary btn-sm" onAction={handleSaveWizardDraft} disabled={wizDraftSaving}>
             <Save className="me-1" />{wizDraftSaving ? 'Salvataggio...' : 'Salva bozza'}
-          </button>
+          </ActionButton>
           <button className="btn btn-outline-secondary btn-sm" onClick={() => {
             // Wizard mai salvato: la sua voce esce dalla cronologia (replace).
             navigate({ view: 'invio-massivo' }, wizCampaignId ? undefined : { origin: 'auto', intent: 'leave-wizard' });

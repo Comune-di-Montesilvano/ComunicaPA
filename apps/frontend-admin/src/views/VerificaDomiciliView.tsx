@@ -4,7 +4,9 @@ import { ADMIN_API_BASE } from '../api';
 import { useApp } from '../app-context';
 import { uploadFileInChunks } from '../chunked-upload';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { ActionButton } from '../components/ui/ActionButton';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
+import { ActionError, rethrowAction } from '../action-error';
 import { errorMessage } from '../error-message';
 import { StatusBadge } from '../ui/badges';
 
@@ -130,7 +132,7 @@ export function VerificaDomiciliView() {
     if (!domicileVerifJobId) return;
     try {
       const res = await apiFetch(`/domicile-verification/jobs/${domicileVerifJobId}/${variant}.csv`);
-      if (!res.ok) { alert('Errore durante il download'); return; }
+      if (!res.ok) throw new ActionError('Errore durante il download');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -140,8 +142,8 @@ export function VerificaDomiciliView() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-    } catch {
-      alert('Errore durante il download');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante il download');
     }
   };
 
@@ -150,10 +152,10 @@ export function VerificaDomiciliView() {
     setDomicileVerifSkipping(true);
     try {
       const res = await apiFetch(`/domicile-verification/jobs/${domicileVerifJobId}/skip-inad`, { method: 'POST' });
-      if (!res.ok) { alert('Errore durante lo skip della verifica INAD'); return; }
+      if (!res.ok) throw new ActionError('Errore durante lo skip della verifica INAD');
       await handleDomicileVerifOpenJob(domicileVerifJobId);
-    } catch {
-      alert('Errore durante lo skip della verifica INAD');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante lo skip della verifica INAD');
     } finally {
       setDomicileVerifSkipping(false);
     }
@@ -166,13 +168,12 @@ export function VerificaDomiciliView() {
       const res = await apiFetch(`/domicile-verification/jobs/${domicileVerifJobId}/cancel`, { method: 'POST' });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        alert(data?.message || 'Errore durante l\'annullamento');
-        return;
+        throw new ActionError(data?.message || 'Errore durante l\'annullamento');
       }
       await handleDomicileVerifOpenJob(domicileVerifJobId);
       fetchDomicileVerifJobs();
-    } catch {
-      alert('Errore durante l\'annullamento');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante l\'annullamento');
     } finally {
       setDomicileVerifSkipping(false);
     }
@@ -183,10 +184,10 @@ export function VerificaDomiciliView() {
     setDomicileVerifSkipping(true);
     try {
       const res = await apiFetch(`/domicile-verification/jobs/${domicileVerifJobId}/skip-anpr`, { method: 'POST' });
-      if (!res.ok) { alert('Errore durante lo skip della verifica ANPR'); return; }
+      if (!res.ok) throw new ActionError('Errore durante lo skip della verifica ANPR');
       await handleDomicileVerifOpenJob(domicileVerifJobId);
-    } catch {
-      alert('Errore durante lo skip della verifica ANPR');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante lo skip della verifica ANPR');
     } finally {
       setDomicileVerifSkipping(false);
     }
@@ -206,13 +207,12 @@ export function VerificaDomiciliView() {
       const res = await apiFetch(`/domicile-verification/jobs/${jobId}`, { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        alert(data?.message || 'Errore durante l\'eliminazione');
-        return;
+        throw new ActionError(data?.message || 'Errore durante l\'eliminazione');
       }
       if (jobId === domicileVerifJobId) handleDomicileVerifReset();
       fetchDomicileVerifJobs();
-    } catch {
-      alert('Errore durante l\'eliminazione');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante l\'eliminazione');
     }
   };
 
@@ -398,26 +398,26 @@ export function VerificaDomiciliView() {
                   {' '}L'aggregato è il file caricato con in più le colonne domicilio_digitale, app_io ed errori.
                 </div>
                 <div className="d-flex gap-2 mb-3 flex-wrap">
-                  <button className="btn btn-sm btn-outline-primary" onClick={() => handleDomicileVerifDownload('aggregato')}>
+                  <ActionButton className="btn btn-sm btn-outline-primary" onAction={() => handleDomicileVerifDownload('aggregato')}>
                     <FileSpreadsheet className="me-1" size={16} />Scarica aggregato
-                  </button>
-                  <button className="btn btn-sm btn-outline-secondary" onClick={() => handleDomicileVerifDownload('assenti')}>
+                  </ActionButton>
+                  <ActionButton className="btn btn-sm btn-outline-secondary" onAction={() => handleDomicileVerifDownload('assenti')}>
                     <FileSpreadsheet className="me-1" size={16} />Scarica assenti
-                  </button>
+                  </ActionButton>
                   {domicileVerifStatus.appIoPresentCount > 0 && (
-                    <button className="btn btn-sm btn-outline-success" onClick={() => handleDomicileVerifDownload('app-io')}>
+                    <ActionButton className="btn btn-sm btn-outline-success" onAction={() => handleDomicileVerifDownload('app-io')}>
                       <FileSpreadsheet className="me-1" size={16} />Scarica App IO
-                    </button>
+                    </ActionButton>
                   )}
                   {domicileVerifStatus.inadFoundCount > 0 && (
-                    <button className="btn btn-sm btn-outline-success" onClick={() => handleDomicileVerifDownload('inad')}>
+                    <ActionButton className="btn btn-sm btn-outline-success" onAction={() => handleDomicileVerifDownload('inad')}>
                       <FileSpreadsheet className="me-1" size={16} />Scarica INAD
-                    </button>
+                    </ActionButton>
                   )}
                   {domicileVerifStatus.registroImpreseFoundCount > 0 && (
-                    <button className="btn btn-sm btn-outline-success" onClick={() => handleDomicileVerifDownload('registro-imprese')}>
+                    <ActionButton className="btn btn-sm btn-outline-success" onAction={() => handleDomicileVerifDownload('registro-imprese')}>
                       <FileSpreadsheet className="me-1" size={16} />Scarica Registro Imprese
-                    </button>
+                    </ActionButton>
                   )}
                 </div>
               </>

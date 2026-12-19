@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { SearchableSelect } from '../../components/SearchableSelect';
+import { ActionButton } from '../../components/ui/ActionButton';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
+import { ActionError } from '../../action-error';
 import { RemoteSignModal } from '../../components/signature/RemoteSignModal';
 import { SEND_ENTITY_TYPES, SEND_TAXONOMY_CATALOG } from '@comunicapa/shared-types';
 import { MapPin, Settings2, CheckCircle2, AlertTriangle, Building2, Copy, Save, Info, Lock, Contact, Key, Star, PenLine } from 'lucide-react';
@@ -151,8 +153,9 @@ export function SettingsView() {
       const data = await res.json();
       downloadTextFile(`pdnd-${env}-public.pem`, data.publicKey);
     } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err));
+      // Rifiuta: il bottone trema e l'avviso mostra lo stesso testo (sessione scaduta: silenzio)
+      if (err instanceof ApiAuthError) throw err;
+      throw new ActionError(errorMessage(err));
     }
   };
 
@@ -166,8 +169,8 @@ export function SettingsView() {
       const data = await res.json();
       downloadTextFile(`pdnd-${env}-private.pem`, data.privateKey);
     } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err));
+      if (err instanceof ApiAuthError) throw err;
+      throw new ActionError(errorMessage(err));
     }
   };
 
@@ -193,8 +196,8 @@ export function SettingsView() {
       if (env === 'test') setSettPdndTestPrivateKey('••••••••');
       else setSettPdndProdPrivateKey('••••••••');
     } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err));
+      if (err instanceof ApiAuthError) throw err;
+      throw new ActionError(errorMessage(err));
     } finally {
       setSettPdndGeneratingKey(null);
     }
@@ -674,13 +677,12 @@ export function SettingsView() {
                           >
                             {settPdndGeneratingKey === e.prefix ? 'Generazione…' : 'Genera nuova coppia di chiavi RSA'}
                           </ConfirmButton>
-                          <button
-                            type="button"
+                          <ActionButton
                             className="btn btn-outline-secondary btn-sm"
-                            onClick={() => handleExportPdndPublicKey(e.prefix)}
+                            onAction={() => handleExportPdndPublicKey(e.prefix)}
                           >
                             Esporta chiave pubblica
-                          </button>
+                          </ActionButton>
                           <ConfirmButton
                             className="btn btn-outline-secondary btn-sm"
                             confirmLabel="Confermi lo scaricamento?"

@@ -3,7 +3,10 @@ import { Send, Trash2, Plus, Pencil, List, Minus, Star } from 'lucide-react';
 import { errorMessage } from '../../error-message';
 import { ApiAuthError } from '../../api';
 import { useApp } from '../../app-context';
+import { ActionButton } from '../../components/ui/ActionButton';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
+import { ActionError } from '../../action-error';
+import { notify } from '../../notify';
 
 /** Scheda App IO: servizi configurati, creazione/modifica e messaggio di prova. */
 export function AppIoTab() {
@@ -19,11 +22,11 @@ export function AppIoTab() {
   } = settings;
 
   // App IO Service Management handlers — persistiti lato server (IoServiceConfig)
-  const handleAddIoService = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Bottone "Crea Servizio": validazione ed errori fanno tremare il bottone, il
+  // successo chiude il riquadro (il bottone sparisce → avviso "creato con successo").
+  const handleAddIoService = async () => {
     if (!newSvcNome || !newSvcIdService || !newSvcApiKeyPrimaria) {
-      alert('I campi contrassegnati con asterisco sono obbligatori.');
-      return;
+      throw new ActionError('I campi contrassegnati con asterisco sono obbligatori.');
     }
     try {
       const res = await apiFetch('/io-services', {
@@ -54,10 +57,9 @@ export function AppIoTab() {
       setNewSvcCodiceCatalogo('');
       setNewSvcIsDefault(false);
       setShowNewSvcForm(false);
-      alert('Servizio creato con successo!');
     } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err, 'Errore durante la creazione del servizio App IO.'));
+      if (err instanceof ApiAuthError) throw err;
+      throw new ActionError(errorMessage(err, 'Errore durante la creazione del servizio App IO.'));
     }
   };
 
@@ -65,7 +67,7 @@ export function AppIoTab() {
     e.preventDefault();
     if (!editingIoService) return;
     if (!editingIoService.nome || !editingIoService.idService || !editingIoService.apiKeyPrimaria) {
-      alert('I campi contrassegnati con asterisco sono obbligatori.');
+      notify.error('I campi contrassegnati con asterisco sono obbligatori.');
       return;
     }
     try {
@@ -87,10 +89,11 @@ export function AppIoTab() {
       }
       await fetchIoServices();
       setEditingIoService(null);
-      alert('Servizio modificato con successo!');
+      // Form con invio nativo: esiti negli avvisi (il riquadro di modifica si chiude)
+      notify.success('Servizio modificato con successo!');
     } catch (err) {
       if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err, 'Errore durante la modifica del servizio App IO.'));
+      notify.error(errorMessage(err, 'Errore durante la modifica del servizio App IO.'));
     }
   };
 
@@ -109,15 +112,14 @@ export function AppIoTab() {
     });
     if (!res.ok && res.status !== 204) {
       const body = await res.json().catch(() => null);
-      alert(body?.message || 'Impossibile eliminare il servizio.');
-      return;
+      throw new ActionError(body?.message || 'Impossibile eliminare il servizio.');
     }
     await fetchIoServices();
   };
 
   const handleTestIoService = async (id: string) => {
     if (!ioTestCf) {
-      alert('Inserisci un codice fiscale di test.');
+      notify.error('Inserisci un codice fiscale di test.');
       return;
     }
     setIoTestBusyId(id);
@@ -246,7 +248,7 @@ export function AppIoTab() {
                 </div>
               </div>
               <div className="col-12 text-end border-top pt-2">
-                <button type="button" className="btn btn-sm btn-success px-3" onClick={handleAddIoService}>Crea Servizio</button>
+                <ActionButton className="btn btn-sm btn-success px-3" onAction={handleAddIoService} successToast="Servizio creato con successo!">Crea Servizio</ActionButton>
               </div>
             </div>
           </div>
