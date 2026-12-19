@@ -52,3 +52,22 @@ export function pickRememberedIoServiceId(
   if (current || !remembered) return current;
   return services.some((s) => s.id === remembered) ? remembered : current;
 }
+
+/**
+ * Fermo "una volta sola": in un wizard nuovo il valore ricordato per `key` si propone al
+ * massimo una volta. `pick` riceve il ricordato (o undefined se già usato) e restituisce il
+ * valore del campo; il fermo si chiude solo se il ricordato è stato davvero applicato, così
+ * un elenco non ancora caricato non lo consuma. Un campo svuotato dopo la proposta non
+ * ritorna al ricordato. `used` va svuotato a ogni wizard nuovo.
+ */
+export function pickRememberedOnce(
+  used: Set<string>,
+  key: string,
+  remembered: string | undefined,
+  pick: (remembered: string | undefined) => string,
+): string {
+  const offered = remembered && !used.has(key) ? remembered : undefined;
+  const value = pick(offered);
+  if (offered && value === offered) used.add(key);
+  return value;
+}

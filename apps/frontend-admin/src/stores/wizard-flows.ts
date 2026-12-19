@@ -20,7 +20,7 @@ import { isChannelAlwaysLegalValue, isValidCfOrPiva, isValidEmailFormat, resolve
 import { newWizardEntry } from '../navigation';
 import type { PhysicalAddressConfigColumns } from './campaigns';
 import type { ManualRow } from './wizard';
-import { coDeliveryModeWithServices, pickRememberedIoServiceId, pickWizardMailConfigId } from '../wizard-defaults';
+import { coDeliveryModeWithServices, pickRememberedIoServiceId, pickRememberedOnce, pickWizardMailConfigId } from '../wizard-defaults';
 import { browserStorage, readWizardDefaults, saveWizardDefaults, type WizardDefaults } from '../lib/local-memory';
 import type { Route } from '../routes';
 import type { AppConfig } from './app-config';
@@ -77,7 +77,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     wizAppIoDifferentiate, wizAppIoMode, wizAppIoServiceId, wizAppIoSubjectOverride,
     wizAttachments, wizBody, wizCampaignAccess, wizCampaignAccessReload, wizCampaignId, wizChannel,
     wizCsvFile, wizCsvFileSyncedRef, wizCsvHasHeaders, wizCsvHeaders, wizCsvRows, wizDesc,
-    wizFreshRef, wizGenerationRef, wizGroupChannels, wizGroupId, wizGroupIndex, wizIsLegalValue,
+    wizFreshRef, wizRememberedUsedRef, wizGenerationRef, wizGroupChannels, wizGroupId, wizGroupIndex, wizIsLegalValue,
     wizMailConfigId, wizManualChannelConfigs, wizManualEditingId, wizManualRows, wizMapping,
     wizName, wizPaymentAmountCol, wizPaymentAmountType, wizPaymentDueDateCol, wizPaymentEnabled,
     wizPaymentNoticeCol, wizPaymentPayeeCol, wizPaymentPayeeStatic, wizPaymentPayeeType,
@@ -273,20 +273,25 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   // dopo un passaggio EMAIL ↔ PEC.
   // In una campagna nuova propone prima l'ultimo mittente scelto dall'operatore
   // per il canale, se ancora configurato e attivo.
+  // Il ricordato si propone una volta sola per wizard nuovo: un campo svuotato non torna lì.
   useEffect(() => {
     const remembered = wizFreshRef.current && (wizChannel === 'EMAIL' || wizChannel === 'PEC')
       ? rememberedDefaultsOf(username).mailConfigByChannel?.[wizChannel]
       : undefined;
-    setWizMailConfigId(prev => pickWizardMailConfigId(mailConfigs, wizChannel, prev, remembered));
-  }, [mailConfigs, wizChannel, wizMailConfigId, setWizMailConfigId, username, wizFreshRef]);
+    const next = pickRememberedOnce(wizRememberedUsedRef.current, `mail:${wizChannel}`, remembered,
+      (r) => pickWizardMailConfigId(mailConfigs, wizChannel, wizMailConfigId, r));
+    if (next !== wizMailConfigId) setWizMailConfigId(next);
+  }, [mailConfigs, wizChannel, wizMailConfigId, setWizMailConfigId, username, wizFreshRef, wizRememberedUsedRef]);
 
   // Campagna nuova: ultimo servizio App IO scelto dall'operatore, se ancora
   // configurato (bozza ripresa o duplicata: valore della campagna).
   useEffect(() => {
     if (!wizFreshRef.current) return;
     const remembered = rememberedDefaultsOf(username).ioServiceId;
-    setWizAppIoServiceId(prev => pickRememberedIoServiceId(ioServices, prev, remembered));
-  }, [ioServices, wizChannel, wizAppIoServiceId, setWizAppIoServiceId, username, wizFreshRef]);
+    const next = pickRememberedOnce(wizRememberedUsedRef.current, 'io', remembered,
+      (r) => pickRememberedIoServiceId(ioServices, wizAppIoServiceId, r));
+    if (next !== wizAppIoServiceId) setWizAppIoServiceId(next);
+  }, [ioServices, wizChannel, wizAppIoServiceId, setWizAppIoServiceId, username, wizFreshRef, wizRememberedUsedRef]);
 
   // Dopo un salvataggio bozza o un lancio riusciti: mittente del canale e
   // servizio App IO usati diventano la proposta per la prossima campagna nuova.
