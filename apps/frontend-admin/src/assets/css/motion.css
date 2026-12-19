@@ -393,6 +393,27 @@ html.vt-page .wiz-navbar { view-transition-name: none; }
 /* --bottom-bar-h: altezza misurata della barra (useBottomBarOffset, ResizeObserver) */
 body:has(.wiz-navbar, .set-savebar) .toast-stack { bottom: calc(var(--bottom-bar-h, 64px) + 20px); }
 
+/* ---------- Wizard posta: opzioni di stampa affiancate con icona ---------- */
+.wiz-postal-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .5rem; }
+.wiz-postal-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--bo-border, #e2e7ee);
+  border-radius: var(--bo-radius-sm, .375rem);
+  background: #fff;
+  font-size: .875rem;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
+}
+.wiz-postal-opt .form-check-input { margin: 0; }
+.wiz-postal-opt > svg { color: var(--brand-primary, #0066cc); flex: none; }
+.wiz-postal-opt > span { display: flex; flex-direction: column; line-height: 1.2; }
+.wiz-postal-opt small { color: var(--bs-secondary-color, #64748b); font-size: .75rem; }
+.wiz-postal-opt:has(input:checked) { border-color: var(--brand-primary, #0066cc); background: #f3f8fe; }
+.wiz-postal-opt.is-static { cursor: default; background: #f8fafc; }
+
 /* ---------- Pagina: un solo rimbalzo ---------- */
 /* Il rimbalzo elastico è di use-rubber-band: quello nativo (touch, Safari) si spegne,
    altrimenti i due si sommano. */
