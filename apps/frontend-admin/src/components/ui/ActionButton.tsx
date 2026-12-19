@@ -20,19 +20,18 @@ export interface ActionButtonProps {
   className?: string;
   disabled?: boolean;
   title?: string;
-  type?: 'button' | 'submit';
   successToast?: string;
   errorToast?: (err: unknown) => string;
   children: ReactNode;
 }
 
-export function ActionButton({ onAction, className, disabled, title, type = 'button', successToast, errorToast, children }: ActionButtonProps) {
+export function ActionButton({ onAction, className, disabled, title, successToast, errorToast, children }: ActionButtonProps) {
   const ref = useRef<HTMLButtonElement>(null);
   const { phase, minWidth, run } = useActionRunner(ref, { successToast, errorToast });
   return (
     <button
       ref={ref}
-      type={type}
+      type="button"
       className={actionClasses(className, phase)}
       style={minWidth ? { minWidth } : undefined}
       disabled={disabled}

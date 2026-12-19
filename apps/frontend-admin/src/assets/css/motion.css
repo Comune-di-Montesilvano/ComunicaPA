@@ -122,10 +122,23 @@
 @keyframes mo-arm-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes mo-ready-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
 
+.confirm-wrap { position: relative; display: inline-block; }
 .confirm-warning {
-  margin-top: 8px;
+  position: absolute;
+  top: 100%; left: 0;
+  margin-top: 6px;
+  z-index: 50;
+  min-width: 260px;
   max-width: 420px;
+  padding: 8px 12px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .15);
   font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: left;
   color: var(--ms-danger, #D9364F);
   animation: mo-fade-up var(--motion-base) var(--ease-out);
 }

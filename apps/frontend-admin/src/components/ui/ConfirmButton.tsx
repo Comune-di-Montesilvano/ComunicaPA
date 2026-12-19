@@ -38,6 +38,8 @@ export function ConfirmButton({
   const { phase, minWidth, run } = useActionRunner(ref, { successToast, errorToast });
   const [arm, setArm] = useState<ArmState>('idle');
   const armingRef = useRef<ConfirmArming | null>(null);
+  // Avviso valutato una volta sola, al momento dell'armo (decisione 1 della spec)
+  const [snapshot, setSnapshot] = useState<ReactNode>(null);
   const latest = useRef({ onConfirm, run });
   useEffect(() => {
     latest.current = { onConfirm, run };
@@ -53,6 +55,11 @@ export function ConfirmButton({
     armingRef.current = a;
     return () => a.dispose();
   }, []);
+
+  // Disabilitato mentre è armato: disarma
+  useEffect(() => {
+    if (disabled) armingRef.current?.cancel();
+  }, [disabled]);
 
   // Esc e clic fuori attivi solo mentre è armato
   useEffect(() => {
@@ -84,11 +91,12 @@ export function ConfirmButton({
       void run(onConfirm);
       return;
     }
+    if (arm === 'idle') setSnapshot(typeof warning === 'function' ? (warning as () => ReactNode)() : warning);
     armingRef.current?.click();
   };
 
   return (
-    <>
+    <span className="confirm-wrap">
       <button
         ref={ref}
         type="button"
@@ -98,6 +106,10 @@ export function ConfirmButton({
         title={title}
         aria-busy={phase === 'busy' || undefined}
         onClick={handleClick}
+        onKeyDown={(e) => {
+          // Invio tenuto: Chrome genera un clic a ogni ripetizione e confermerebbe dopo la pausa
+          if (e.key === 'Enter' && e.repeat) e.preventDefault();
+        }}
         onBlur={() => armingRef.current?.cancel()}
       >
         <span className="act-lbl" key={armed ? 'confirm' : 'label'}>
@@ -107,9 +119,9 @@ export function ConfirmButton({
       </button>
       {armed && (
         <div className="confirm-warning" role="alert">
-          {typeof warning === 'function' ? (warning as () => ReactNode)() : warning}
+          {snapshot}
         </div>
       )}
-    </>
+    </span>
   );
 }
