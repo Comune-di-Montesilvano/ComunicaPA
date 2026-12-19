@@ -154,6 +154,9 @@ describe('Inventario sicurezza route', () => {
       POST /admin/campaigns/:id/recipients/:recipientId/retry | auth | roles=user,admin | guards=-
       GET /admin/campaigns/:id/recipients/draft-csv | auth | roles=user,admin | guards=-
       POST /admin/campaigns/:id/recipients/draft-csv | auth | roles=user,admin | guards=-
+      POST /admin/campaigns/:id/recipients/draft-csv/upload/chunk/:uploadId/:index | auth | roles=user,admin | guards=-
+      POST /admin/campaigns/:id/recipients/draft-csv/upload/complete/:uploadId | auth | roles=user,admin | guards=-
+      POST /admin/campaigns/:id/recipients/draft-csv/upload/init | auth | roles=user,admin | guards=-
       POST /admin/campaigns/:id/recipients/retry-bulk | auth | roles=user,admin | guards=-
       GET /admin/campaigns/:id/recipients/retry-bulk/:jobId | auth | roles=user,admin | guards=-
       POST /admin/campaigns/:id/recipients/upload | auth | roles=user,admin | guards=-
