@@ -1313,7 +1313,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                 Mantieni PEC su file
                               </ActionButton>
                               <ActionButton
-                                className="btn btn-sm btn-primary"
+                                className="btn btn-sm btn-outline-primary"
                                 disabled={pecReviewResolving === r.recipientId}
                                 onAction={() => handleResolvePecReview(campaign.id, r.recipientId, true)}
                               >

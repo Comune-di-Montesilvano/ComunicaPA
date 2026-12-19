@@ -157,7 +157,7 @@ export function ExternalClientsTab() {
           />
           <button
             type="button"
-            className="btn btn-sm btn-primary px-3 d-flex align-items-center gap-1 flex-shrink-0"
+            className="btn btn-sm btn-outline-primary px-3 d-flex align-items-center gap-1 flex-shrink-0"
             onClick={() => handleCreateExternalClient()}
             disabled={!newExternalClientName.trim() || externalClientBusyId === 'new'}
           >

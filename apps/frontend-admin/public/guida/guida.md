@@ -453,7 +453,7 @@ Ogni tentativo di aprire un allegato riservato resta registrato nel registro att
 
 ### Impostazioni (solo amministratori)
 
-Da **Impostazioni** gli amministratori configurano server Email e PEC, App IO, SEND, Postalizzazione (fornitore e utenti abilitati), verifica INAD e aspetto del portale. Le modifiche valgono subito, senza riavvii. Il bottone **Salva Impostazioni** resta fisso in fondo alla finestra: visibile mentre scorri la sezione.
+Da **Impostazioni** gli amministratori configurano server Email e PEC, App IO, SEND, Postalizzazione (fornitore e utenti abilitati), verifica INAD e aspetto del portale. Le modifiche valgono subito, senza riavvii. Il bottone **Salva Impostazioni** resta fisso in fondo alla finestra: visibile mentre scorri la sezione. Nelle schede E-Mail Server, PEC Server, App IO e Motori di Invio non compare: lì ogni server o servizio si salva con i bottoni della scheda stessa (**Salva**, **Crea Servizio**, **Salva Modifiche**).
 
 Nei moduli di server Email e PEC, servizi App IO e fornitore di Postalizzazione, un campo obbligatorio vuoto (o un mittente non valido) è segnalato in rosso con il messaggio sotto il campo, quando lo lasci o premi **Salva**: il salvataggio non parte finché non lo completi.
 

@@ -22,6 +22,9 @@ import { MailConfigTab } from './MailConfigTab';
 import { MotoriTab } from './MotoriTab';
 import { PostalProvidersTab } from './PostalProvidersTab';
 
+/** Schede rese fuori dalla form di Impostazioni: niente barra "Salva Impostazioni". */
+const TABS_OUTSIDE_SETTINGS_FORM: ReadonlySet<SettingsTab> = new Set<SettingsTab>(['smtp', 'pec', 'app-io', 'motori']);
+
 // ---------------------------------------------------------------------------
 // Definizione centralizzata delle voci di navigazione della pagina Impostazioni.
 // Le voci canale leggono icona, logo e label direttamente da CHANNELS_REGISTRY.
@@ -1002,7 +1005,7 @@ export function SettingsView() {
                         <hr className="my-3" />
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          className="btn btn-outline-primary btn-sm"
                           disabled={settSendTesting === e.prefix}
                           onClick={() => handleTestSendConnection(e.prefix)}
                         >
@@ -1060,7 +1063,7 @@ export function SettingsView() {
                         <hr className="my-3" />
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          className="btn btn-outline-primary btn-sm"
                           disabled={settInadTesting === e.prefix}
                           onClick={() => handleTestInadConnection(e.prefix)}
                         >
@@ -1138,7 +1141,7 @@ export function SettingsView() {
                         <hr className="my-3" />
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          className="btn btn-outline-primary btn-sm"
                           disabled={settRegistroImpreseTesting === e.prefix}
                           onClick={() => handleTestRegistroImpreseConnection(e.prefix)}
                         >
@@ -1223,7 +1226,7 @@ export function SettingsView() {
                         <hr className="my-3" />
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          className="btn btn-outline-primary btn-sm"
                           disabled={settAnprTesting === e.key}
                           onClick={() => handleTestAnprConnection(e.key)}
                         >
@@ -1556,6 +1559,9 @@ export function SettingsView() {
                   </div>
                 )}
 
+                {/* Le schede fuori dalla form (server mail, App IO, motori) hanno il loro "Salva":
+                    qui "Salva Impostazioni" non salverebbe nulla e farebbe da secondo bottone pieno. */}
+                {!TABS_OUTSIDE_SETTINGS_FORM.has(activeSettingsTab) && (
                 <div ref={saveBarRef} className="set-savebar" role="group" aria-label="Salvataggio impostazioni">
                   <button
                     type="submit"
@@ -1565,6 +1571,7 @@ export function SettingsView() {
                     <Save className="me-2" />Salva Impostazioni
                   </button>
                 </div>
+                )}
 
               </form>
 

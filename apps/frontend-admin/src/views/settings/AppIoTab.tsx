@@ -176,7 +176,7 @@ export function AppIoTab() {
           <h4 className="h6 mb-0 fw-bold text-dark"><List className="me-1 text-primary" />Servizi App IO Configurati</h4>
           <button
             type="button"
-            className="btn btn-sm btn-primary"
+            className={`btn btn-sm ${showNewSvcForm || editingIoService ? 'btn-outline-primary' : 'btn-primary'}`}
             onClick={() => { setShowNewSvcForm(!showNewSvcForm); newErrors.reset(); }}
           >
             {showNewSvcForm ? <Minus className="me-1" /> : <Plus className="me-1" />} Nuovo Servizio

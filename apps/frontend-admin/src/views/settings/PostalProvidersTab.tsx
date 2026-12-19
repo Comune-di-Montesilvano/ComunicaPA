@@ -253,7 +253,7 @@ export function PostalProvidersTab() {
             </h5>
             <button
               type="button"
-              className="btn btn-sm btn-primary px-3 d-flex align-items-center gap-1"
+              className="btn btn-sm btn-outline-primary px-3 d-flex align-items-center gap-1"
               onClick={() => openEditor({ ...EMPTY_POSTAL_PROVIDER })}
             >
               <Plus /> Nuovo Provider
@@ -401,7 +401,7 @@ export function PostalProvidersTab() {
             />
             <button
               type="button"
-              className="btn btn-sm btn-primary d-flex align-items-center gap-1 text-nowrap"
+              className="btn btn-sm btn-outline-primary d-flex align-items-center gap-1 text-nowrap"
               disabled={postalAuthorizedUserBusy || !newPostalAuthorizedUsername.trim()}
               onClick={() => handleAddPostalAuthorizedUser()}
             >
