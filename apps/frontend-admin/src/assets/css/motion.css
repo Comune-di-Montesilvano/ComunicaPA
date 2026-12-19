@@ -58,6 +58,78 @@
   transition-timing-function: var(--ease-out);
 }
 
+/* ---------- ActionButton / ConfirmButton ---------- */
+.act-btn { position: relative; overflow: hidden; }
+.act-lbl { display: inline-block; }
+.act-btn.is-busy .act-lbl,
+.act-btn.is-done .act-lbl { opacity: 0; }
+.act-btn.is-busy { cursor: progress; }
+
+.act-spin {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 18px; height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mo-spin .7s linear infinite;
+}
+.act-btn.is-done {
+  background: var(--ms-success, #008758);
+  border-color: var(--ms-success, #008758);
+  color: #fff;
+}
+.act-check {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 22px; height: 22px;
+  margin: -11px 0 0 -11px;
+}
+.act-check path {
+  stroke: #fff; stroke-width: 3; fill: none;
+  stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 24; stroke-dashoffset: 24;
+  animation: mo-draw var(--motion-enter) var(--ease-out) forwards;
+}
+.act-btn.is-error { animation: mo-shake .4s; }
+
+/* Armato: sfondo di pericolo, etichetta che cambia, barra che si riempie in --arm-delay */
+.act-btn.is-armed {
+  background: var(--ms-danger, #D9364F);
+  border-color: var(--ms-danger, #D9364F);
+  color: #fff;
+}
+.act-btn.is-armed .act-lbl { animation: mo-fade-up var(--motion-base) var(--ease-out); }
+.act-btn.is-armed::after {
+  content: "";
+  position: absolute; left: 0; top: 0;
+  width: 100%; height: 100%;
+  background: rgba(255, 255, 255, .22);
+  transform-origin: left;
+  animation: mo-arm-fill var(--arm-delay) linear forwards;
+  pointer-events: none;
+}
+.act-btn.is-armed:not(.is-ready) { cursor: wait; }
+/* Pronto: piccolo "pop", poi una barra sottile che si svuota in --arm-timeout */
+.act-btn.is-armed.is-ready { animation: mo-ready-pop var(--motion-enter) var(--ease-spring); }
+.act-btn.is-armed.is-ready::after {
+  top: auto; bottom: 0; height: 3px;
+  background: rgba(0, 0, 0, .18);
+  animation: mo-arm-drain var(--arm-timeout) linear forwards;
+}
+@keyframes mo-arm-fill  { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes mo-arm-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes mo-ready-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+.confirm-warning {
+  margin-top: 8px;
+  max-width: 420px;
+  font-size: 13px;
+  color: var(--ms-danger, #D9364F);
+  animation: mo-fade-up var(--motion-base) var(--ease-out);
+}
+
 /* ---------- Skeleton di caricamento ---------- */
 .sk {
   display: block;
@@ -88,6 +160,12 @@
     animation-duration: 1.6s !important;
     animation-iteration-count: infinite !important;
   }
+  /* Conferma: niente pop né scossa; barra di riempimento e di svuotamento mantengono la
+     durata reale (la pausa anti doppio clic e la finestra di 5 s non si accorciano) */
+  .act-btn.is-armed.is-ready, .act-btn.is-error { animation: none !important; }
+  .act-btn.is-armed::after { animation-duration: var(--arm-delay) !important; }
+  .act-btn.is-armed.is-ready::after { animation-duration: var(--arm-timeout) !important; }
+  .act-spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {

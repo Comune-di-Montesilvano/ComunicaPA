@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ARM_DELAY_MS, ARM_TIMEOUT_MS, createConfirmArming, type ArmState, type ConfirmArming } from '../../confirm-arming';
+import { ActionIndicators } from './ActionButton';
+import { actionClasses, useActionRunner } from './use-action-runner';
+
+export interface ConfirmButtonProps {
+  confirmLabel: string;
+  warning: ReactNode | (() => ReactNode);
+  onConfirm: () => Promise<unknown> | void;
+  /** Se restituisce false l'azione parte subito, senza armare. */
+  when?: () => boolean;
+  className?: string;
+  disabled?: boolean;
+  title?: string;
+  successToast?: string;
+  errorToast?: (err: unknown) => string;
+  children: ReactNode;
+}
+
+/**
+ * Conferma a due clic con pausa (vedi confirm-arming.ts): 1° clic arma e mostra
+ * l'avvertimento, per 600 ms i clic sono ignorati, poi 5 s per confermare.
+ * Esc, clic fuori o perdita del focus disarmano.
+ */
+export function ConfirmButton({
+  confirmLabel,
+  warning,
+  onConfirm,
+  when,
+  className,
+  disabled,
+  title,
+  successToast,
+  errorToast,
+  children,
+}: ConfirmButtonProps) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const { phase, minWidth, run } = useActionRunner(ref, { successToast, errorToast });
+  const [arm, setArm] = useState<ArmState>('idle');
+  const armingRef = useRef<ConfirmArming | null>(null);
+  const latest = useRef({ onConfirm, run });
+  useEffect(() => {
+    latest.current = { onConfirm, run };
+  });
+
+  useEffect(() => {
+    const a = createConfirmArming({
+      armDelayMs: ARM_DELAY_MS,
+      timeoutMs: ARM_TIMEOUT_MS,
+      onChange: setArm,
+      onConfirm: () => void latest.current.run(latest.current.onConfirm),
+    });
+    armingRef.current = a;
+    return () => a.dispose();
+  }, []);
+
+  // Esc e clic fuori attivi solo mentre è armato
+  useEffect(() => {
+    if (arm === 'idle') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Il primo Esc disarma soltanto: una modale che lo ascolta vede defaultPrevented
+      e.preventDefault();
+      e.stopPropagation();
+      armingRef.current?.cancel();
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) armingRef.current?.cancel();
+    };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [arm]);
+
+  const armed = arm !== 'idle' && phase === 'idle';
+  const classes = actionClasses(className, phase, armed ? (arm === 'ready' ? 'is-armed is-ready' : 'is-armed') : '');
+
+  const handleClick = () => {
+    if (phase !== 'idle') return;
+    if (arm === 'idle' && when && !when()) {
+      void run(onConfirm);
+      return;
+    }
+    armingRef.current?.click();
+  };
+
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className={classes}
+        style={minWidth ? { minWidth } : undefined}
+        disabled={disabled}
+        title={title}
+        aria-busy={phase === 'busy' || undefined}
+        onClick={handleClick}
+        onBlur={() => armingRef.current?.cancel()}
+      >
+        <span className="act-lbl" key={armed ? 'confirm' : 'label'}>
+          {armed ? confirmLabel : children}
+        </span>
+        <ActionIndicators phase={phase} />
+      </button>
+      {armed && (
+        <div className="confirm-warning" role="alert">
+          {typeof warning === 'function' ? (warning as () => ReactNode)() : warning}
+        </div>
+      )}
+    </>
+  );
+}
