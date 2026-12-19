@@ -1115,7 +1115,7 @@ mark.imp-mark {
 
 .card-wizard {
   border: 1px solid var(--bo-border);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--bo-shadow-xs);
 }
 
 .field-help {
@@ -1419,7 +1419,7 @@ body.bo-sidebar-collapsed .bo-topbar {
 
 .bo-hero-card:hover {
   transform: translateY(-1px) !important;
-  box-shadow: var(--shadow-2) !important;
+  box-shadow: var(--bo-shadow-sm) !important;
 }
 
 .bo-hero-card .card-body {
@@ -1484,7 +1484,7 @@ body.bo-sidebar-collapsed .bo-topbar {
   border: 1px solid var(--bo-warning) !important;
   border-left: 4px solid var(--bo-warning) !important;
   border-radius: var(--bo-radius) !important;
-  color: var(--bo-on-warning-soft) !important;
+  color: var(--bo-warning-ink) !important;
   padding: 0.8rem 1.2rem !important;
   font-size: 0.88rem !important;
   display: flex !important;
@@ -1496,7 +1496,7 @@ body.bo-sidebar-collapsed .bo-topbar {
 }
 
 .bo-backlog-bar a {
-  color: var(--bo-on-warning-soft) !important;
+  color: var(--bo-warning-ink) !important;
   font-weight: 600 !important;
   text-decoration: underline !important;
 }
@@ -1597,166 +1597,6 @@ body.bo-sidebar-collapsed .bo-topbar {
   font-weight: 700 !important;
   color: var(--bo-ink-1) !important;
   font-size: 0.95rem !important;
-}
-
-/* Premium Litepicker CSS Overrides */
-:root {
-  --lp-primary-color: var(--bo-accent);
-  --lp-primary-color-hover: var(--bo-accent-hover);
-  --lp-bg-color: var(--bo-elev-2);
-  --lp-text-color: var(--bo-ink-1);
-  --lp-border-color: var(--bo-border-strong);
-  --lp-range-bg-color: var(--bo-info-soft);
-}
-
-/* Calendario aperto da una finestra (livello 3): sale al 4 */
-body:has(.mshell) .litepicker { --lp-bg-color: var(--bo-elev-4); }
-
-.litepicker {
-  font-family: "Figtree", "Titillium Web", sans-serif !important;
-  background-color: var(--lp-bg-color) !important;
-  border: 1px solid var(--lp-border-color) !important;
-  border-radius: 12px !important;
-  box-shadow: var(--shadow-2) !important;
-  padding: 12px !important;
-  z-index: 9999 !important;
-}
-
-.litepicker .container__months {
-  background-color: transparent !important;
-  gap: 16px !important;
-  flex-wrap: nowrap !important;
-  width: auto !important;
-}
-
-.litepicker .container__months .month-item {
-  background-color: transparent !important;
-}
-
-.litepicker .container__months .month-item-header {
-  font-weight: 700 !important;
-  color: var(--bo-ink-1) !important;
-  padding: 8px 0 !important;
-  font-size: 14px !important;
-}
-
-.litepicker .container__months .month-item-header select {
-  font-family: inherit !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  color: var(--bo-ink-2) !important;
-  background-color: var(--bo-surface-soft) !important;
-  border: 1px solid var(--bo-border-strong) !important;
-  border-radius: 6px !important;
-  padding: 2px 6px !important;
-  outline: none !important;
-  cursor: pointer !important;
-  transition: border-color 0.15s ease-in-out, background-color 0.15s ease-in-out !important;
-}
-
-.litepicker .container__months .month-item-header select:hover {
-  background-color: var(--bo-border) !important;
-  border-color: var(--bo-border-strong) !important;
-}
-
-.litepicker .container__months .month-item-weekdays-row {
-  color: var(--bo-ink-3) !important;
-  font-weight: 600 !important;
-  font-size: 11px !important;
-  text-transform: uppercase !important;
-}
-
-.litepicker .container__days .day-item {
-  color: var(--lp-text-color) !important;
-  font-weight: 500 !important;
-  font-size: 12px !important;
-  border-radius: 6px !important;
-  transition: all 0.15s ease !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-}
-
-.litepicker .container__days .day-item:hover {
-  background-color: var(--bo-row-hover) !important;
-  color: var(--bo-ink-1) !important;
-}
-
-.litepicker .container__days .day-item.is-today {
-  color: var(--lp-primary-color) !important;
-  font-weight: 700 !important;
-  background-color: var(--bo-row-hover) !important;
-}
-
-.litepicker .container__days .day-item.is-in-range {
-  background-color: var(--lp-range-bg-color) !important;
-  color: var(--lp-primary-color) !important;
-  border-radius: 0 !important;
-}
-
-.litepicker .container__days .day-item.is-start-date {
-  border-top-left-radius: 6px !important;
-  border-bottom-left-radius: 6px !important;
-  background-color: var(--lp-primary-color) !important;
-  color: var(--bo-on-accent) !important;
-}
-
-.litepicker .container__days .day-item.is-end-date {
-  border-top-right-radius: 6px !important;
-  border-bottom-right-radius: 6px !important;
-  background-color: var(--lp-primary-color) !important;
-  color: var(--bo-on-accent) !important;
-}
-
-.litepicker .container__days .day-item.is-selected {
-  background-color: var(--lp-primary-color) !important;
-  color: var(--bo-on-accent) !important;
-  font-weight: 700 !important;
-  box-shadow: 0 4px 6px -1px color-mix(in srgb, var(--bo-accent) 20%, transparent) !important;
-}
-
-.litepicker .container__footer {
-  background-color: var(--bo-surface-soft) !important;
-  border-top: 1px solid var(--lp-border-color) !important;
-  padding: 10px 12px !important;
-  border-bottom-left-radius: 12px !important;
-  border-bottom-right-radius: 12px !important;
-  display: flex !important;
-  justify-content: flex-end !important;
-  gap: 8px !important;
-}
-
-.litepicker .container__footer .button-apply,
-.litepicker .container__footer .button-cancel {
-  font-family: inherit !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  padding: 5px 12px !important;
-  border-radius: 6px !important;
-  cursor: pointer !important;
-  transition: all 0.2s ease !important;
-}
-
-.litepicker .container__footer .button-apply {
-  background-color: var(--lp-primary-color) !important;
-  color: var(--bo-on-accent) !important;
-  border: 1px solid var(--lp-primary-color) !important;
-}
-
-.litepicker .container__footer .button-apply:hover {
-  background-color: var(--lp-primary-color-hover) !important;
-  border-color: var(--lp-primary-color-hover) !important;
-}
-
-.litepicker .container__footer .button-cancel {
-  background-color: var(--bo-surface) !important;
-  color: var(--bo-ink-2) !important;
-  border: 1px solid var(--lp-border-color) !important;
-}
-
-.litepicker .container__footer .button-cancel:hover {
-  background-color: var(--bo-row-hover) !important;
-  border-color: var(--bo-border-strong) !important;
 }
 
 /* MDEditor in scuro (Guida, corpo App IO): superfici, testo e link dai ruoli

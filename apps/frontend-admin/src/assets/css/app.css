@@ -366,8 +366,8 @@ body:not(.bo-shell) {
 mark.tpl-unresolved {
   padding: 0 .15em;
   border-radius: 3px;
-  background: var(--bo-alert-warning);
-  color: var(--bo-on-alert-warning);
-  border-bottom: 1px dashed var(--bo-warning);
+  background: var(--bo-unresolved);
+  color: var(--bo-on-unresolved);
+  border-bottom: 1px dashed var(--bo-unresolved-line);
   cursor: help;
 }

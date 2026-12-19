@@ -99,11 +99,9 @@ const TEXT_PAIRS: Pair[] = [
   ['--bo-on-accent', '--bo-accent'],
   ['--bo-on-accent', '--bo-accent-hover'],
   ['--bo-on-danger-soft', '--bo-danger-soft'],
-  ['--bo-on-success-soft', '--bo-success-soft'],
   ['--bo-on-warning-soft', '--bo-warning-soft'],
   ['--bo-on-info-soft', '--bo-info-soft'],
   ['--bo-danger', '--bo-surface'],
-  ['--bo-success', '--bo-surface'],
   ['--bo-warning', '--bo-surface'],
   ['--bo-info', '--bo-surface'],
   ['--bo-sidebar-text', '--bo-sidebar-bg'],
@@ -111,7 +109,7 @@ const TEXT_PAIRS: Pair[] = [
   ['--bo-sidebar-muted', '--bo-sidebar-bg'],
   // testo sui pieni di stato e sui loro hover
   ['--bo-on-danger', '--bo-danger'], ['--bo-on-danger', '--bo-danger-hover'],
-  ['--bo-on-success', '--bo-success'], ['--bo-on-success', '--bo-success-hover'],
+  ['--bo-on-success', '--bo-success-hover'], // pieno verde: --bo-success-fill (componenti base)
   ['--bo-on-warning', '--bo-warning'], ['--bo-on-warning', '--bo-warning-hover'],
   ['--bo-on-info', '--bo-info'], ['--bo-on-info', '--bo-info-hover'],
   ['--bo-on-neutral', '--bo-neutral'],
@@ -125,7 +123,7 @@ const TEXT_PAIRS: Pair[] = [
   // e link; il testo tenue lì usa ink-2 (ink-3 scuro è 3.98 sul livello 4).
   ...['--bo-elev-2', '--bo-elev-3'].flatMap((lvl): Array<[string, string]> => [
     ['--bo-ink-1', lvl], ['--bo-ink-2', lvl], ['--bo-ink-3', lvl], ['--bo-link', lvl],
-    ['--bo-success', lvl], ['--bo-warning', lvl], ['--bo-info', lvl],
+    ['--bo-warning', lvl], ['--bo-info', lvl],
   ]),
   ['--bo-ink-1', '--bo-elev-4'], ['--bo-ink-2', '--bo-elev-4'], ['--bo-link', '--bo-elev-4'],
   ['--bo-ink-1', '--bo-elev-0'], ['--bo-ink-2', '--bo-elev-0'],
@@ -189,6 +187,8 @@ const TEXT_PAIRS: Pair[] = [
   ['--bo-ink-1', '--bo-tint-accent'], ['--bo-ink-2', '--bo-tint-accent'],
   ['--bo-ink-1', '--bo-option-selected'],
   ['--bo-chart-axis', '--bo-surface'],
+  // segnaposto non risolto del template, barra degli arretrati
+  ['--bo-on-unresolved', '--bo-unresolved'], ['--bo-warning-ink', '--bo-warning-soft'],
   ['--bo-on-tooltip', '--bo-tooltip-bg'],
 ];
 // Bordi dei campi e componenti: 3:1
@@ -247,12 +247,13 @@ const ROLES = [
   '--bo-accent-text', '--bo-alert-danger-ink', '--bo-strip', '--bo-on-strip',
   '--bo-bg', '--bo-surface', '--bo-surface-soft', '--bo-input', '--bo-row-hover', '--bo-row-alt',
   '--bo-ink-1', '--bo-ink-2', '--bo-ink-3', '--bo-border', '--bo-border-strong', '--bo-field-border',
-  '--bo-accent', '--bo-accent-hover', '--bo-on-accent', '--bo-accent-soft', '--bo-link', '--bo-shadow',
+  '--bo-accent', '--bo-accent-hover', '--bo-on-accent', '--bo-accent-soft', '--bo-link', '--bo-shadow-xs', '--bo-shadow-sm', '--bo-warning-ink',
+  '--bo-unresolved', '--bo-on-unresolved', '--bo-unresolved-line',
   '--bo-disabled-bg', '--bo-disabled-ink', '--bo-disabled-border', '--bo-tooltip-bg', '--bo-on-tooltip',
   '--bo-sidebar-bg', '--bo-sidebar-text', '--bo-sidebar-muted', '--bo-sidebar-active', '--bo-sidebar-accent',
   ...['danger', 'success', 'warning', 'info'].flatMap((s) => [
     `--bo-${s}`, `--bo-${s}-hover`, `--bo-on-${s}`, `--bo-${s}-soft`, `--bo-on-${s}-soft`,
-  ]),
+  ]).filter((r) => r !== '--bo-success' && r !== '--bo-success-soft'), // verde pieno: --bo-success-fill
   '--bo-neutral', '--bo-on-neutral', '--bo-overlay', '--bo-focus',
   '--bo-elev-rim', '--bo-shadow-float', '--bo-shadow-float-off', '--bo-float-shade', '--bo-shadow-toast',
   '--bo-shadow-confirm', '--bo-shadow-menu', '--bo-shadow-picker', '--bo-shadow-tip',
@@ -316,6 +317,9 @@ const LIGHT_TODAY: Vars = {
   '--bo-badge-warning': '#fffbeb', // .bg-warning
   '--bo-on-badge-warning': '#92400e',
   '--bo-badge-warning-line': '#fde68a',
+  '--bo-unresolved': '#fff3cd', // mark.tpl-unresolved
+  '--bo-on-unresolved': '#664d03',
+  '--bo-unresolved-line': '#c69500',
   '--bo-sidebar-strong': '#ffffff',
   '--bo-sidebar-subtext': '#b8c4d4',
   '--bo-sidebar-online': '#30ba6f',
@@ -349,7 +353,8 @@ const LIGHT_TODAY: Vars = {
   '--bo-on-accent': '#ffffff',
   '--bo-link': 'var(--bi-navy)',
   '--bo-row-hover': '#f0f6ff',
-  '--bo-shadow': '0 4px 16px rgba(23, 50, 77, 0.10)',
+  '--bo-shadow-xs': '0 1px 2px rgba(23, 50, 77, 0.06)', // --shadow-1 di tokens.css
+  '--bo-shadow-sm': '0 2px 6px rgba(23, 50, 77, 0.08), 0 1px 2px rgba(23, 50, 77, 0.04)', // --shadow-2
   '--bo-sidebar-bg': 'var(--bi-navy)',
   '--bo-sidebar-text': '#d5dce5',
   '--bo-sidebar-muted': '#8ea0b8',
@@ -367,16 +372,15 @@ const LIGHT_TODAY: Vars = {
   '--bo-on-danger': '#ffffff',
   '--bo-danger-soft': '#fdecef',
   '--bo-on-danger-soft': '#7f1d2d', // .alert-*
-  '--bo-success': '#1B7F3B',
   '--bo-success-hover': '#006b44',
   '--bo-on-success': '#ffffff',
-  '--bo-success-soft': '#e3f4e8',
   '--bo-on-success-soft': '#155437',
   '--bo-warning': '#A66300', // --ms-warning
   '--bo-warning-hover': '#854f00',
   '--bo-on-warning': '#ffffff',
   '--bo-warning-soft': '#fff4d6',
   '--bo-on-warning-soft': '#7a5600',
+  '--bo-warning-ink': '#a26100', // era #A66300 (--ms-warning, 4.35:1 sul fondo tenue), scurito al minimo
   '--bo-info': '#0073E6', // --ms-info
   '--bo-info-hover': '#005cb8',
   '--bo-on-info': '#ffffff',
@@ -511,12 +515,11 @@ const DARK_SPEC: Vars = {
   '--bo-sidebar-active': '#17263a',
   '--bo-danger': '#ef5a70',
   '--bo-danger-soft': '#3a1d24',
-  '--bo-success': '#4cc07a',
-  '--bo-success-soft': '#173323',
+  '--bo-success-fill': '#4cc07a',
+  '--bo-pill-ok': '#173323',
   '--bo-warning-soft': '#3a3012',
   '--bo-on-warning-soft': '#f0cd6e',
   '--bo-row-hover': '#1c2a3b',
-  '--bo-shadow': '0 4px 18px rgba(0, 0, 0, 0.45)',
 };
 
 describe('theme.css: struttura', () => {
