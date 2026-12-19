@@ -3,8 +3,8 @@ import { ActionError, rethrowAction } from '../src/action-error';
 import { ApiAuthError } from '../src/api';
 
 describe('rethrowAction', () => {
-  it('sessione scaduta → nessun rifiuto', () => {
-    expect(() => rethrowAction(new ApiAuthError(), 'generico')).not.toThrow();
+  it('sessione scaduta → rilanciata così com\'è (il bottone la ignora)', () => {
+    expect(() => rethrowAction(new ApiAuthError(), 'generico')).toThrow(ApiAuthError);
   });
 
   it('ActionError → rilanciato col suo testo', () => {

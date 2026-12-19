@@ -162,6 +162,11 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
     }
   });
 
+  // Ricarica dopo un'azione riuscita: se fallisce la rete, l'azione resta riuscita
+  // (spunta) e il mancato aggiornamento va in un avviso a parte.
+  const reloadNotificationDetail = (recipientId: string) =>
+    openNotificationDetail(recipientId).catch(() => notify.error('Impossibile caricare il dettaglio della notifica.'));
+
   // Annullamento su SEND (PN notificationCancellation): asincrono, lo stato
   // "Annullata" arriva con la sincronizzazione successiva.
   const cancelSendPrompt = () => {
@@ -179,9 +184,8 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       if (!res.ok) throw new ActionError(data.message || 'Annullamento non riuscito.');
     } catch (err) {
       rethrowAction(err, 'Annullamento non riuscito.');
-      return;
     }
-    await openNotificationDetail(notifDetail.recipient.id);
+    await reloadNotificationDetail(notifDetail.recipient.id);
   };
 
   const loadSendLegalFacts = async () => {
@@ -355,10 +359,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       }
     } catch (err) {
       rethrowAction(err, 'Errore durante il salvataggio dell\'indirizzo.');
-      return;
     }
     setAddressEditOpen(false);
-    await openNotificationDetail(notifDetail.recipient.id);
+    await reloadNotificationDetail(notifDetail.recipient.id);
   };
 
   const handleAttachPostalTrackingId = async (attemptNumber: number) => {
@@ -378,11 +381,10 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       }
     } catch (err) {
       rethrowAction(err, 'Errore durante l\'aggancio dell\'IDPRO.');
-      return;
     }
     setTrackingIdEditOpenFor(null);
     setTrackingIdEditValue('');
-    await openNotificationDetail(notifDetail.recipient.id);
+    await reloadNotificationDetail(notifDetail.recipient.id);
   };
 
   // SEND: `code` = raccomandata da controllare (una per tentativo di recapito).
@@ -404,10 +406,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
     } catch (err) {
       setPosteChecking(null);
       rethrowAction(err, 'Errore durante la verifica su Poste.');
-      return;
     }
     setPosteChecking(null);
-    await openNotificationDetail(notifDetail.recipient.id);
+    await reloadNotificationDetail(notifDetail.recipient.id);
   };
 
   const handleRefreshPostalStatus = async () => {
@@ -422,9 +423,8 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       }
     } catch (err) {
       rethrowAction(err, 'Errore durante il ricontrollo dello stato GlobalCom.');
-      return;
     }
-    await openNotificationDetail(notifDetail.recipient.id);
+    await reloadNotificationDetail(notifDetail.recipient.id);
   };
 
   const handleNotifExternalIdSave = async () => {

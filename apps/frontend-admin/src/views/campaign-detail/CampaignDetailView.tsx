@@ -711,8 +711,8 @@ export function CampaignDetailView(): React.JSX.Element {
       setRetryBulkJobId(jobId);
       setRetryBulkStatus({ status: 'queued', totalCount, processedCount: 0, requeuedCount: 0, failed: [], errorMessage: null });
     } catch (err) {
-      if (err instanceof ApiAuthError) return;
       setRetryingGroup(null);
+      if (err instanceof ApiAuthError) throw err;
       throw new ActionError(errorMessage(err));
     }
   };
@@ -935,46 +935,35 @@ export function CampaignDetailView(): React.JSX.Element {
       }
       await fetchCampaignDetail(campaign.id);
       await fetchCampaigns();
-    } catch (err) {
-      // Rifiuta: scossa del bottone + avviso col messaggio dell'errore
-      if (!(err instanceof ApiAuthError)) throw err;
     } finally {
       setLaunching(false);
     }
   };
 
   const handleRetryInadCheck = async (campaignId: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${campaignId}/inad-check/retry`, { method: 'POST' });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || 'Errore durante il riavvio della verifica INAD');
-      }
-      await fetchCampaignDetail(campaignId);
-      const statusData = await fetchInadStatus(campaignId);
-      if (statusData && statusData.batches.some((b) => !b.done && b.state !== 'DISPONIBILE')) {
-        const states = statusData.batches
-          .map((b) => (b.state === 'PRESA_IN_CARICO' ? 'Presa in carico' : 'In elaborazione'))
-          .join(', ');
-        notify.info(`Verifica riprovata. INAD (AgID) sta ancora elaborando la richiesta (${states}). La campagna procederà automaticamente non appena INAD renderà disponibili i dati.`);
-      }
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) throw err;
+    const res = await apiFetch(`/campaigns/${campaignId}/inad-check/retry`, { method: 'POST' });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || 'Errore durante il riavvio della verifica INAD');
+    }
+    await fetchCampaignDetail(campaignId);
+    const statusData = await fetchInadStatus(campaignId);
+    if (statusData && statusData.batches.some((b) => !b.done && b.state !== 'DISPONIBILE')) {
+      const states = statusData.batches
+        .map((b) => (b.state === 'PRESA_IN_CARICO' ? 'Presa in carico' : 'In elaborazione'))
+        .join(', ');
+      notify.info(`Verifica riprovata. INAD (AgID) sta ancora elaborando la richiesta (${states}). La campagna procederà automaticamente non appena INAD renderà disponibili i dati.`);
     }
   };
 
   const handleSkipInadCheck = async (campaignId: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${campaignId}/inad-check/skip`, { method: 'POST' });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || 'Errore durante il salto della verifica INAD');
-      }
-      await fetchCampaignDetail(campaignId);
-      await fetchCampaigns();
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) throw err;
+    const res = await apiFetch(`/campaigns/${campaignId}/inad-check/skip`, { method: 'POST' });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || 'Errore durante il salto della verifica INAD');
     }
+    await fetchCampaignDetail(campaignId);
+    await fetchCampaigns();
   };
 
   const cancelCampaignPrompt = () =>
@@ -994,8 +983,6 @@ export function CampaignDetailView(): React.JSX.Element {
       notify.success(`Campagna annullata. Destinatari rimossi dalla coda: ${data.cancelled}.`);
       await fetchCampaignDetail(campaign.id);
       await fetchCampaigns();
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) throw err;
     } finally {
       setCancelling(false);
     }
@@ -1104,7 +1091,9 @@ export function CampaignDetailView(): React.JSX.Element {
         errored += results.filter((r) => r.result === 'error').length;
       }
       // Conteggi dell'esito: non stanno nella spunta del bottone
-      notify.info(`Rimandati: ${resent}. Saltati: ${skipped}. Errori: ${errored}.`);
+      const resendSummary = `Rimandati: ${resent}. Saltati: ${skipped}. Errori: ${errored}.`;
+      if (errored > 0) notify.error(resendSummary);
+      else notify.info(resendSummary);
     } catch (err) {
       rethrowAction(err, 'Errore durante il resend.');
     } finally {

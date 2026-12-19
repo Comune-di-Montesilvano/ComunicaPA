@@ -6,11 +6,10 @@ import { ApiAuthError } from './api';
 export class ActionError extends Error {}
 
 /**
- * Nel catch di un'azione nata da un bottone: sessione scaduta → nessun avviso (il login
- * lo gestisce api.ts), ActionError → rilanciato col suo testo, altro (rete, JSON) →
- * rifiuta col testo generico dell'azione.
+ * Nel catch di un'azione nata da un bottone: ActionError e sessione scaduta → rilanciati
+ * così come sono (il bottone tace sulla sessione scaduta, il login lo gestisce api.ts),
+ * altro (rete, JSON) → rifiuta col testo generico dell'azione.
  */
-export function rethrowAction(err: unknown, generic: string): void {
-  if (err instanceof ApiAuthError) return;
-  throw err instanceof ActionError ? err : new ActionError(generic);
+export function rethrowAction(err: unknown, generic: string): never {
+  throw err instanceof ActionError || err instanceof ApiAuthError ? err : new ActionError(generic);
 }

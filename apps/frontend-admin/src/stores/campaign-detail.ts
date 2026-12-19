@@ -543,7 +543,9 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
         stopped = true;
         clearInterval(timer);
         setPosteRun(null);
-        notify.success(`Verifica su Poste completata: ${state.delivered} consegnate secondo Poste, ${state.returned} restituite, ${state.errors} errori${state.skipped ? `, ${state.skipped} saltate (già controllate nelle ultime 23 ore)` : ''}.`);
+        const posteOutcome = `Verifica su Poste completata: ${state.delivered} consegnate secondo Poste, ${state.returned} restituite, ${state.errors} errori${state.skipped ? `, ${state.skipped} saltate (già controllate nelle ultime 23 ore)` : ''}.`;
+        if (state.errors > 0) notify.error(posteOutcome);
+        else notify.success(posteOutcome);
         fetchCampaignDetail(campaignId);
         fetchRecipientsPage(campaignId);
         fetchRecipientsFilterOptions(campaignId);
