@@ -48,6 +48,10 @@ export function ConfirmButton({
   const armingRef = useRef<ConfirmArming | null>(null);
   // Avviso valutato una volta sola, al momento dell'armo (decisione 1 della spec)
   const [snapshot, setSnapshot] = useState<ReactNode>(null);
+  // Larghezza del bottone a riposo: da armato resta quella (gli altri bottoni non si
+  // spostano) e la scritta di conferma si allarga sopra, centrata e dentro lo schermo.
+  const [rest, setRest] = useState<{ w: number; h: number } | null>(null);
+  const lblRef = useRef<HTMLSpanElement>(null);
   const latest = useRef({ onConfirm, onDisarm, run });
   useEffect(() => {
     latest.current = { onConfirm, onDisarm, run };
@@ -171,13 +175,38 @@ export function ConfirmButton({
   }, [armed]);
   const classes = actionClasses(className, phase, armed ? (arm === 'ready' ? 'is-armed is-ready' : 'is-armed') : '');
 
+  useLayoutEffect(() => {
+    const lbl = lblRef.current;
+    if (!armed || !lbl) return;
+    lbl.style.marginLeft = '';
+    const r = lbl.getBoundingClientRect();
+    const pad = 8;
+    // Limiti: la finestra, ristretta al primo contenitore che taglia (es. .table-responsive)
+    let minX = pad;
+    let maxX = window.innerWidth - pad;
+    for (let p = lbl.parentElement?.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+        const c = p.getBoundingClientRect();
+        minX = Math.max(minX, c.left + 2);
+        maxX = Math.min(maxX, c.right - 2);
+        break;
+      }
+    }
+    const shift = r.left < minX ? minX - r.left : r.right > maxX ? maxX - r.right : 0;
+    if (shift) lbl.style.marginLeft = `${Math.round(shift)}px`;
+  }, [armed, confirmLabel]);
+
   const handleClick = () => {
     if (phase !== 'idle') return;
     if (arm === 'idle' && when && !when()) {
       void run(onConfirm);
       return;
     }
-    if (arm === 'idle') setSnapshot(typeof warning === 'function' ? (warning as () => ReactNode)() : warning);
+    if (arm === 'idle') {
+      setSnapshot(typeof warning === 'function' ? (warning as () => ReactNode)() : warning);
+      setRest(ref.current ? { w: ref.current.offsetWidth, h: ref.current.offsetHeight } : null);
+    }
     armingRef.current?.click();
   };
 
@@ -187,7 +216,7 @@ export function ConfirmButton({
         ref={ref}
         type="button"
         className={classes}
-        style={minWidth ? { minWidth } : undefined}
+        style={armed && rest ? { width: rest.w, minWidth: rest.w, height: rest.h } : minWidth ? { minWidth } : undefined}
         disabled={disabled}
         title={title}
         aria-label={armed ? confirmLabel : ariaLabel}
@@ -214,7 +243,7 @@ export function ConfirmButton({
           armingRef.current?.cancel();
         }}
       >
-        <span className="act-lbl" key={armed ? 'confirm' : 'label'}>
+        <span className="act-lbl" key={armed ? 'confirm' : 'label'} ref={armed ? lblRef : undefined}>
           {armed ? confirmLabel : children}
         </span>
         <ActionIndicators phase={phase} quiet={!!successToast} />

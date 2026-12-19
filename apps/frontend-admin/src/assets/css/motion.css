@@ -105,8 +105,28 @@
   border-color: var(--ms-danger, #D9364F) !important;
   color: #fff !important;
 }
-.act-btn.is-armed .act-lbl { animation: mo-fade-up var(--motion-base) var(--ease-out); }
-.act-btn.is-armed::after {
+/* Il bottone armato tiene la sua larghezza (gli altri non si spostano): la scritta di
+   conferma è un'etichetta rossa che si allarga sopra il bottone, centrata (ConfirmButton
+   la sposta con margin-left se uscirebbe dallo schermo). Barre di attesa sull'etichetta. */
+.act-btn.is-armed { overflow: visible; z-index: 5; }
+.act-btn.is-armed .act-lbl {
+  position: absolute;
+  top: -1px; bottom: -1px;
+  left: 50%;
+  translate: -50% 0;
+  min-width: calc(100% + 2px);
+  width: max-content;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 .9rem;
+  border-radius: inherit;
+  background: var(--ms-danger, #D9364F);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(217, 54, 79, .28);
+  overflow: hidden;
+  white-space: nowrap;
+  animation: mo-fade-up var(--motion-base) var(--ease-out);
+}
+.act-btn.is-armed .act-lbl::after {
   content: "";
   position: absolute; left: 0; top: 0;
   width: 100%; height: 100%;
@@ -118,7 +138,7 @@
 .act-btn.is-armed:not(.is-ready) { cursor: wait; }
 /* Pronto: piccolo "pop", poi una barra sottile che si svuota in --arm-timeout */
 .act-btn.is-armed.is-ready { animation: mo-ready-pop var(--motion-enter) var(--ease-spring); }
-.act-btn.is-armed.is-ready::after {
+.act-btn.is-armed.is-ready .act-lbl::after {
   top: auto; bottom: 0; height: 3px;
   background: rgba(0, 0, 0, .18);
   animation: mo-arm-drain var(--arm-timeout) linear forwards;
@@ -799,8 +819,8 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
   /* Conferma: niente pop né scossa; barra di riempimento e di svuotamento mantengono la
      durata reale (la pausa anti doppio clic e la finestra di 5 s non si accorciano) */
   .act-btn.is-armed.is-ready, .act-btn.is-error { animation: none !important; }
-  .act-btn.is-armed::after { animation-duration: var(--arm-delay) !important; }
-  .act-btn.is-armed.is-ready::after { animation-duration: var(--arm-timeout) !important; }
+  .act-btn.is-armed .act-lbl::after { animation-duration: var(--arm-delay) !important; }
+  .act-btn.is-armed.is-ready .act-lbl::after { animation-duration: var(--arm-timeout) !important; }
   .act-spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
   /* Finestre: solo dissolvenza breve (ModalShell smonta dopo 120 ms) */
   .mshell::before,
