@@ -357,7 +357,18 @@ html.vt-page .wiz-navbar { view-transition-name: none; }
   font-size: .8125rem;
   box-shadow: 0 6px 18px rgba(23, 50, 77, .18), 0 1px 3px rgba(23, 50, 77, .12);
 }
-.wiz-missing:empty { display: none; }
+/* Vuota: fuori vista ma ancora nell'albero di accessibilità (live region pronta ad annunciare) */
+.wiz-missing:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  box-shadow: none;
+}
 /* Avanti spento: il clic passa al contenitore, che mostra gli errori sotto i campi */
 .wiz-navbar .wiz-next-wrap { display: inline-flex; pointer-events: auto; }
 .wiz-navbar .wiz-next-wrap .btn:disabled { pointer-events: none; }

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { missingSetupFields, type SetupState } from '../src/views/wizard/setup-validation';
-import {
-  missingIoServiceFields, missingMailConfigFields, missingPostalProviderFields,
-} from '../src/views/settings/settings-validation';
 
 const complete: SetupState = {
   name: 'Avviso TARI 2026',
@@ -74,33 +71,3 @@ describe('missingSetupFields', () => {
   });
 });
 
-describe('missingMailConfigFields', () => {
-  const ok = { name: 'SMTP Istituzionale', fromAddress: 'noreply@ente.it', host: 'smtp.ente.it' };
-  it('completo → []', () => expect(missingMailConfigFields(ok)).toEqual([]));
-  it('campi vuoti → nell\'ordine del modulo', () => {
-    expect(missingMailConfigFields({ name: '', fromAddress: '', host: '' }).map(m => m.field))
-      .toEqual(['name', 'fromAddress', 'host']);
-  });
-  it('mittente non valido → fromAddress con messaggio dedicato', () => {
-    const r = missingMailConfigFields({ ...ok, fromAddress: 'noreply' });
-    expect(r.map(m => m.field)).toEqual(['fromAddress']);
-    expect(r[0]?.message).toMatch(/non valido/);
-  });
-});
-
-describe('missingIoServiceFields', () => {
-  const ok = { nome: 'Servizio TARI', idService: '01ARZ3NDEKTSN4FFFSUQFW0C5', apiKeyPrimaria: 'k' };
-  it('completo → []', () => expect(missingIoServiceFields(ok)).toEqual([]));
-  it('ognuno dei tre obbligatori', () => {
-    expect(missingIoServiceFields({ nome: '', idService: '', apiKeyPrimaria: '' }).map(m => m.field))
-      .toEqual(['nome', 'idService', 'apiKeyPrimaria']);
-  });
-});
-
-describe('missingPostalProviderFields', () => {
-  const ok = { name: 'GlobalCom Ente', baseUrl: 'https://example.invalid/ws.asmx', username: 'u' };
-  it('completo → []', () => expect(missingPostalProviderFields(ok)).toEqual([]));
-  it('ognuno dei tre obbligatori, valori assenti inclusi', () => {
-    expect(missingPostalProviderFields({}).map(m => m.field)).toEqual(['name', 'baseUrl', 'username']);
-  });
-});

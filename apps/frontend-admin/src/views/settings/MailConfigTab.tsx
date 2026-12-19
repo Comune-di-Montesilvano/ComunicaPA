@@ -401,11 +401,15 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
               <label className="form-label small fw-bold">Porta</label>
               <input
                 type="number"
-                className="form-control form-control-sm"
+                className={invalidClass('form-control form-control-sm', fieldError('port'))}
                 required
-                value={editing.port || 587}
+                min={1}
+                max={65535}
+                value={editing.port || ''}
                 onChange={(e) => setEditingMailConfig({ ...editing, port: Number(e.target.value) })}
+                onBlur={() => fieldErrors.touch('port')}
               />
+              <FieldFeedback text={fieldError('port')} />
             </div>
 
             <div className="col-md-6">
@@ -482,23 +486,27 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
                   <label className="form-label small">Dimensione Batch (Max Messaggi)</label>
                   <input
                     type="number"
-                    className="form-control form-control-sm"
+                    className={invalidClass('form-control form-control-sm', fieldError('batchSize'))}
                     required
                     min={1}
-                    value={editing.batchSize || 100}
+                    value={editing.batchSize || ''}
                     onChange={(e) => setEditingMailConfig({ ...editing, batchSize: Number(e.target.value) })}
+                    onBlur={() => fieldErrors.touch('batchSize')}
                   />
+                  <FieldFeedback text={fieldError('batchSize')} />
                 </div>
                 <div className="col-md-6">
                   <label className="form-label small">Finestra Temporale (Secondi)</label>
                   <input
                     type="number"
-                    className="form-control form-control-sm"
+                    className={invalidClass('form-control form-control-sm', fieldError('batchIntervalSeconds'))}
                     required
                     min={1}
-                    value={editing.batchIntervalSeconds || 60}
+                    value={editing.batchIntervalSeconds || ''}
                     onChange={(e) => setEditingMailConfig({ ...editing, batchIntervalSeconds: Number(e.target.value) })}
+                    onBlur={() => fieldErrors.touch('batchIntervalSeconds')}
                   />
+                  <FieldFeedback text={fieldError('batchIntervalSeconds')} />
                 </div>
               </div>
             </div>

@@ -8,17 +8,27 @@ function collect<F extends string>(checks: ReadonlyArray<[F, boolean, string]>):
   return checks.filter(([, bad]) => bad).map(([field, , message]) => ({ field, message }));
 }
 
-// Stesso controllo di massima dell'<input type="email"> che il modulo usava prima
+// Controllo di massima ("qualcosa@qualcosa"), più largo dell'<input type="email"> nativo:
+// l'indirizzo vero lo valida il server al salvataggio.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
 
-export type MailConfigField = 'name' | 'fromAddress' | 'host';
+export type MailConfigField = 'name' | 'fromAddress' | 'host' | 'port' | 'batchSize' | 'batchIntervalSeconds';
 
-export function missingMailConfigFields(c: { name?: string; fromAddress?: string; host?: string }): FieldProblem<MailConfigField>[] {
+const isIntInRange = (n: number | undefined, min: number, max = Number.MAX_SAFE_INTEGER): boolean =>
+  typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
+
+export function missingMailConfigFields(c: {
+  name?: string; fromAddress?: string; host?: string;
+  port?: number; batchSize?: number; batchIntervalSeconds?: number;
+}): FieldProblem<MailConfigField>[] {
   return collect<MailConfigField>([
     ['name', !c.name, 'Inserisci il nome della configurazione.'],
     ['fromAddress', !c.fromAddress, 'Inserisci l\'indirizzo del mittente.'],
     ['fromAddress', !!c.fromAddress && !EMAIL_RE.test(c.fromAddress), 'Indirizzo del mittente non valido (es. noreply@ente.it).'],
     ['host', !c.host, 'Inserisci l\'host del server.'],
+    ['port', !isIntInRange(c.port, 1, 65535), 'Inserisci una porta tra 1 e 65535.'],
+    ['batchSize', !isIntInRange(c.batchSize, 1), 'Inserisci almeno 1 messaggio per batch.'],
+    ['batchIntervalSeconds', !isIntInRange(c.batchIntervalSeconds, 1), 'Inserisci almeno 1 secondo.'],
   ]);
 }
 

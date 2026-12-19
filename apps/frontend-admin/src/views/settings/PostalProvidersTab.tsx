@@ -1,4 +1,5 @@
 import { Truck, CheckCircle2, AlertTriangle, Trash2, Plus, Server, User, TestTube, ToggleRight, ToggleLeft, Pencil, Users } from 'lucide-react';
+import type { KeyboardEvent } from 'react';
 import { errorMessage } from '../../error-message';
 import { failAction } from '../../action-error';
 import { FieldFeedback } from '../../components/ui/FieldFeedback';
@@ -81,6 +82,13 @@ export function PostalProvidersTab() {
   const problems = editingPostalProvider ? missingPostalProviderFields(editingPostalProvider) : [];
   const fieldError = (f: PostalProviderField): string | undefined => (fieldErrors.shown(f) ? problemOf(problems, f) : undefined);
   const openEditor = (p: typeof editingPostalProvider): void => { setEditingPostalProvider(p); fieldErrors.reset(); };
+  // Niente "required" nativo sui campi: il pannello sta dentro la <form> di Impostazioni,
+  // Invio in un campo del fornitore salva il fornitore invece di inviare quella esterna.
+  const saveOnEnter = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (postalProviderBusyId !== (editingPostalProvider?.id || 'new')) void handleSavePostalProvider();
+  };
 
   const handleSavePostalProvider = async () => {
     if (!editingPostalProvider || !token) return;
@@ -464,11 +472,11 @@ export function PostalProvidersTab() {
               <input
                 type="text"
                 className={invalidClass('form-control form-control-sm', fieldError('name'))}
-                required
                 placeholder="Es. GlobalCom Ente"
                 value={editing.name || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, name: e.target.value })}
                 onBlur={() => fieldErrors.touch('name')}
+                onKeyDown={saveOnEnter}
               />
               <FieldFeedback text={fieldError('name')} />
             </div>
@@ -478,11 +486,11 @@ export function PostalProvidersTab() {
               <input
                 type="text"
                 className={invalidClass('form-control form-control-sm', fieldError('baseUrl'))}
-                required
                 placeholder="https://<comune>.corrispondenzadigitale.it/gbcweb/GBCWebservice.asmx"
                 value={editing.baseUrl || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, baseUrl: e.target.value })}
                 onBlur={() => fieldErrors.touch('baseUrl')}
+                onKeyDown={saveOnEnter}
               />
               <FieldFeedback text={fieldError('baseUrl')} />
             </div>
@@ -501,10 +509,10 @@ export function PostalProvidersTab() {
               <input
                 type="text"
                 className={invalidClass('form-control form-control-sm', fieldError('username'))}
-                required
                 value={editing.username || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, username: e.target.value })}
                 onBlur={() => fieldErrors.touch('username')}
+                onKeyDown={saveOnEnter}
               />
               <FieldFeedback text={fieldError('username')} />
             </div>
