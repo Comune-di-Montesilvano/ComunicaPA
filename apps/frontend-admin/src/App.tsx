@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { useRubberBand } from './lib/use-rubber-band';
 import { SendIunLookupView } from './components/send-iun-lookup/SendIunLookupView';
 import { ResendScanView } from './components/resend-scan/ResendScanView';
 import { StatisticsView } from './components/StatisticsView';
@@ -44,6 +45,8 @@ import { useLastNonNull } from './components/ui/use-last-non-null';
 
 export function App(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(localStorage.getItem('comunicapa_token'));
+  const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null);
+  useRubberBand(pageEl, { page: true });
   const [username, setUsername] = useState<string | null>(localStorage.getItem('comunicapa_username'));
   const [displayName, setDisplayName] = useState<string | null>(localStorage.getItem('comunicapa_display_name'));
   const [role, setRole] = useState<string | null>(localStorage.getItem('comunicapa_role'));
@@ -773,7 +776,7 @@ export function App(): React.JSX.Element {
 
       {/* Main Content Area */}
       <main className="bo-content">
-        <div className="bo-content-inner">
+        <div className="bo-content-inner" ref={setPageEl}>
         <NotificationDetailProvider>
 
           {/* VIEW: DASHBOARD */}

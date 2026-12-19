@@ -449,11 +449,11 @@ export function CampaignListView() {
                 ))}
               </div>
             ) : totalItems === 0 ? (
-              <div className={`text-center py-5 text-muted ${handoff ?? ''}`}>
+              <div className={`text-center py-5 text-muted ${handoff.className ?? ''}`} onAnimationEnd={handoff.onAnimationEnd}>
                 {campaigns.length === 0 ? 'Nessuna campagna presente.' : 'Nessuna campagna corrisponde ai filtri impostati.'}
               </div>
             ) : (
-              <div className={`table-responsive ${handoff ?? ''}`}>
+              <div className={`table-responsive ${handoff.className ?? ''}`} onAnimationEnd={handoff.onAnimationEnd}>
                 <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.84rem' }}>
                   <thead className="table-light">
                     <tr>

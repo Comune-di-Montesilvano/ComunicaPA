@@ -1112,7 +1112,7 @@ export function CampaignDetailView(): React.JSX.Element {
 
   return (
     <>
-      <div className={handoff}>
+      <div className={handoff.className} onAnimationEnd={handoff.onAnimationEnd}>
         {/* Il ritorno all'elenco è il link «Lista Campagne» del titolo in alto. */}
 
         {loadingCampaignDetail && !campaign ? (

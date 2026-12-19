@@ -13,7 +13,8 @@ const WHEEL_SCALE = 0.5;
  * Il rimbalzo nativo va spento (`overscroll-behavior: none`) per un effetto uguale ovunque.
  * Con prefers-reduced-motion non fa nulla.
  */
-export function useRubberBand(el: HTMLElement | null): void {
+export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } = {}): void {
+  const page = opts.page === true;
   useEffect(() => {
     if (!el || typeof window.matchMedia !== 'function') return;
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,13 +23,26 @@ export function useRubberBand(el: HTMLElement | null): void {
     let releaseTimer: ReturnType<typeof setTimeout> | undefined;
     let touchY: number | null = null;
 
-    const atTop = () => el.scrollTop <= 0;
-    const atBottom = () => el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    // Modalità pagina: scorre il documento, `el` è solo il contenitore da traslare
+    const scroller = (): HTMLElement => (page ? (document.scrollingElement as HTMLElement | null) ?? document.documentElement : el);
+    const viewH = () => scroller().clientHeight;
+    const atTop = () => scroller().scrollTop <= 0;
+    const atBottom = () => scroller().scrollTop + viewH() >= scroller().scrollHeight - 1;
+    // Pagina: se la rotella è su un contenitore interno scorrevole o c'è una finestra aperta,
+    // il rimbalzo di pagina non interviene (ci pensa il contenitore, se ne ha uno).
+    const pageBlocked = (target: EventTarget | null): boolean => {
+      if (document.querySelector('.mshell, .modal.show')) return true;
+      for (let n = target instanceof Element ? target : null; n && n !== document.body; n = n.parentElement) {
+        const oy = getComputedStyle(n).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return true;
+      }
+      return false;
+    };
     const apply = () => {
       clearTimeout(releaseTimer);
       el.classList.remove('rb-release');
       el.classList.add('rb-active');
-      el.style.setProperty('--rb', `${rubberBand(raw, el.clientHeight).toFixed(1)}px`);
+      el.style.setProperty('--rb', `${rubberBand(raw, viewH()).toFixed(1)}px`);
     };
     const release = () => {
       if (raw === 0) return;
@@ -40,10 +54,10 @@ export function useRubberBand(el: HTMLElement | null): void {
     };
 
     // Contenitore che non scorre (contenuto più corto): la rotella deve restare alla pagina
-    const scrollable = () => el.scrollHeight > el.clientHeight + 1;
+    const scrollable = () => page || el.scrollHeight > el.clientHeight + 1;
 
     const onWheel = (e: WheelEvent) => {
-      if (reduced() || e.ctrlKey || !scrollable()) return;
+      if (reduced() || e.ctrlKey || !scrollable() || (page && pageBlocked(e.target))) return;
       const pullingTop = e.deltaY < 0 && atTop();
       const pullingBottom = e.deltaY > 0 && atBottom();
       if (!pullingTop && !pullingBottom) {
@@ -56,7 +70,7 @@ export function useRubberBand(el: HTMLElement | null): void {
       wheelTimer = setTimeout(release, WHEEL_IDLE_MS);
     };
     const onTouchStart = (e: TouchEvent) => {
-      touchY = e.touches[0]?.clientY ?? null;
+      touchY = page && pageBlocked(e.target) ? null : (e.touches[0]?.clientY ?? null);
     };
     const onTouchMove = (e: TouchEvent) => {
       if (reduced() || touchY === null || !scrollable()) return;
@@ -77,21 +91,22 @@ export function useRubberBand(el: HTMLElement | null): void {
       release();
     };
 
-    el.addEventListener('wheel', onWheel, { passive: true });
-    el.addEventListener('touchstart', onTouchStart, { passive: true });
-    el.addEventListener('touchmove', onTouchMove, { passive: true });
-    el.addEventListener('touchend', onTouchEnd);
-    el.addEventListener('touchcancel', onTouchEnd);
+    const ev: HTMLElement | Window = page ? window : el;
+    ev.addEventListener('wheel', onWheel as EventListener, { passive: true });
+    ev.addEventListener('touchstart', onTouchStart as EventListener, { passive: true });
+    ev.addEventListener('touchmove', onTouchMove as EventListener, { passive: true });
+    ev.addEventListener('touchend', onTouchEnd);
+    ev.addEventListener('touchcancel', onTouchEnd);
     return () => {
       clearTimeout(wheelTimer);
       clearTimeout(releaseTimer);
-      el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('touchstart', onTouchStart);
-      el.removeEventListener('touchmove', onTouchMove);
-      el.removeEventListener('touchend', onTouchEnd);
-      el.removeEventListener('touchcancel', onTouchEnd);
+      ev.removeEventListener('wheel', onWheel as EventListener);
+      ev.removeEventListener('touchstart', onTouchStart as EventListener);
+      ev.removeEventListener('touchmove', onTouchMove as EventListener);
+      ev.removeEventListener('touchend', onTouchEnd);
+      ev.removeEventListener('touchcancel', onTouchEnd);
       el.classList.remove('rb-active', 'rb-release');
       el.style.removeProperty('--rb');
     };
-  }, [el]);
+  }, [el, page]);
 }
