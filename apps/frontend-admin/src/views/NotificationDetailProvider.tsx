@@ -126,15 +126,22 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
     if (!token || !notifDetailRecipientId) return;
     const recipientId = notifDetailRecipientId;
     const timer = setInterval(async () => {
+      // Finestra chiusa, riaperta o cambio di route durante la richiesta: la
+      // risposta non riapre né sovrascrive niente.
+      const req = notifDetailReqRef.current;
+      const stale = captureEpoch();
       try {
         const res = await apiFetch(`/notifications-search/${recipientId}`);
-        if (res.ok) setNotifDetail(await res.json());
+        if (!res.ok) return;
+        const detail = await res.json();
+        if (stale() || req !== notifDetailReqRef.current) return;
+        setNotifDetail(detail);
       } catch {
         // silenzioso: un errore di rete transitorio non deve chiudere il modale
       }
     }, 3000);
     return () => clearInterval(timer);
-  }, [token, notifDetailRecipientId, apiFetch]);
+  }, [token, notifDetailRecipientId, apiFetch, captureEpoch]);
 
   // Richiesta di dettaglio più recente: solo lei spegne il caricamento, anche
   // se nel frattempo l'epoca è cambiata senza cambiare route (altrimenti la

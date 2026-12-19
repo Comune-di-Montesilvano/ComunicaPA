@@ -24,6 +24,7 @@ function exitMs(): number {
 let nextShellId = 0;
 // Ordine di apertura: l'ultima finestra aperta sta sopra (z-index), anche se
 // montata prima (es. dettaglio notifica aperto dal pannello esiti legali).
+// Ripartito da zero quando non resta aperta nessuna finestra.
 let openSeq = 0;
 
 interface Props {
@@ -68,7 +69,7 @@ export function ModalShell({
   const mounted = open || presence !== 'closed';
 
   useLayoutEffect(() => {
-    if (open && overlayRef.current) overlayRef.current.style.zIndex = String(2000 + (++openSeq % 1000));
+    if (open && overlayRef.current) overlayRef.current.style.zIndex = String(2000 + ++openSeq);
   }, [open]);
 
   // Pila (Esc solo alla finestra in cima), blocco dello scroll della pagina, focus.
@@ -81,7 +82,10 @@ export function ModalShell({
     if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
     return () => {
       modalStack.remove(id);
-      if (modalStack.size === 0) document.body.classList.remove('modal-open');
+      if (modalStack.size === 0) {
+        document.body.classList.remove('modal-open');
+        openSeq = 0;
+      }
       // Focus di ritorno solo se è ancora dentro la finestra (o perso): se la
       // chiusura l'ha già portato altrove (navigazione), non lo si sposta.
       const prev = returnFocusRef.current;
@@ -92,8 +96,10 @@ export function ModalShell({
     };
   }, [open, id]);
 
-  // Esc in bubbling su document: un ConfirmButton armato lo intercetta prima
-  // (cattura su window) e chiama preventDefault, quindi il primo Esc disarma.
+  // Esc in bubbling su window, l'ultimo a riceverlo: chi lo gestisce prima lo
+  // ferma o chiama preventDefault e la finestra resta aperta. Bottone armato
+  // (cattura su window): il primo Esc disarma. Popover delle date (bubbling su
+  // document, stopPropagation): il primo Esc chiude il popover.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -102,8 +108,8 @@ export function ModalShell({
       e.preventDefault();
       onCloseRef.current();
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [open, id]);
 
   const backdrop = useBackdropClose(() => {
