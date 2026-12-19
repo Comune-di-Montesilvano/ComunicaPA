@@ -14,6 +14,8 @@ interface SearchableSelectProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
 }
 
 export function SearchableSelect({
@@ -23,6 +25,8 @@ export function SearchableSelect({
   placeholder = '-- Seleziona --',
   disabled = false,
   className = 'form-select',
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -92,6 +96,8 @@ export function SearchableSelect({
       <input
         type="text"
         className={className}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         disabled={disabled}
         placeholder={placeholder}
         style={{ paddingRight: 30 }}

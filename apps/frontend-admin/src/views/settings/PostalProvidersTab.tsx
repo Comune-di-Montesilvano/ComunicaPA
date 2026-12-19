@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { errorMessage } from '../../error-message';
 import { failAction } from '../../action-error';
 import { FieldFeedback } from '../../components/ui/FieldFeedback';
-import { invalidClass, useFieldErrors } from '../../components/ui/use-field-errors';
+import { fieldA11y, useFieldErrors } from '../../components/ui/use-field-errors';
 import { missingPostalProviderFields, problemOf, type PostalProviderField } from './settings-validation';
 import { type PostalProviderItem } from '../../stores/app-config';
 import { useApp } from '../../app-context';
@@ -471,28 +471,28 @@ export function PostalProvidersTab() {
               <label className="form-label small fw-bold">Nome Configurazione</label>
               <input
                 type="text"
-                className={invalidClass('form-control form-control-sm', fieldError('name'))}
+                {...fieldA11y('form-control form-control-sm', 'postalprov-name-err', fieldError('name'))}
                 placeholder="Es. GlobalCom Ente"
                 value={editing.name || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, name: e.target.value })}
                 onBlur={() => fieldErrors.touch('name')}
                 onKeyDown={saveOnEnter}
               />
-              <FieldFeedback text={fieldError('name')} />
+              <FieldFeedback id="postalprov-name-err" text={fieldError('name')} />
             </div>
 
             <div className="col-md-8">
               <label className="form-label small fw-bold">URL Web Service (WSDL)</label>
               <input
                 type="text"
-                className={invalidClass('form-control form-control-sm', fieldError('baseUrl'))}
+                {...fieldA11y('form-control form-control-sm', 'postalprov-baseUrl-err', fieldError('baseUrl'))}
                 placeholder="https://<comune>.corrispondenzadigitale.it/gbcweb/GBCWebservice.asmx"
                 value={editing.baseUrl || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, baseUrl: e.target.value })}
                 onBlur={() => fieldErrors.touch('baseUrl')}
                 onKeyDown={saveOnEnter}
               />
-              <FieldFeedback text={fieldError('baseUrl')} />
+              <FieldFeedback id="postalprov-baseUrl-err" text={fieldError('baseUrl')} />
             </div>
             <div className="col-md-4">
               <label className="form-label small fw-bold">Centro di Costo</label>
@@ -508,13 +508,13 @@ export function PostalProvidersTab() {
               <label className="form-label small fw-bold">Utente</label>
               <input
                 type="text"
-                className={invalidClass('form-control form-control-sm', fieldError('username'))}
+                {...fieldA11y('form-control form-control-sm', 'postalprov-username-err', fieldError('username'))}
                 value={editing.username || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, username: e.target.value })}
                 onBlur={() => fieldErrors.touch('username')}
                 onKeyDown={saveOnEnter}
               />
-              <FieldFeedback text={fieldError('username')} />
+              <FieldFeedback id="postalprov-username-err" text={fieldError('username')} />
             </div>
             <div className="col-md-4">
               <label className="form-label small fw-bold">Password</label>

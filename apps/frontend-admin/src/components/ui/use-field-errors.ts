@@ -31,3 +31,21 @@ export function useFieldErrors<F extends string>(): FieldErrors<F> {
 export function invalidClass(base: string, message?: string): string {
   return message ? `${base} is-invalid` : base;
 }
+
+export interface FieldA11yProps {
+  className: string;
+  'aria-invalid': true | undefined;
+  'aria-describedby': string | undefined;
+}
+
+/**
+ * Props del campo: classe (come invalidClass) più aria-invalid e aria-describedby
+ * verso il messaggio (FieldFeedback con lo stesso `errorId`), solo quando è mostrato.
+ */
+export function fieldA11y(base: string, errorId: string, message?: string): FieldA11yProps {
+  return {
+    className: invalidClass(base, message),
+    'aria-invalid': message ? true : undefined,
+    'aria-describedby': message ? errorId : undefined,
+  };
+}

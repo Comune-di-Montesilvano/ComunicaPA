@@ -8,11 +8,13 @@ import { POSTAL_SERVICE_TYPE_META, isChannelAlwaysLegalValue, postalServiceTypeL
 import type { AppIoCoDeliveryMode, Campaign } from '../../stores/campaigns';
 import { useApp } from '../../app-context';
 import { FieldFeedback } from '../../components/ui/FieldFeedback';
-import { useFieldErrors } from '../../components/ui/use-field-errors';
+import { fieldA11y, useFieldErrors } from '../../components/ui/use-field-errors';
 import { useTimedHint } from '../../components/ui/use-timed-hint';
 import { WizardNavBar } from './WizardNavBar';
 import { DRAFT_NAME_REQUIRED, SETUP_FIELD_MESSAGE, missingSetupFields, type SetupField } from './setup-validation';
 import { notify } from '../../notify';
+
+const IO_CODELIVERY_MESSAGE = 'Seleziona il servizio App IO oppure imposta la co-consegna su Disabilitata per proseguire.';
 
 export function StepSetup(): React.JSX.Element {
   const { canSelectPostal, config, wizard } = useApp();
@@ -48,6 +50,12 @@ export function StepSetup(): React.JSX.Element {
   const hasName = !missing.some(m => m.field === 'name');
   React.useEffect(() => { if (hasName) notify.dismissMessage(DRAFT_NAME_REQUIRED); }, [hasName]);
   const fieldClass = (f: SetupField, base: string): string => (missing.some(m => m.field === f) ? `${base} is-invalid` : base);
+  /** Classe (bordo rosso se manca) + ARIA: aria-describedby verso il messaggio solo quando è mostrato. */
+  const fieldProps = (f: SetupField, base: string, text?: string) => ({
+    ...fieldA11y(base, `wiz-${f}-err`, errorOf(f, text)),
+    className: fieldClass(f, base),
+    'aria-invalid': missing.some(m => m.field === f) || undefined,
+  });
   return (
     <>
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
@@ -57,15 +65,14 @@ export function StepSetup(): React.JSX.Element {
         <label className="form-label small fw-bold">Nome della Campagna *</label>
         <input
           type="text"
-          className={fieldClass('name', 'form-control form-control-sm')}
+          {...fieldProps('name', 'form-control form-control-sm')}
           placeholder="Es: Avviso TARI 2026"
           value={wizName}
           onChange={e => setWizName(e.target.value)}
           onBlur={() => fieldErrors.touch('name')}
-          aria-invalid={missing.some(m => m.field === 'name') || undefined}
           required
         />
-        <FieldFeedback text={errorOf('name')} />
+        <FieldFeedback id="wiz-name-err" text={errorOf('name')} />
       </div>
       <div className="mb-3">
         <label className="form-label small fw-semibold text-muted">Descrizione / Note Interne</label>
@@ -165,7 +172,7 @@ export function StepSetup(): React.JSX.Element {
           <div className="mb-3" onBlur={() => fieldErrors.touch('taxonomy')}>
             <label className="form-label small fw-bold">Tassonomia SEND *</label>
             <SearchableSelect
-              className={fieldClass('taxonomy', 'form-select form-select-sm')}
+              {...fieldProps('taxonomy', 'form-select form-select-sm')}
               value={wizTaxonomyCode}
               onChange={setWizTaxonomyCode}
               placeholder="-- Seleziona tassonomia --"
@@ -173,7 +180,7 @@ export function StepSetup(): React.JSX.Element {
                 .filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N'))
                 .map(t => ({ value: t.code, label: `${t.label} - ${t.code}`, isDefault: t.isDefault }))}
             />
-            <FieldFeedback text={errorOf('taxonomy')} />
+            <FieldFeedback id="wiz-taxonomy-err" text={errorOf('taxonomy')} />
             {config.sendTaxonomies.filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N')).length === 0 && (
               <div className="form-text text-danger small">
                 Nessuna tassonomia {wizPaymentEnabled ? 'con pagamento (P)' : 'senza pagamento (N)'} abilitata. Configurale in Impostazioni → SEND.
@@ -216,7 +223,7 @@ export function StepSetup(): React.JSX.Element {
           )}
           <div className="col-md-6">
             <label className="form-label small fw-bold">Tipo di invio *</label>
-            <select className={fieldClass('postalServiceType', 'form-select')} value={wizPostalServiceType} required disabled={enabledTypes.length === 0}
+            <select {...fieldProps('postalServiceType', 'form-select')} value={wizPostalServiceType} required disabled={enabledTypes.length === 0}
               onBlur={() => fieldErrors.touch('postalServiceType')}
               aria-invalid={missing.some(m => m.field === 'postalServiceType') || undefined}
               onChange={(e) => {
@@ -228,7 +235,7 @@ export function StepSetup(): React.JSX.Element {
               <option value="">Seleziona…</option>
               {enabledTypes.map((st) => <option key={st} value={st}>{postalServiceTypeLabel(st)}</option>)}
             </select>
-            <FieldFeedback text={errorOf('postalServiceType')} />
+            <FieldFeedback id="wiz-postalServiceType-err" text={errorOf('postalServiceType')} />
             {activeProvider && enabledTypes.length === 0 && (
               <div className="form-text small text-warning">Nessuna tipologia abilitata — esegui il Test del provider in Impostazioni.</div>
             )}
@@ -345,7 +352,7 @@ export function StepSetup(): React.JSX.Element {
         <div className="mb-3" onBlur={() => fieldErrors.touch('mailConfig')}>
           <label className="form-label small fw-bold">Server di Invio / Mittente *</label>
           <SearchableSelect
-            className={fieldClass('mailConfig', 'form-select form-select-sm')}
+            {...fieldProps('mailConfig', 'form-select form-select-sm')}
             value={wizMailConfigId}
             onChange={setWizMailConfigId}
             placeholder="-- Seleziona Configurazione Mittente --"
@@ -353,7 +360,7 @@ export function StepSetup(): React.JSX.Element {
               .filter(c => c.type === wizChannel && c.active)
               .map(c => ({ value: c.id, label: `${c.name} (${c.fromAddress})`, isDefault: c.isDefault }))}
           />
-          <FieldFeedback text={errorOf('mailConfig')} />
+          <FieldFeedback id="wiz-mailConfig-err" text={errorOf('mailConfig')} />
           {mailConfigs.filter(c => c.type === wizChannel && c.active).length === 0 && (
             <div className="form-text text-danger small">
               Attenzione: non ci sono configurazioni attive per il canale {wizChannel}. Creane una nelle impostazioni.
@@ -403,13 +410,13 @@ export function StepSetup(): React.JSX.Element {
               <div className="mb-0" onBlur={() => fieldErrors.touch('ioService')}>
                 <label className="form-label small fw-bold">Servizio App IO *</label>
                 <SearchableSelect
-                  className={fieldClass('ioService', 'form-select form-select-sm')}
+                  {...fieldProps('ioService', 'form-select form-select-sm', IO_CODELIVERY_MESSAGE)}
                   value={wizAppIoServiceId}
                   onChange={setWizAppIoServiceId}
                   placeholder="-- Seleziona Servizio App IO --"
                   options={ioServices.map(s => ({ value: s.id, label: s.nome, isDefault: s.isDefault }))}
                 />
-                <FieldFeedback text={errorOf('ioService', 'Seleziona il servizio App IO oppure imposta la co-consegna su Disabilitata per proseguire.')} />
+                <FieldFeedback id="wiz-ioService-err" text={errorOf('ioService', IO_CODELIVERY_MESSAGE)} />
               </div>
             )}
           </div>
@@ -420,13 +427,13 @@ export function StepSetup(): React.JSX.Element {
         <div className="mb-4" onBlur={() => fieldErrors.touch('ioService')}>
           <label className="form-label small fw-bold text-dark">Servizio App IO Associato *</label>
           <SearchableSelect
-            className={fieldClass('ioService', 'form-select form-select-sm')}
+            {...fieldProps('ioService', 'form-select form-select-sm')}
             value={wizAppIoServiceId}
             onChange={setWizAppIoServiceId}
             placeholder="-- Seleziona Servizio App IO --"
             options={ioServices.map(s => ({ value: s.id, label: s.nome, isDefault: s.isDefault }))}
           />
-          <FieldFeedback text={errorOf('ioService')} />
+          <FieldFeedback id="wiz-ioService-err" text={errorOf('ioService')} />
         </div>
       )}
     </div>

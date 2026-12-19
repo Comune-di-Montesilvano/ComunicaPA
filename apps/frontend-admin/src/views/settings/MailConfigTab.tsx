@@ -7,7 +7,7 @@ import { type MailConfigItem } from '../../stores/app-config';
 import { useApp } from '../../app-context';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
 import { FieldFeedback } from '../../components/ui/FieldFeedback';
-import { invalidClass, useFieldErrors } from '../../components/ui/use-field-errors';
+import { fieldA11y, useFieldErrors } from '../../components/ui/use-field-errors';
 import { missingMailConfigFields, problemOf, type MailConfigField } from './settings-validation';
 
 const EMPTY_MAIL_CONFIG: Omit<MailConfigItem, 'id' | 'testedAt' | 'active'> = {
@@ -359,49 +359,49 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
               <label className="form-label small fw-bold">Nome Configurazione</label>
               <input
                 type="text"
-                className={invalidClass('form-control form-control-sm', fieldError('name'))}
+                {...fieldA11y('form-control form-control-sm', 'mailcfg-name-err', fieldError('name'))}
                 required
                 placeholder="Es. SMTP Istituzionale"
                 value={editing.name || ''}
                 onChange={(e) => setEditingMailConfig({ ...editing, name: e.target.value })}
                 onBlur={() => fieldErrors.touch('name')}
               />
-              <FieldFeedback text={fieldError('name')} />
+              <FieldFeedback id="mailcfg-name-err" text={fieldError('name')} />
             </div>
 
             <div className="col-md-6">
               <label className="form-label small fw-bold">Mittente (From Address)</label>
               <input
                 type="email"
-                className={invalidClass('form-control form-control-sm', fieldError('fromAddress'))}
+                {...fieldA11y('form-control form-control-sm', 'mailcfg-fromAddress-err', fieldError('fromAddress'))}
                 required
                 placeholder="noreply@ente.it"
                 value={editing.fromAddress || ''}
                 onChange={(e) => setEditingMailConfig({ ...editing, fromAddress: e.target.value })}
                 onBlur={() => fieldErrors.touch('fromAddress')}
               />
-              <FieldFeedback text={fieldError('fromAddress')} />
+              <FieldFeedback id="mailcfg-fromAddress-err" text={fieldError('fromAddress')} />
             </div>
 
             <div className="col-md-8">
               <label className="form-label small fw-bold">Host Server</label>
               <input
                 type="text"
-                className={invalidClass('form-control form-control-sm', fieldError('host'))}
+                {...fieldA11y('form-control form-control-sm', 'mailcfg-host-err', fieldError('host'))}
                 required
                 placeholder="smtp.ente.it"
                 value={editing.host || ''}
                 onChange={(e) => setEditingMailConfig({ ...editing, host: e.target.value })}
                 onBlur={() => fieldErrors.touch('host')}
               />
-              <FieldFeedback text={fieldError('host')} />
+              <FieldFeedback id="mailcfg-host-err" text={fieldError('host')} />
             </div>
 
             <div className="col-md-4">
               <label className="form-label small fw-bold">Porta</label>
               <input
                 type="number"
-                className={invalidClass('form-control form-control-sm', fieldError('port'))}
+                {...fieldA11y('form-control form-control-sm', 'mailcfg-port-err', fieldError('port'))}
                 required
                 min={1}
                 max={65535}
@@ -409,7 +409,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
                 onChange={(e) => setEditingMailConfig({ ...editing, port: Number(e.target.value) })}
                 onBlur={() => fieldErrors.touch('port')}
               />
-              <FieldFeedback text={fieldError('port')} />
+              <FieldFeedback id="mailcfg-port-err" text={fieldError('port')} />
             </div>
 
             <div className="col-md-6">
@@ -486,27 +486,27 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
                   <label className="form-label small">Dimensione Batch (Max Messaggi)</label>
                   <input
                     type="number"
-                    className={invalidClass('form-control form-control-sm', fieldError('batchSize'))}
+                    {...fieldA11y('form-control form-control-sm', 'mailcfg-batchSize-err', fieldError('batchSize'))}
                     required
                     min={1}
                     value={editing.batchSize || ''}
                     onChange={(e) => setEditingMailConfig({ ...editing, batchSize: Number(e.target.value) })}
                     onBlur={() => fieldErrors.touch('batchSize')}
                   />
-                  <FieldFeedback text={fieldError('batchSize')} />
+                  <FieldFeedback id="mailcfg-batchSize-err" text={fieldError('batchSize')} />
                 </div>
                 <div className="col-md-6">
                   <label className="form-label small">Finestra Temporale (Secondi)</label>
                   <input
                     type="number"
-                    className={invalidClass('form-control form-control-sm', fieldError('batchIntervalSeconds'))}
+                    {...fieldA11y('form-control form-control-sm', 'mailcfg-batchIntervalSeconds-err', fieldError('batchIntervalSeconds'))}
                     required
                     min={1}
                     value={editing.batchIntervalSeconds || ''}
                     onChange={(e) => setEditingMailConfig({ ...editing, batchIntervalSeconds: Number(e.target.value) })}
                     onBlur={() => fieldErrors.touch('batchIntervalSeconds')}
                   />
-                  <FieldFeedback text={fieldError('batchIntervalSeconds')} />
+                  <FieldFeedback id="mailcfg-batchIntervalSeconds-err" text={fieldError('batchIntervalSeconds')} />
                 </div>
               </div>
             </div>

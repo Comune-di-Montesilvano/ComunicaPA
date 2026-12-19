@@ -7,7 +7,7 @@ import { ActionButton } from '../../components/ui/ActionButton';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
 import { ActionCancelled, ActionError } from '../../action-error';
 import { notify } from '../../notify';
-import { invalidClass, useFieldErrors } from '../../components/ui/use-field-errors';
+import { fieldA11y, useFieldErrors } from '../../components/ui/use-field-errors';
 import { FieldFeedback } from '../../components/ui/FieldFeedback';
 import { missingIoServiceFields, problemOf, type IoServiceField } from './settings-validation';
 
@@ -191,27 +191,27 @@ export function AppIoTab() {
                 <label className="form-label small fw-bold text-dark">Nome Servizio *</label>
                 <input
                   type="text"
-                  className={invalidClass('form-control form-control-sm', fieldError(newProblems, newErrors, 'nome'))}
+                  {...fieldA11y('form-control form-control-sm', 'appio-new-nome-err', fieldError(newProblems, newErrors, 'nome'))}
                   placeholder="Es. Servizio TARI"
                   value={newSvcNome}
                   onChange={(e) => setNewSvcNome(e.target.value)}
                   onBlur={() => newErrors.touch('nome')}
                   required
                 />
-                <FieldFeedback text={fieldError(newProblems, newErrors, 'nome')} />
+                <FieldFeedback id="appio-new-nome-err" text={fieldError(newProblems, newErrors, 'nome')} />
               </div>
               <div className="col-md-6">
                 <label className="form-label small fw-bold text-dark">ID Servizio App IO (IO) *</label>
                 <input
                   type="text"
-                  className={invalidClass('form-control form-control-sm', fieldError(newProblems, newErrors, 'idService'))}
+                  {...fieldA11y('form-control form-control-sm', 'appio-new-idService-err', fieldError(newProblems, newErrors, 'idService'))}
                   placeholder="Es. 01ARZ3NDEKTSN4FFFSUQFW0C5"
                   value={newSvcIdService}
                   onChange={(e) => setNewSvcIdService(e.target.value)}
                   onBlur={() => newErrors.touch('idService')}
                   required
                 />
-                <FieldFeedback text={fieldError(newProblems, newErrors, 'idService')} />
+                <FieldFeedback id="appio-new-idService-err" text={fieldError(newProblems, newErrors, 'idService')} />
               </div>
               <div className="col-12">
                 <label className="form-label small text-muted">Descrizione Servizio</label>
@@ -227,14 +227,14 @@ export function AppIoTab() {
                 <label className="form-label small fw-bold text-dark">API Key Primaria *</label>
                 <input
                   type="password"
-                  className={invalidClass('form-control form-control-sm', fieldError(newProblems, newErrors, 'apiKeyPrimaria'))}
+                  {...fieldA11y('form-control form-control-sm', 'appio-new-apiKeyPrimaria-err', fieldError(newProblems, newErrors, 'apiKeyPrimaria'))}
                   placeholder="API Key principale"
                   value={newSvcApiKeyPrimaria}
                   onChange={(e) => setNewSvcApiKeyPrimaria(e.target.value)}
                   onBlur={() => newErrors.touch('apiKeyPrimaria')}
                   required
                 />
-                <FieldFeedback text={fieldError(newProblems, newErrors, 'apiKeyPrimaria')} />
+                <FieldFeedback id="appio-new-apiKeyPrimaria-err" text={fieldError(newProblems, newErrors, 'apiKeyPrimaria')} />
               </div>
               <div className="col-md-6">
                 <label className="form-label small text-muted">API Key Secondaria</label>
@@ -284,27 +284,27 @@ export function AppIoTab() {
                   <label className="form-label small fw-bold text-dark">Nome Servizio *</label>
                   <input
                     type="text"
-                    className={invalidClass('form-control form-control-sm', fieldError(editProblems, editErrors, 'nome'))}
+                    {...fieldA11y('form-control form-control-sm', 'appio-edit-nome-err', fieldError(editProblems, editErrors, 'nome'))}
                     placeholder="Es. Servizio TARI"
                     value={editingIoService.nome}
                     onChange={(e) => setEditingIoService({ ...editingIoService, nome: e.target.value })}
                     onBlur={() => editErrors.touch('nome')}
                     required
                   />
-                  <FieldFeedback text={fieldError(editProblems, editErrors, 'nome')} />
+                  <FieldFeedback id="appio-edit-nome-err" text={fieldError(editProblems, editErrors, 'nome')} />
                 </div>
                 <div className="col-md-6">
                   <label className="form-label small fw-bold text-dark">ID Servizio App IO (IO) *</label>
                   <input
                     type="text"
-                    className={invalidClass('form-control form-control-sm', fieldError(editProblems, editErrors, 'idService'))}
+                    {...fieldA11y('form-control form-control-sm', 'appio-edit-idService-err', fieldError(editProblems, editErrors, 'idService'))}
                     placeholder="Es. 01ARZ3NDEKTSN4FFFSUQFW0C5"
                     value={editingIoService.idService}
                     onChange={(e) => setEditingIoService({ ...editingIoService, idService: e.target.value })}
                     onBlur={() => editErrors.touch('idService')}
                     required
                   />
-                  <FieldFeedback text={fieldError(editProblems, editErrors, 'idService')} />
+                  <FieldFeedback id="appio-edit-idService-err" text={fieldError(editProblems, editErrors, 'idService')} />
                 </div>
                 <div className="col-12">
                   <label className="form-label small text-muted">Descrizione Servizio</label>
@@ -320,14 +320,14 @@ export function AppIoTab() {
                   <label className="form-label small fw-bold text-dark">API Key Primaria *</label>
                   <input
                     type="password"
-                    className={invalidClass('form-control form-control-sm', fieldError(editProblems, editErrors, 'apiKeyPrimaria'))}
+                    {...fieldA11y('form-control form-control-sm', 'appio-edit-apiKeyPrimaria-err', fieldError(editProblems, editErrors, 'apiKeyPrimaria'))}
                     placeholder="API Key principale (lascia mascherata per non modificarla)"
                     value={editingIoService.apiKeyPrimaria}
                     onChange={(e) => setEditingIoService({ ...editingIoService, apiKeyPrimaria: e.target.value })}
                     onBlur={() => editErrors.touch('apiKeyPrimaria')}
                     required
                   />
-                  <FieldFeedback text={fieldError(editProblems, editErrors, 'apiKeyPrimaria')} />
+                  <FieldFeedback id="appio-edit-apiKeyPrimaria-err" text={fieldError(editProblems, editErrors, 'apiKeyPrimaria')} />
                 </div>
                 <div className="col-md-6">
                   <label className="form-label small text-muted">API Key Secondaria</label>
