@@ -19,12 +19,19 @@ import { routeKey } from '../../routes';
 import { GUIDA_DATE_TERMINI } from '../../guida';
 import { errorMessage } from '../../error-message';
 import { SEND_RECIPIENT_STATUS_META, sendRecipientDisplayStatus } from '../../send-recipient-status';
+import { ActionError, rethrowAction } from '../../action-error';
 import { ApiAuthError } from '../../api';
+import { notify } from '../../notify';
 import { STATUS_META, SEND_STATUS_META, POSTAL_STATUS_META, POSTAL_DELIVERY_STATUS_META, postalBadgeExtra, formatEuroCents, SEND_STATUS_SINCE_TITLE } from '../../format';
 import type { CampaignChannelConfig } from '../../stores/campaigns';
+import { useRubberBand } from '../../lib/use-rubber-band';
+import { rowStagger, useRowsAnimation } from '../../lib/use-rows-animation';
+import { useSkeletonHandoff } from '../../lib/use-skeleton-handoff';
 import { ChannelBadge, StatusBadge, SendStatusBadge, SendStatusSinceCell, PostalDeliveryStatusBadge } from '../../ui/badges';
 import { useApp, useNotificationDetail } from '../../app-context';
-import { campaignAllFailed, campaignDeleteLocked, campaignIsLegalValue, handleDeleteCampaign } from '../../campaign-actions';
+import { campaignAllFailed, campaignDeleteLocked, campaignIsLegalValue, deleteCampaignPrompt, handleDeleteCampaign } from '../../campaign-actions';
+import { ActionButton } from '../../components/ui/ActionButton';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 
 // Sentinella filtro "Stato Consegna" per attempt SUCCESS senza send_status/postal_status
 // ancora sincronizzato — stringa concordata a mano col backend (campaigns.service.ts),
@@ -134,6 +141,22 @@ function PostalLegalOutcomeBadge({ outcome, reason, postalStatus }: { outcome?: 
 // decorrono i SUOI termini: pagamento, ricorso, 90 giorni di un'ordinanza...).
 const RECIPIENT_DATE_HEADER_TITLE = "Data da cui decorrono i termini del destinatario (pagamento, ricorso, adempimento) — POSTAL: consegna o compiuta giacenza (solo esito Consegnato); SEND: perfezionamento, la prima tra presa visione e decorrenza termini (art. 26, c. 9 lett. b, D.L. 76/2020)";
 const SEND_ENTITY_DATE_HEADER_TITLE = "Data che conta per il Comune: messa a disposizione su SEND (art. 26, c. 9 lett. a e c. 10, D.L. 76/2020), salva da decadenze e interrompe la prescrizione. Non usarla per contare i termini del destinatario";
+// Avviso del bottone «Rimanda a questi N»: l'elenco destinatari si calcola
+// all'armo e lo stesso elenco viene agito alla conferma (chiave campagna:categoria).
+const resendOutcomePending = new Map<string, Promise<string[]>>();
+function ResendOutcomeWarning({ ids }: { ids: Promise<string[]> }): React.JSX.Element {
+  const [n, setN] = useState<number | 'error' | null>(null);
+  useEffect(() => {
+    let live = true;
+    ids.then((l) => { if (live) setN(l.length); }, () => { if (live) setN('error'); });
+    return () => { live = false; };
+  }, [ids]);
+  if (n === null) return <>Conto i destinatari…</>;
+  if (n === 'error') return <>Errore durante il resend.</>;
+  if (n === 0) return <>Nessun destinatario trovato per questa categoria.</>;
+  return <>{`Rimandare il contenuto corretto a ${n} destinatari? Il canale primario POSTAL/SEND non verrà mai ripetuto.`}</>;
+}
+
 function LegalDateCell({ at }: { at?: string | null }): React.JSX.Element {
   if (!at) return <td className="small text-muted">—</td>;
   return <td className="small text-nowrap">{new Date(at).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' })}</td>;
@@ -473,14 +496,13 @@ export function CampaignDetailView(): React.JSX.Element {
   const [contentCorrectionSaving, setContentCorrectionSaving] = useState(false);
   const [contentCorrectionError, setContentCorrectionError] = useState<string | null>(null);
 
+  const startResendPrompt = () =>
+    `Riverificare ${recipientsPage?.total ?? 0} destinatari su ANPR (persone) e Registro Imprese (imprese) per preparare il reinvio?\n\n`
+    + 'Non parte nessun invio: a verifica conclusa rivedi gli esiti, scegli riga per riga l\'indirizzo da usare e crei una bozza di campagna.';
   const handleStartResend = async () => {
     if (!selectedCampaignId) return;
     const total = recipientsPage?.total ?? 0;
     if (total === 0) return;
-    if (!confirm(
-      `Riverificare ${total} destinatari su ANPR (persone) e Registro Imprese (imprese) per preparare il reinvio?\n\n`
-      + 'Non parte nessun invio: a verifica conclusa rivedi gli esiti, scegli riga per riga l\'indirizzo da usare e crei una bozza di campagna.',
-    )) return;
     setResendStarting(true);
     try {
       const filters = buildResendFilters({
@@ -500,15 +522,14 @@ export function CampaignDetailView(): React.JSX.Element {
       });
       const data = (await res.json().catch(() => ({}))) as { jobId?: string; total?: number; expectedTotal?: number | null; message?: string | string[] };
       if (!res.ok || !data.jobId) {
-        alert(Array.isArray(data.message) ? data.message.join(' ') : (data.message || 'Avvio della verifica non riuscito.'));
-        return;
+        throw new ActionError(Array.isArray(data.message) ? data.message.join(' ') : (data.message || 'Avvio della verifica non riuscito.'));
       }
       if (data.expectedTotal != null && data.total !== data.expectedTotal) {
-        alert(`Nel frattempo i destinatari filtrati sono cambiati: la verifica riguarda ${data.total} destinatari invece di ${data.expectedTotal}.`);
+        notify.info(`Nel frattempo i destinatari filtrati sono cambiati: la verifica riguarda ${data.total} destinatari invece di ${data.expectedTotal}.`);
       }
       navigate({ view: 'reinvio-esito', resendJobId: data.jobId }, { origin: 'auto' });
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Avvio della verifica non riuscito.');
+      rethrowAction(err, 'Avvio della verifica non riuscito.');
     } finally {
       setResendStarting(false);
     }
@@ -658,25 +679,25 @@ export function CampaignDetailView(): React.JSX.Element {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        alert(body?.message || 'Errore durante la risoluzione del conflitto PEC.');
-        return;
+        throw new ActionError(body?.message || 'Errore durante la risoluzione del conflitto PEC.');
       }
       setPendingPecReview((prev) => prev.filter((r) => r.recipientId !== recipientId));
       fetchCampaignDetail(campaignId);
-    } catch {
-      alert('Errore di connessione durante la risoluzione del conflitto PEC.');
+    } catch (err) {
+      rethrowAction(err, 'Errore di connessione durante la risoluzione del conflitto PEC.');
     } finally {
       setPecReviewResolving(null);
     }
   };
   // group null = tutti i destinatari falliti, qualunque sia il motivo.
-  const handleRetryGroup = async (group: { errorMessage: string; count: number; recipientIds: string[] } | null) => {
-    if (!selectedCampaignId) return;
+  const retryGroupPrompt = (group: { errorMessage: string; count: number } | null) => {
     const totalFailed = failureGroups.reduce((sum, g) => sum + g.count, 0);
-    const question = group
+    return group
       ? `Rimettere in coda ${group.count} destinatari con errore "${group.errorMessage}"?`
       : `Rimettere in coda tutti i ${totalFailed} destinatari con invio fallito, qualunque sia il motivo?`;
-    if (!confirm(question)) return;
+  };
+  const handleRetryGroup = async (group: { errorMessage: string; count: number; recipientIds: string[] } | null) => {
+    if (!selectedCampaignId) return;
     setRetryingGroup(group ? group.errorMessage : RETRY_ALL_FAILED_KEY);
     setRetryBulkStatus(null);
     try {
@@ -693,9 +714,9 @@ export function CampaignDetailView(): React.JSX.Element {
       setRetryBulkJobId(jobId);
       setRetryBulkStatus({ status: 'queued', totalCount, processedCount: 0, requeuedCount: 0, failed: [], errorMessage: null });
     } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err));
       setRetryingGroup(null);
+      if (err instanceof ApiAuthError) throw err;
+      throw new ActionError(errorMessage(err));
     }
   };
 
@@ -729,7 +750,7 @@ export function CampaignDetailView(): React.JSX.Element {
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/export-download-report.csv`);
       if (!res.ok) {
-        alert('Errore durante il download del report');
+        notify.error('Errore durante il download del report');
         return;
       }
       const blob = await res.blob();
@@ -742,7 +763,7 @@ export function CampaignDetailView(): React.JSX.Element {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch {
-      alert('Errore durante il download del report');
+      notify.error('Errore durante il download del report');
     }
   };
 
@@ -751,7 +772,7 @@ export function CampaignDetailView(): React.JSX.Element {
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/export-send-report-${variant}.csv`);
       if (!res.ok) {
-        alert('Errore durante il download del report');
+        notify.error('Errore durante il download del report');
         return;
       }
       const blob = await res.blob();
@@ -764,7 +785,7 @@ export function CampaignDetailView(): React.JSX.Element {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch {
-      alert('Errore durante il download del report');
+      notify.error('Errore durante il download del report');
     }
   };
 
@@ -773,7 +794,7 @@ export function CampaignDetailView(): React.JSX.Element {
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/export-postal-report-${variant}.csv`);
       if (!res.ok) {
-        alert('Errore durante il download del report');
+        notify.error('Errore durante il download del report');
         return;
       }
       const blob = await res.blob();
@@ -786,7 +807,7 @@ export function CampaignDetailView(): React.JSX.Element {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch {
-      alert('Errore durante il download del report');
+      notify.error('Errore durante il download del report');
     }
   };
 
@@ -796,7 +817,7 @@ export function CampaignDetailView(): React.JSX.Element {
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/export-maggioli-${variant}.txt`);
       if (!res.ok) {
-        alert('Errore durante l\'esportazione per Maggioli');
+        notify.error('Errore durante l\'esportazione per Maggioli');
         return;
       }
       const blob = await res.blob();
@@ -809,7 +830,7 @@ export function CampaignDetailView(): React.JSX.Element {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch {
-      alert('Errore durante l\'esportazione per Maggioli');
+      notify.error('Errore durante l\'esportazione per Maggioli');
     }
   };
 
@@ -820,18 +841,18 @@ export function CampaignDetailView(): React.JSX.Element {
       const res = await apiFetch(`/campaigns/${campaignId}/postal/poste-check`, { method: 'POST' });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert(body.message || "Errore durante l'avvio della verifica su Poste.");
+        notify.error(body.message || "Errore durante l'avvio della verifica su Poste.");
         return;
       }
       const { total } = await res.json();
       if (total === 0) {
-        alert('Nessuna notifica Non consegnata da verificare su Poste.');
+        notify.info('Nessuna notifica Non consegnata da verificare su Poste.');
         return;
       }
       // Il polling dell'avanzamento lo fa l'useEffect legato a selectedCampaignId.
       setPosteRun({ campaignId, running: true, total, done: 0, delivered: 0, returned: 0, errors: 0, remaining: total });
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert("Errore durante l'avvio della verifica su Poste.");
+      if (!(err instanceof ApiAuthError)) notify.error("Errore durante l'avvio della verifica su Poste.");
     }
   };
 
@@ -842,22 +863,22 @@ export function CampaignDetailView(): React.JSX.Element {
       const res = await apiFetch(`/campaigns/${campaign.id}/postal/reset-errors-for-recheck`, { method: 'POST' });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert(body.message || 'Errore durante il reset dello stato GlobalCom.');
+        notify.error(body.message || 'Errore durante il reset dello stato GlobalCom.');
         return;
       }
       const data = await res.json();
-      alert(data.resetCount > 0
-        ? `${data.resetCount} raccomandate resettate — il ricontrollo automatico le riprende entro un minuto.`
-        : 'Nessuna raccomandata in Errore con IDPRO da ricontrollare.');
+      if (data.resetCount > 0) notify.success(`${data.resetCount} raccomandate resettate — il ricontrollo automatico le riprende entro un minuto.`);
+      else notify.info('Nessuna raccomandata in Errore con IDPRO da ricontrollare.');
       fetchCampaignDetail(campaign.id);
       fetchRecipientsPage(campaign.id);
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Errore durante il reset dello stato GlobalCom.');
+      if (!(err instanceof ApiAuthError)) notify.error('Errore durante il reset dello stato GlobalCom.');
     } finally {
       setPostalErrorsResetting(false);
     }
   };
   const handlePageChange = (newPage: number) => {
+    rows.trigger(recipientsPageNum, newPage);
     setRecipientsPageNum(newPage);
     if (selectedCampaignId) {
       fetchRecipientsPage(
@@ -901,9 +922,6 @@ export function CampaignDetailView(): React.JSX.Element {
 
   const handleLaunchCampaign = async () => {
     if (!campaign) return;
-    if (!confirm(`Sei sicuro di voler lanciare la campagna "${campaign.name}"? L'invio ai destinatari avverrà asincronamente.`)) {
-      return;
-    }
     setLaunching(true);
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/launch`, {
@@ -919,58 +937,43 @@ export function CampaignDetailView(): React.JSX.Element {
       if (launchData?.blocked) {
         throw new Error(launchData.message || 'Impossibile avviare la campagna.');
       }
-      alert('Campagna lanciata con successo!');
       await fetchCampaignDetail(campaign.id);
       await fetchCampaigns();
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert(errorMessage(err));
     } finally {
       setLaunching(false);
     }
   };
 
   const handleRetryInadCheck = async (campaignId: string) => {
-    try {
-      const res = await apiFetch(`/campaigns/${campaignId}/inad-check/retry`, { method: 'POST' });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || 'Errore durante il riavvio della verifica INAD');
-      }
-      await fetchCampaignDetail(campaignId);
-      const statusData = await fetchInadStatus(campaignId);
-      if (statusData && statusData.batches.some((b) => !b.done && b.state !== 'DISPONIBILE')) {
-        const states = statusData.batches
-          .map((b) => (b.state === 'PRESA_IN_CARICO' ? 'Presa in carico' : 'In elaborazione'))
-          .join(', ');
-        alert(`Verifica riprovata. INAD (AgID) sta ancora elaborando la richiesta (${states}). La campagna procederà automaticamente non appena INAD renderà disponibili i dati.`);
-      }
-    } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err));
+    const res = await apiFetch(`/campaigns/${campaignId}/inad-check/retry`, { method: 'POST' });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || 'Errore durante il riavvio della verifica INAD');
+    }
+    await fetchCampaignDetail(campaignId);
+    const statusData = await fetchInadStatus(campaignId);
+    if (statusData && statusData.batches.some((b) => !b.done && b.state !== 'DISPONIBILE')) {
+      const states = statusData.batches
+        .map((b) => (b.state === 'PRESA_IN_CARICO' ? 'Presa in carico' : 'In elaborazione'))
+        .join(', ');
+      notify.info(`Verifica riprovata. INAD (AgID) sta ancora elaborando la richiesta (${states}). La campagna procederà automaticamente non appena INAD renderà disponibili i dati.`);
     }
   };
 
   const handleSkipInadCheck = async (campaignId: string) => {
-    if (!confirm('Saltare la verifica INAD e procedere con i canali configurati?')) return;
-    try {
-      const res = await apiFetch(`/campaigns/${campaignId}/inad-check/skip`, { method: 'POST' });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || 'Errore durante il salto della verifica INAD');
-      }
-      await fetchCampaignDetail(campaignId);
-      await fetchCampaigns();
-    } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err));
+    const res = await apiFetch(`/campaigns/${campaignId}/inad-check/skip`, { method: 'POST' });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || 'Errore durante il salto della verifica INAD');
     }
+    await fetchCampaignDetail(campaignId);
+    await fetchCampaigns();
   };
 
+  const cancelCampaignPrompt = () =>
+    `Annullare la campagna "${campaign?.name}"? I messaggi già inviati NON verranno toccati, ma quelli ancora in coda saranno eliminati e non potranno più essere inviati. L'operazione è irreversibile.`;
   const handleCancelCampaign = async () => {
     if (!campaign) return;
-    if (!confirm(`Annullare la campagna "${campaign.name}"? I messaggi già inviati NON verranno toccati, ma quelli ancora in coda saranno eliminati e non potranno più essere inviati. L'operazione è irreversibile.`)) {
-      return;
-    }
     setCancelling(true);
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/cancel`, {
@@ -981,11 +984,9 @@ export function CampaignDetailView(): React.JSX.Element {
         throw new Error(errData.message || 'Errore durante l\'annullamento della campagna');
       }
       const data = await res.json();
-      alert(`Campagna annullata. Destinatari rimossi dalla coda: ${data.cancelled}.`);
+      notify.success(`Campagna annullata. Destinatari rimossi dalla coda: ${data.cancelled}.`);
       await fetchCampaignDetail(campaign.id);
       await fetchCampaigns();
-    } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert(errorMessage(err));
     } finally {
       setCancelling(false);
     }
@@ -1028,40 +1029,52 @@ export function CampaignDetailView(): React.JSX.Element {
   // timeout del reverse proxy davanti al backend in produzione.
   const MAX_RESEND_BY_OUTCOME_SIZE = 100;
 
+  // Elenco destinatari del rimando per categoria, calcolato all'armo del bottone
+  // (resendOutcomeWarning) e riusato alla conferma: il numero nell'avviso è
+  // sempre quello davvero agito.
+  //
+  // 'inadDiverted' non è una categoria di classifyChannelOutcome (è un
+  // flag INAD indipendente, vedi getChannelBreakdown) — per questa
+  // categoria l'elenco destinatari si ottiene filtrando lato client
+  // sui destinatari con inadCheck.diverted true, non dal nuovo endpoint
+  // recipients-by-channel-outcome (che copre solo le 5 categorie
+  // primaryOnly/both/appIoOnly/appIoDespitePrimaryFail/neither).
+  //
+  // Il conteggio va calcolato QUI, prima della conferma operatore — il
+  // parametro `count`/`_count` passato dalla JSX è il totale sull'INTERA
+  // campagna (channelBreakdown.*), ma per 'inadDiverted' l'elenco reale
+  // usato sotto è filtrato lato client sulla sola pagina/riga
+  // attualmente caricata in `recipientsPage` (max 50, ed eventualmente
+  // ulteriormente ristretta da un filtro ricerca/stato attivo
+  // sull'operatore) — mostrare il totale campagna nella conferma
+  // prometterebbe un numero diverso da quello davvero agito (fix review
+  // finale #6).
+  const loadResendOutcomeIds = async (campaignId: string, outcome: 'both' | 'inadDiverted'): Promise<string[]> => {
+    if (outcome === 'both') {
+      const res = await apiFetch(`/campaigns/${campaignId}/recipients-by-channel-outcome?outcome=both`);
+      const body = await res.json();
+      return body.recipientIds || [];
+    }
+    return (recipientsPage?.items || [])
+      .filter((r) => r.inadCheck?.diverted)
+      .map((r) => r.id);
+  };
+  const resendOutcomeWarning = (campaignId: string, outcome: 'both' | 'inadDiverted') => {
+    const ids = loadResendOutcomeIds(campaignId, outcome);
+    ids.catch(() => undefined);
+    resendOutcomePending.set(`${campaignId}:${outcome}`, ids);
+    return <ResendOutcomeWarning ids={ids} />;
+  };
   const handleResendByOutcome = async (campaignId: string, outcome: 'both' | 'inadDiverted', _count: number) => {
     setResendingOutcome(outcome);
     try {
-      // 'inadDiverted' non è una categoria di classifyChannelOutcome (è un
-      // flag INAD indipendente, vedi getChannelBreakdown) — per questa
-      // categoria l'elenco destinatari si ottiene filtrando lato client
-      // sui destinatari con inadCheck.diverted true, non dal nuovo endpoint
-      // recipients-by-channel-outcome (che copre solo le 5 categorie
-      // primaryOnly/both/appIoOnly/appIoDespitePrimaryFail/neither).
-      //
-      // Il conteggio va calcolato QUI, prima della conferma operatore — il
-      // parametro `count`/`_count` passato dalla JSX è il totale sull'INTERA
-      // campagna (channelBreakdown.*), ma per 'inadDiverted' l'elenco reale
-      // usato sotto è filtrato lato client sulla sola pagina/riga
-      // attualmente caricata in `recipientsPage` (max 50, ed eventualmente
-      // ulteriormente ristretta da un filtro ricerca/stato attivo
-      // sull'operatore) — mostrare il totale campagna nella conferma
-      // prometterebbe un numero diverso da quello davvero agito (fix review
-      // finale #6).
-      let recipientIds: string[] = [];
-      if (outcome === 'both') {
-        const res = await apiFetch(`/campaigns/${campaignId}/recipients-by-channel-outcome?outcome=both`);
-        const body = await res.json();
-        recipientIds = body.recipientIds || [];
-      } else {
-        recipientIds = (recipientsPage?.items || [])
-          .filter((r) => r.inadCheck?.diverted)
-          .map((r) => r.id);
-      }
+      const key = `${campaignId}:${outcome}`;
+      const pending = resendOutcomePending.get(key);
+      resendOutcomePending.delete(key);
+      const recipientIds = await (pending ?? loadResendOutcomeIds(campaignId, outcome));
       if (recipientIds.length === 0) {
-        alert('Nessun destinatario trovato per questa categoria.');
-        return;
+        throw new ActionError('Nessun destinatario trovato per questa categoria.');
       }
-      if (!confirm(`Rimandare il contenuto corretto a ${recipientIds.length} destinatari? Il canale primario POSTAL/SEND non verrà mai ripetuto.`)) return;
 
       // Il backend cappa a MAX_RESEND_BY_OUTCOME_SIZE per chiamata (costo I/O
       // esterno per-destinatario verso PagoPA, vedi CLAUDE.md sui bulk dietro
@@ -1081,23 +1094,47 @@ export function CampaignDetailView(): React.JSX.Element {
         skipped += results.filter((r) => r.result === 'skipped').length;
         errored += results.filter((r) => r.result === 'error').length;
       }
-      alert(`Rimandati: ${resent}. Saltati: ${skipped}. Errori: ${errored}.`);
-    } catch {
-      alert('Errore durante il resend.');
+      // Conteggi dell'esito: non stanno nella spunta del bottone
+      const resendSummary = `Rimandati: ${resent}. Saltati: ${skipped}. Errori: ${errored}.`;
+      if (errored > 0) notify.error(resendSummary);
+      else notify.info(resendSummary);
+    } catch (err) {
+      rethrowAction(err, 'Errore durante il resend.');
     } finally {
       setResendingOutcome(null);
     }
   };
 
+  const rows = useRowsAnimation(recipientsPage);
+  const handoff = useSkeletonHandoff(loadingCampaignDetail && !campaign);
+  const [recipientsScroller, setRecipientsScroller] = useState<HTMLDivElement | null>(null);
+  useRubberBand(recipientsScroller);
+
   return (
     <>
-      <div>
+      <div className={handoff.className} onAnimationEnd={handoff.onAnimationEnd}>
         {/* Il ritorno all'elenco è il link «Lista Campagne» del titolo in alto. */}
 
         {loadingCampaignDetail && !campaign ? (
-          <div className="text-center py-5">
-            <Loader2 className="icon-spin text-primary mb-2" size={24} />
-            <div>Caricamento dati campagna...</div>
+          <div role="status" aria-label="Caricamento dati campagna">
+            <div className="card shadow-sm mb-3">
+              <div className="card-body">
+                <span className="sk mb-3" style={{ width: '40%', height: 22 }} />
+                <span className="sk mb-2" style={{ width: '70%', height: 14 }} />
+                <span className="sk" style={{ width: '55%', height: 14 }} />
+              </div>
+            </div>
+            <div className="card shadow-sm">
+              <div className="card-body">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="d-flex align-items-center gap-3 py-2">
+                    <span className="sk" style={{ width: '28%', height: 14 }} />
+                    <span className="sk" style={{ width: '18%', height: 14 }} />
+                    <span className="sk ms-auto" style={{ width: 80, height: 18, borderRadius: 9 }} />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         ) : detailError ? (
           <div className="alert alert-danger"><AlertTriangle /> {detailError}</div>
@@ -1259,22 +1296,20 @@ export function CampaignDetailView(): React.JSX.Element {
                             <td className="small">{r.pecOriginale || '—'}</td>
                             <td className="small">{r.pecTrovata || '—'}</td>
                             <td className="text-nowrap">
-                              <button
-                                type="button"
+                              <ActionButton
                                 className="btn btn-sm btn-outline-secondary me-2"
                                 disabled={pecReviewResolving === r.recipientId}
-                                onClick={() => handleResolvePecReview(campaign.id, r.recipientId, false)}
+                                onAction={() => handleResolvePecReview(campaign.id, r.recipientId, false)}
                               >
                                 Mantieni PEC su file
-                              </button>
-                              <button
-                                type="button"
+                              </ActionButton>
+                              <ActionButton
                                 className="btn btn-sm btn-primary"
                                 disabled={pecReviewResolving === r.recipientId}
-                                onClick={() => handleResolvePecReview(campaign.id, r.recipientId, true)}
+                                onAction={() => handleResolvePecReview(campaign.id, r.recipientId, true)}
                               >
                                 Usa PEC trovata
-                              </button>
+                              </ActionButton>
                             </td>
                           </tr>
                         ))}
@@ -1336,16 +1371,17 @@ export function CampaignDetailView(): React.JSX.Element {
                       return (
                         <div className="d-flex align-items-center flex-wrap gap-2">
                         {campaign.status !== 'draft' && campaign.canReadAttachments !== false && (recipientsPage?.total ?? 0) > 0 && (
-                          <button
-                            type="button"
+                          <ConfirmButton
                             className="btn btn-sm btn-outline-primary d-inline-flex align-items-center text-nowrap"
                             disabled={resendStarting}
                             title="Riverifica su ANPR e Registro Imprese i destinatari filtrati e prepara una nuova campagna con gli indirizzi aggiornati e gli stessi documenti"
-                            onClick={() => void handleStartResend()}
+                            confirmLabel="Confermi la riverifica?"
+                            warning={startResendPrompt}
+                            onConfirm={handleStartResend}
                           >
                             {resendStarting ? <Loader2 className="me-1 icon-spin" size={14} /> : <RotateCcw className="me-1" size={14} />}
                             Reinvia filtrati ({recipientsPage?.total ?? 0})
-                          </button>
+                          </ConfirmButton>
                         )}
                         {posteRunning && (
                           <button
@@ -1452,7 +1488,7 @@ export function CampaignDetailView(): React.JSX.Element {
                         <div className="d-flex align-items-center flex-wrap gap-2">
                         <input
                           type="text"
-                          className="form-control form-control-sm"
+                          className="form-control form-control-sm list-search"
                           style={{ flex: '1 1 260px', width: 'auto', maxWidth: 420 }}
                           placeholder="Cerca per nominativo, CF, OCR o raccomandata..."
                           value={recipientsSearch}
@@ -1824,7 +1860,7 @@ export function CampaignDetailView(): React.JSX.Element {
                     const hasCost = (campaignCost?.totalCostCents ?? 0) > 0;
                     return (
                     <>
-                      <div className="table-responsive" style={{ maxHeight: 'max(420px, calc(100vh - 260px))', overflowY: 'auto' }}>
+                      <div ref={setRecipientsScroller} className="table-responsive" style={{ maxHeight: 'max(420px, calc(100vh - 260px))', overflowY: 'auto' }}>
                         <table className="table table-sm table-striped table-hover align-middle mb-0" style={{ fontSize: '0.8rem' }}>
                           <thead className="table-light sticky-top">
                             <tr>
@@ -2028,8 +2064,8 @@ export function CampaignDetailView(): React.JSX.Element {
                                )}
                              </tr>
                           </thead>
-                          <tbody>
-                            {recipientsPage.items.map((r) => {
+                          <tbody key={rows.key} className={rows.className}>
+                            {recipientsPage.items.map((r, rowIdx) => {
                               const downloadCell = ((campaign.channelConfig?.attachments?.length ?? 0) > 0) ? (
                                 <td className="text-center fw-bold">
                                   {r.downloadCount ? (
@@ -2053,7 +2089,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                 </td>
                               ) : null;
                               return (
-                              <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => openNotificationDetail(r.id)}>
+                              <tr key={r.id} style={{ cursor: 'pointer', ...rowStagger(rowIdx) }} onClick={() => openNotificationDetail(r.id)}>
                                 <td>
                                   <div className="fw-bold text-dark">{r.fullName || <span className="text-muted">N/D</span>}</div>
                                   <div className="small text-muted fw-mono">{r.codiceFiscale}</div>
@@ -2754,11 +2790,13 @@ export function CampaignDetailView(): React.JSX.Element {
                             <span className="d-flex align-items-center gap-2">
                               <span className="fw-bold">{channelBreakdown.both}</span>
                               {hasContentCorrection && (
-                                <button className="btn btn-sm btn-link p-0" type="button"
+                                <ConfirmButton className="btn btn-sm btn-link p-0"
                                   disabled={resendingOutcome === 'both'}
-                                  onClick={() => handleResendByOutcome(campaign.id, 'both', channelBreakdown.both)}>
+                                  confirmLabel="Confermi il reinvio?"
+                                  warning={() => resendOutcomeWarning(campaign.id, 'both')}
+                                  onConfirm={() => handleResendByOutcome(campaign.id, 'both', channelBreakdown.both)}>
                                   {resendingOutcome === 'both' ? 'Invio...' : `Rimanda a questi ${channelBreakdown.both}`}
-                                </button>
+                                </ConfirmButton>
                               )}
                             </span>
                           </div>
@@ -2787,11 +2825,13 @@ export function CampaignDetailView(): React.JSX.Element {
                             <span className="d-flex align-items-center gap-2">
                               <span className="fw-bold">{channelBreakdown.inadDiverted}</span>
                               {channelBreakdown.inadDiverted > 0 && hasContentCorrection && (
-                                <button className="btn btn-sm btn-link p-0" type="button"
+                                <ConfirmButton className="btn btn-sm btn-link p-0"
                                   disabled={resendingOutcome === 'inadDiverted'}
-                                  onClick={() => handleResendByOutcome(campaign.id, 'inadDiverted', channelBreakdown.inadDiverted)}>
+                                  confirmLabel="Confermi il reinvio?"
+                                  warning={() => resendOutcomeWarning(campaign.id, 'inadDiverted')}
+                                  onConfirm={() => handleResendByOutcome(campaign.id, 'inadDiverted', channelBreakdown.inadDiverted)}>
                                   {resendingOutcome === 'inadDiverted' ? 'Invio...' : `Rimanda a questi ${channelBreakdown.inadDiverted}`}
-                                </button>
+                                </ConfirmButton>
                               )}
                             </span>
                           </div>
@@ -2810,16 +2850,18 @@ export function CampaignDetailView(): React.JSX.Element {
                       </h4>
                       {failureGroups.length > 1 && (
                         <div className="mb-2">
-                          <button
+                          <ConfirmButton
                             className="btn btn-sm btn-primary"
                             disabled={retryingGroup !== null}
-                            onClick={() => handleRetryGroup(null)}
+                            confirmLabel="Confermi la rimessa in coda?"
+                            warning={() => retryGroupPrompt(null)}
+                            onConfirm={() => handleRetryGroup(null)}
                           >
                             <RotateCw className="me-1" />
                             {retryingGroup === RETRY_ALL_FAILED_KEY
                               ? 'Rimetto in coda...'
                               : `Rimetti in coda tutti i falliti (${failureGroups.reduce((sum, g) => sum + g.count, 0)})`}
-                          </button>
+                          </ConfirmButton>
                         </div>
                       )}
                       <div className="table-responsive" style={{ maxHeight: 300, overflowY: 'auto' }}>
@@ -2836,14 +2878,16 @@ export function CampaignDetailView(): React.JSX.Element {
                                 <td className="text-break small text-danger">{g.errorMessage}</td>
                                 <td className="text-end fw-bold small">{g.count}</td>
                                 <td className="text-end">
-                                  <button
+                                  <ConfirmButton
                                     className="btn btn-sm btn-outline-primary"
                                     disabled={retryingGroup !== null}
-                                    onClick={() => handleRetryGroup(g)}
+                                    confirmLabel="Confermi la rimessa in coda?"
+                                    warning={() => retryGroupPrompt(g)}
+                                    onConfirm={() => handleRetryGroup(g)}
                                   >
                                     <RotateCw className="me-1" />
                                     {retryingGroup === g.errorMessage ? 'Rimetto in coda...' : 'Rimetti in coda tutti'}
-                                  </button>
+                                  </ConfirmButton>
                                 </td>
                               </tr>
                             ))}
@@ -2876,30 +2920,35 @@ export function CampaignDetailView(): React.JSX.Element {
 
                   <div className="mt-4 border-top pt-3">
                     {campaign.status === 'draft' && (
-                      <button
-                        className="btn btn-success w-100 py-2 fw-semibold"
+                      <ConfirmButton
+                        className="btn btn-success w-100 py-2 fw-semibold act-launch"
                         disabled={campaign.totalRecipients === 0 || launching}
-                        onClick={handleLaunchCampaign}
+                        confirmLabel="Confermi il lancio?"
+                        warning={() => `Sei sicuro di voler lanciare la campagna "${campaign.name}"? L'invio ai destinatari avverrà asincronamente.`}
+                        onConfirm={handleLaunchCampaign}
+                        successToast="Campagna lanciata con successo!"
                       >
                         {launching ? (
                           <><Loader2 className="icon-spin me-2" />Lancio in corso...</>
                         ) : (
                           <><Rocket className="me-2" />Lancia Campagna</>
                         )}
-                      </button>
+                      </ConfirmButton>
                     )}
                     {campaign.status === 'queued' && (role === 'admin' || campaign.createdBy === username) && (
-                      <button
+                      <ConfirmButton
                         className="btn btn-outline-danger w-100 py-2 fw-semibold"
                         disabled={cancelling}
-                        onClick={handleCancelCampaign}
+                        confirmLabel="Confermi l'annullo?"
+                        warning={cancelCampaignPrompt}
+                        onConfirm={handleCancelCampaign}
                       >
                         {cancelling ? (
                           <><Loader2 className="icon-spin me-2" />Annullamento in corso...</>
                         ) : (
                           <><Ban className="me-2" />Annulla Campagna</>
                         )}
-                      </button>
+                      </ConfirmButton>
                     )}
                     {campaign.status === 'checking_inad' && (
                       <div className="alert alert-info border border-info rounded p-3 mb-3">
@@ -2919,16 +2968,22 @@ export function CampaignDetailView(): React.JSX.Element {
                               <RefreshCw className={loadingInadStatus ? 'icon-spin' : ''} size={14} />
                               Aggiorna stato live
                             </button>
-                            <button className="btn btn-sm btn-outline-secondary" onClick={() => handleRetryInadCheck(campaign.id)}>
+                            <ActionButton className="btn btn-sm btn-outline-secondary" onAction={() => handleRetryInadCheck(campaign.id)}>
                               Riprova verifica
-                            </button>
-                            <button className="btn btn-sm btn-outline-warning" onClick={() => handleSkipInadCheck(campaign.id)}>
+                            </ActionButton>
+                            <ConfirmButton className="btn btn-sm btn-outline-warning"
+                              confirmLabel="Confermi il salto della verifica?"
+                              warning="Saltare la verifica INAD e procedere con i canali configurati?"
+                              onConfirm={() => handleSkipInadCheck(campaign.id)}>
                               Salta verifica e procedi
-                            </button>
+                            </ConfirmButton>
                             {(role === 'admin' || campaign.createdBy === username) && (
-                              <button className="btn btn-sm btn-outline-danger" disabled={cancelling} onClick={handleCancelCampaign}>
+                              <ConfirmButton className="btn btn-sm btn-outline-danger" disabled={cancelling}
+                                confirmLabel="Confermi l'annullo?"
+                                warning={cancelCampaignPrompt}
+                                onConfirm={handleCancelCampaign}>
                                 Annulla campagna
-                              </button>
+                              </ConfirmButton>
                             )}
                           </div>
                         </div>
@@ -2992,14 +3047,16 @@ export function CampaignDetailView(): React.JSX.Element {
                       </div>
                     )}
                     {(role === 'admin' || campaign.createdBy === username) && (
-                      <button
+                      <ConfirmButton
                         className="btn btn-outline-danger w-100 py-2 fw-semibold mt-2"
                         disabled={campaignDeleteLocked(campaign)}
                         title={campaignDeleteLocked(campaign) ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : undefined}
-                        onClick={() => handleDeleteCampaign({ apiFetch, fetchCampaigns, navigate, selectedCampaignId }, campaign.id, campaign.name, campaign.status)}
+                        confirmLabel="Confermi l'eliminazione?"
+                        warning={() => deleteCampaignPrompt(campaign.name, campaign.status)}
+                        onConfirm={() => handleDeleteCampaign({ apiFetch, fetchCampaigns, navigate, selectedCampaignId }, campaign.id)}
                       >
                         <Trash2 className="me-2" />Elimina Campagna
-                      </button>
+                      </ConfirmButton>
                     )}
                   </div>
                 </div>

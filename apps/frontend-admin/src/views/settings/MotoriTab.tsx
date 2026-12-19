@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Truck, Clock, Loader2, Pause, Check, AlertTriangle, List, Search, RefreshCw, Play } from 'lucide-react';
 import { getChannelMeta } from '../../data/channels';
 import { errorMessage } from '../../error-message';
+import { notify } from '../../notify';
 import { useApp } from '../../app-context';
 
 /** Scheda Motori di Invio: stato code BullMQ, pausa/ripresa, job e log. */
@@ -66,7 +67,7 @@ export function MotoriTab() {
         throw new Error(data.message || 'Errore controllo job orfani');
       }
       await fetchEngines();
-      alert(
+      notify.success(
         data.repaired > 0
           ? `Controllati ${data.checked} attempt in coda: riparati ${data.repaired} job orfani (job BullMQ mancante, es. perso su riavvio Redis). Il motore riprenderà a processarli.`
           : `Controllati ${data.checked} attempt in coda: nessun job orfano trovato.`,
@@ -146,9 +147,14 @@ export function MotoriTab() {
       )}
 
       {loadingEngines && engines.length === 0 ? (
-        <div className="text-center py-5 text-muted">
-          <Loader2 className="icon-spin mb-3" size={24} />
-          <div>Caricamento stato motori...</div>
+        <div className="d-flex flex-column gap-3" role="status" aria-label="Caricamento stato motori">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="card shadow-sm"><div className="card-body d-flex align-items-center gap-3">
+              <span className="sk" style={{ width: 36, height: 28 }} />
+              <span className="sk" style={{ width: '30%', height: 16 }} />
+              <span className="sk ms-auto" style={{ width: 90, height: 20, borderRadius: 10 }} />
+            </div></div>
+          ))}
         </div>
       ) : (
         <div className="d-flex flex-column gap-3">

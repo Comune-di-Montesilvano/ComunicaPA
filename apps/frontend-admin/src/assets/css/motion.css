@@ -1,0 +1,726 @@
+/* ============================================================================
+   ComunicaPA — Backoffice operatori: animazioni e micro-interazioni
+   Importato per ultimo (main.tsx). Token in tokens.css (--motion-*, --ease-*).
+   Si anima solo transform/opacity (e backdrop-filter sugli overlay); tutto si
+   spegne con prefers-reduced-motion (unico blocco, in fondo).
+   ============================================================================ */
+
+/* ---------- Keyframes ---------- */
+@keyframes mo-shake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-6px); }
+  40%      { transform: translateX(5px); }
+  60%      { transform: translateX(-4px); }
+  80%      { transform: translateX(2px); }
+}
+@keyframes mo-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes mo-draw {
+  from { stroke-dashoffset: 24; }
+  to   { stroke-dashoffset: 0; }
+}
+@keyframes mo-pop {
+  0%   { transform: scale(.6); opacity: 0; }
+  60%  { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes mo-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mo-slide-in-right {
+  from { transform: translateX(24px); opacity: 0; }
+  to   { transform: none;             opacity: 1; }
+}
+/* Cambio pagina nelle liste: la riga entra dal lato da cui si arriva */
+@keyframes mo-row-next {
+  from { transform: translateX(24px); opacity: 0; }
+  to   { transform: none;             opacity: 1; }
+}
+@keyframes mo-row-prev {
+  from { transform: translateX(-24px); opacity: 0; }
+  to   { transform: none;              opacity: 1; }
+}
+@keyframes mo-shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+
+/* ---------- Pulsanti: pressione e rilascio a molla ---------- */
+/* Solo transform: nessuno spostamento di layout. Disabilitati: nessun effetto. */
+.btn {
+  transition: transform 420ms var(--ease-spring);
+}
+.btn:active:not(:disabled):not(.disabled) {
+  transform: scale(.94);
+  transition-duration: 80ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* ---------- ActionButton / ConfirmButton ---------- */
+.act-btn { position: relative; overflow: hidden; }
+.act-lbl { display: inline-block; }
+.act-btn.is-busy .act-lbl,
+.act-btn.is-done .act-lbl { opacity: 0; }
+.act-btn.is-busy { cursor: progress; }
+
+.act-spin {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 18px; height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mo-spin .7s linear infinite;
+}
+/* !important: l'esito vince sui colori di hover/focus delle varianti (outline, compat) */
+.act-btn.is-done,
+.act-btn.is-done:hover,
+.act-btn.is-done:focus {
+  background: var(--ms-success, #008758) !important;
+  border-color: var(--ms-success, #008758) !important;
+  color: #fff !important;
+}
+.act-check {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 22px; height: 22px;
+  margin: -11px 0 0 -11px;
+}
+.act-check path {
+  stroke: #fff; stroke-width: 3; fill: none;
+  stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 24; stroke-dashoffset: 24;
+  animation: mo-draw var(--motion-enter) var(--ease-out) forwards;
+}
+.act-btn.is-error { animation: mo-shake .4s; }
+
+/* Armato: sfondo di pericolo, etichetta che cambia, barra che si riempie in --arm-delay */
+.act-btn.is-armed,
+.act-btn.is-armed:hover,
+.act-btn.is-armed:focus {
+  background: var(--ms-danger, #D9364F) !important;
+  border-color: var(--ms-danger, #D9364F) !important;
+  color: #fff !important;
+}
+.act-btn.is-armed .act-lbl { animation: mo-fade-up var(--motion-base) var(--ease-out); }
+.act-btn.is-armed::after {
+  content: "";
+  position: absolute; left: 0; top: 0;
+  width: 100%; height: 100%;
+  background: rgba(255, 255, 255, .22);
+  transform-origin: left;
+  animation: mo-arm-fill var(--arm-delay) linear forwards;
+  pointer-events: none;
+}
+.act-btn.is-armed:not(.is-ready) { cursor: wait; }
+/* Pronto: piccolo "pop", poi una barra sottile che si svuota in --arm-timeout */
+.act-btn.is-armed.is-ready { animation: mo-ready-pop var(--motion-enter) var(--ease-spring); }
+.act-btn.is-armed.is-ready::after {
+  top: auto; bottom: 0; height: 3px;
+  background: rgba(0, 0, 0, .18);
+  animation: mo-arm-drain var(--arm-timeout) linear forwards;
+}
+@keyframes mo-arm-fill  { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes mo-arm-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes mo-ready-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+/* Portale su body, posizionato da ConfirmButton (top/left inline). z-index sopra
+   le modali (9999) e i toast (10000): vive al massimo 5 s ed è legato al clic. */
+.confirm-warning {
+  position: fixed;
+  top: 0; left: 0;
+  z-index: 10001;
+  /* Larghezza dal contenuto, non dallo spazio a destra di left: il riposizionamento non la cambia */
+  width: max-content;
+  min-width: min(260px, calc(100vw - 16px));
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 8px 12px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .15);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: pre-line; /* i testi delle conferme hanno a capo (\n\n) */
+  text-align: left;
+  color: var(--ms-danger, #D9364F);
+  animation: mo-fade-up var(--motion-base) var(--ease-out);
+}
+
+/* ---------- Skeleton di caricamento ---------- */
+.sk {
+  display: block;
+  min-height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef2f7 0%, #f8fafc 50%, #eef2f7 100%);
+  background-size: 200% 100%;
+  animation: mo-shimmer 1.4s linear infinite;
+}
+
+/* ---------- Cambio pagina nelle tabelle (use-rows-animation) ---------- */
+.rows-next > tr,
+.rows-prev > tr {
+  animation: var(--row-anim) var(--motion-base) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+.rows-next > tr { --row-anim: mo-row-next; }
+.rows-prev > tr { --row-anim: mo-row-prev; }
+
+/* ---------- Dal scheletro al contenuto (solo primo caricamento) ---------- */
+.sk-in { animation: mo-fade-up var(--motion-base) var(--ease-out); }
+
+/* ---------- Rimbalzo elastico a fine scorrimento (use-rubber-band) ---------- */
+.rb-active > *,
+.rb-release > * { transform: translateY(var(--rb, 0px)); }
+.rb-release > * { transition: transform 480ms var(--ease-spring); }
+
+/* ---------- Avvisi nell'angolo (notify / ToastHost) ---------- */
+.toast-stack {
+  position: fixed; right: 20px; bottom: 20px; z-index: 10000;
+  display: flex; flex-direction: column; gap: 10px;
+  width: min(360px, calc(100vw - 32px)); pointer-events: none;
+}
+.toast-item {
+  pointer-events: auto; display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px; background: #fff; color: var(--ms-ink, #17324D);
+  border: 1px solid rgba(23, 50, 77, .12); border-left: 4px solid var(--ms-ink-soft, #425A76);
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(23, 50, 77, .18);
+  font-size: 14px; line-height: 1.4;
+  animation: mo-toast-in var(--motion-enter) var(--ease-spring);
+}
+.toast-item.is-leaving { animation: mo-toast-out var(--motion-base) var(--ease-out) forwards; pointer-events: none; }
+.toast-error   { border-color: var(--ms-danger); border-left-color: var(--ms-danger); }
+.toast-error .toast-icon { color: var(--ms-danger); }
+.toast-success { border-left-color: var(--ms-success); }
+.toast-success .toast-icon { color: var(--ms-success); }
+.toast-icon { flex: none; margin-top: 1px; }
+.toast-text { flex: 1; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.toast-close {
+  flex: none; border: 0; background: none; padding: 2px; border-radius: 6px;
+  color: var(--ms-ink-soft, #425A76); cursor: pointer; line-height: 0;
+}
+.toast-close:hover { background: rgba(23, 50, 77, .08); }
+@keyframes mo-toast-in  { from { transform: translateX(110%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mo-toast-out { from { transform: none; opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
+
+/* ---------- Finestre (ModalShell) ---------- */
+/* Sfondo unico sfocato su ::before (il click sul pseudo-elemento ha come target
+   .mshell: useBackdropClose funziona); la finestra sopra, position: relative. */
+.mshell {
+  position: fixed;
+  inset: 0;
+  z-index: 2000; /* sotto avvisi (10000) e avvertimento armato (10001) */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mshell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, .28);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: mo-overlay-in var(--motion-base) var(--ease-out) both;
+}
+.mshell.is-closing { pointer-events: none; }
+.mshell.is-closing::before { animation: mo-overlay-out var(--motion-base) var(--ease-out) forwards; }
+
+/* Finestra: cresce dal punto del clic (transform-origin impostato da ModalShell,
+   centro se aperta da tastiera) e torna lì all'uscita. Alta al massimo quanto la
+   finestra del browser meno i margini: scorre il corpo, intestazione e piede restano. */
+.mshell-dialog {
+  position: relative;
+  outline: none;
+  margin: 1.5rem auto;
+  animation: mo-modal-in var(--motion-enter) var(--ease-spring) both;
+}
+.mshell.is-closing .mshell-dialog { animation: mo-modal-out var(--motion-base) var(--ease-out) forwards; }
+.mshell-md { width: min(640px, calc(100% - 2rem)); }
+.mshell-lg { width: min(960px, calc(100% - 2rem)); }
+.mshell-xl { width: min(1140px, calc(100% - 2rem)); }
+.mshell-dialog > .modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 3rem);
+  border: 1px solid var(--bo-border, #e2e7ee);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, .22);
+}
+.mshell-dialog > .modal-content > .modal-header,
+.mshell-dialog > .modal-content > .modal-footer { flex: none; }
+.mshell-dialog > .modal-content > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Percorso della notifica: le voci entrano in sequenza, 50 ms l'una */
+.mshell .nd-timeline > li { animation: mo-fade-up var(--motion-base) var(--ease-out) backwards; }
+.mshell .nd-timeline > li:nth-child(2)  { animation-delay: 50ms; }
+.mshell .nd-timeline > li:nth-child(3)  { animation-delay: 100ms; }
+.mshell .nd-timeline > li:nth-child(4)  { animation-delay: 150ms; }
+.mshell .nd-timeline > li:nth-child(5)  { animation-delay: 200ms; }
+.mshell .nd-timeline > li:nth-child(6)  { animation-delay: 250ms; }
+.mshell .nd-timeline > li:nth-child(7)  { animation-delay: 300ms; }
+.mshell .nd-timeline > li:nth-child(8)  { animation-delay: 350ms; }
+.mshell .nd-timeline > li:nth-child(9)  { animation-delay: 400ms; }
+.mshell .nd-timeline > li:nth-child(n+10) { animation-delay: 450ms; }
+
+@keyframes mo-overlay-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mo-overlay-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes mo-modal-in  { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes mo-modal-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.6); } }
+
+/* ---------- Transizioni tra viste e tra step del wizard (View Transitions) ---------- */
+/* Pagina: la vista vecchia sfuma salendo di 6px, la nuova entra salendo di 10px.
+   Topbar, sidebar e avvisi hanno un nome proprio: restano sopra la pagina durante
+   la transizione (fissi, altrimenti la pagina catturata li coprirebbe). */
+.bo-content-inner { view-transition-name: bo-page; }
+.bo-topbar { view-transition-name: bo-topbar; }
+.bo-sidebar { view-transition-name: bo-sidebar; }
+.toast-stack { view-transition-name: bo-toasts; }
+.bo-nav-pill { view-transition-name: bo-nav-pill; }
+
+html.vt-page::view-transition-old(bo-page) {
+  animation: mo-page-out var(--motion-base) var(--ease-out) both;
+}
+html.vt-page::view-transition-new(bo-page) {
+  animation: mo-page-in var(--motion-enter) var(--ease-out) both;
+}
+::view-transition-group(bo-nav-pill) {
+  animation-duration: var(--motion-enter);
+  animation-timing-function: var(--ease-spring);
+}
+@keyframes mo-page-out { to   { opacity: 0; transform: translateY(-6px); } }
+@keyframes mo-page-in  { from { opacity: 0; transform: translateY(10px); } }
+
+/* Wizard: il corpo dello step scorre di ±30px secondo la direzione. Nel cambio
+   di pagina torna parte della pagina (senza nome: scorrerebbe per conto suo). */
+.wiz-step-body { view-transition-name: bo-wiz-step; }
+html.vt-page .wiz-step-body { view-transition-name: none; }
+
+html.vt-wiz-forward::view-transition-old(bo-wiz-step) { animation: mo-wiz-out-fwd var(--motion-base) var(--ease-out) both; }
+html.vt-wiz-forward::view-transition-new(bo-wiz-step) { animation: mo-wiz-in-fwd var(--motion-enter) var(--ease-out) both; }
+html.vt-wiz-back::view-transition-old(bo-wiz-step)    { animation: mo-wiz-out-back var(--motion-base) var(--ease-out) both; }
+html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-back var(--motion-enter) var(--ease-out) both; }
+@keyframes mo-wiz-out-fwd  { to   { opacity: 0; transform: translateX(-30px); } }
+@keyframes mo-wiz-in-fwd   { from { opacity: 0; transform: translateX(30px); } }
+@keyframes mo-wiz-out-back { to   { opacity: 0; transform: translateX(30px); } }
+@keyframes mo-wiz-in-back  { from { opacity: 0; transform: translateX(-30px); } }
+
+/* Barra degli step: il filo sotto ogni passo si riempie (scaleX) da sinistra */
+.wiz-steps-item { position: relative; }
+.wiz-steps-item::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 3px; /* copre il bordo di 1px dell'item: una sola linea, angoli vivi come il bordo */
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--motion-enter) var(--ease-out);
+}
+.wiz-steps-item.is-done::after,
+.wiz-steps-item.is-current::after { transform: scaleX(1); }
+
+/* Bottoni di navigazione del wizard: sempre visibili in fondo alla finestra mentre
+   si scorre lo step (sticky), flottanti, senza barra di sfondo. */
+.wiz-navbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20; /* sopra il contenuto dello step, sotto topbar (1030) e finestre (2000) */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 1.5rem 0 0;
+  padding: .75rem 0;
+  /* Niente barra: solo i bottoni, flottanti sul contenuto (il clic tra i bottoni passa sotto) */
+  pointer-events: none;
+  animation: mo-fade-up var(--motion-base) var(--ease-out);
+  /* Nome proprio: nei cambi di step resta ferma (dissolvenza), non scorre col corpo */
+  view-transition-name: bo-wiz-nav;
+}
+html.vt-page .wiz-navbar { view-transition-name: none; }
+.wiz-navbar-group { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* Gli avvisi nell'angolo salgono sopra la barra: non coprono "Avanti" */
+/* --bottom-bar-h: altezza misurata della barra (useBottomBarOffset, ResizeObserver) */
+body:has(.wiz-navbar, .set-savebar) .toast-stack { bottom: calc(var(--bottom-bar-h, 64px) + 20px); }
+
+/* ---------- Pagina: un solo rimbalzo ---------- */
+/* Il rimbalzo elastico è di use-rubber-band: quello nativo (touch, Safari) si spegne,
+   altrimenti i due si sommano. */
+html, body { overscroll-behavior-y: none; }
+
+/* ---------- Successo con impulso (ActionButton / ConfirmButton) ---------- */
+/* Con la spunta, un anello verde si allarga e svanisce intorno al bottone. */
+.act-btn.is-done { animation: mo-pulse-ring 600ms var(--ease-out); }
+@keyframes mo-pulse-ring {
+  from { box-shadow: 0 0 0 0 rgba(0, 135, 88, .45); }
+  to   { box-shadow: 0 0 0 10px rgba(0, 135, 88, 0); }
+}
+
+/* ---------- Rincorsa sui bottoni di invio e lancio ---------- */
+/* Premendo, l'icona arretra di 3px; al rilascio scatta avanti (molla con sovraelongazione). */
+.act-launch .act-lbl > svg:first-child,
+.act-launch > svg:first-child { transition: transform 420ms var(--ease-spring); }
+.act-launch:active:not(:disabled) .act-lbl > svg:first-child,
+.act-launch:active:not(:disabled) > svg:first-child {
+  transform: translateX(-3px);
+  transition-duration: 90ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* ---------- Icone che si scambiano (IconSwap: copia → copiato) ---------- */
+.icon-swap { display: inline-grid; vertical-align: middle; line-height: 0; }
+.icon-swap > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    filter var(--motion-base) var(--ease-out),
+    transform var(--motion-enter) var(--ease-spring);
+}
+.icon-swap > span:last-child,
+.icon-swap.is-swapped > span:first-child { opacity: 0; filter: blur(4px); transform: scale(.4); }
+.icon-swap.is-swapped > span:last-child { opacity: 1; filter: none; transform: none; }
+
+/* ---------- Grafici delle Statistiche: rivelati a tendina al primo disegno ---------- */
+/* backwards: finita l'animazione il ritaglio sparisce (il tooltip può uscire dal grafico) */
+.stx-card .recharts-wrapper { animation: mo-reveal 500ms var(--ease-out) backwards; }
+@keyframes mo-reveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+
+/* ---------- Bersagli: area cliccabile di almeno 36×36 ---------- */
+/* × delle finestre: 36px, croce centrata; il margine negativo non alza l'intestazione */
+.mshell .btn-close {
+  width: 36px; height: 36px;
+  margin: -4px -6px -4px auto;
+  border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.mshell .btn-close:hover { background: rgba(23, 50, 77, .08); }
+.mshell .btn-close:not(:has(svg))::before,
+.mshell .btn-close:not(:has(svg))::after { top: 17px; left: 11px; }
+.mshell .btn-close:has(svg)::before,
+.mshell .btn-close:has(svg)::after { content: none; }
+/* Bottoni a sola icona nelle righe (btn-link p-0): area estesa invisibile, il layout non cambia */
+.hit-36 { position: relative; }
+.hit-36::after {
+  content: "";
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 36px; height: 36px;
+  transform: translate(-50%, -50%);
+}
+
+/* ---------- Interruttori (form-switch): schiaccia e allunga ---------- */
+/* Pomello disegnato come sfondo dell'input (gradiente radiale), niente pseudo-elementi
+   sull'<input>: funziona in ogni motore. Scorre a molla (background-position); mentre
+   si preme si allarga in un'ellisse (background-size), verso il lato di arrivo. */
+.form-switch .form-check-input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 2.25rem; height: 1.25rem;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid #b7c2cf;
+  background-color: #e6ebf1;
+  background-image: radial-gradient(closest-side, #fff 76%, rgba(15, 23, 42, .28) 84%, rgba(15, 23, 42, 0) 96%);
+  background-repeat: no-repeat;
+  background-size: calc(1.25rem - 2px) calc(1.25rem - 2px);
+  background-position: left center;
+  cursor: pointer;
+  transition:
+    background-position 360ms var(--ease-spring),
+    background-size 360ms var(--ease-spring),
+    background-color var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out);
+}
+.form-switch .form-check-input:checked {
+  background-color: var(--brand-primary, #0066cc);
+  border-color: var(--brand-primary, #0066cc);
+  background-position: right center;
+}
+.form-switch .form-check-input:active:not(:disabled) {
+  background-size: calc(1.25rem + 4px) calc(1.25rem - 2px);
+  transition-duration: 120ms, 120ms, var(--motion-base), var(--motion-base);
+}
+.form-switch .form-check-input:focus-visible { outline: 2px solid var(--brand-primary, #0066cc); outline-offset: 2px; }
+.form-switch .form-check-input:disabled { opacity: .5; cursor: default; }
+/* Colori forzati (contrasto elevato): il gradiente perderebbe i colori, pomello con colori di sistema */
+@media (forced-colors: active) {
+  .form-switch .form-check-input { forced-color-adjust: none; border-color: ButtonText; background-color: Canvas; background-image: radial-gradient(closest-side, ButtonText 76%, transparent 84%); }
+  .form-switch .form-check-input:checked { background-color: Highlight; border-color: Highlight; background-image: radial-gradient(closest-side, HighlightText 76%, transparent 84%); }
+}
+
+/* ---------- Linguetta che scivola (useSlidingIndicator) ---------- */
+/* L'indicatore sta sotto le voci (z-index -1 nel contesto isolato del contenitore):
+   le voci inattive dipingono il loro sfondo su ::before, sempre sotto l'indicatore. */
+.slide-host { position: relative; isolation: isolate; }
+.slide-ind {
+  position: absolute;
+  top: 0; left: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+}
+.slide-ind[data-placed] {
+  transition:
+    transform var(--motion-enter) var(--ease-in-out),
+    width var(--motion-enter) var(--ease-in-out),
+    height var(--motion-enter) var(--ease-in-out),
+    opacity var(--motion-base) var(--ease-out);
+}
+/* Impostazioni: sfondo tenue e filo a sinistra seguono la voce */
+.imp-nav .slide-ind {
+  background: rgba(0, 102, 204, 0.08);
+  border-left: 3px solid var(--bo-accent);
+}
+/* Voci trasparenti (come voleva bg-transparent, che qui non esiste: restava il grigio
+   del bottone di sistema, che copriva l'indicatore mentre passa) */
+.imp-nav.slide-host .nav-link { background: transparent; }
+.imp-nav.slide-host .nav-link.active { background: transparent; border-left-color: transparent; }
+/* Statistiche: periodo rapido (pillole) e Migliori/Peggiori */
+.stx-presets .slide-ind,
+.stx-tabs .slide-ind { background: var(--bo-accent, #17324d); }
+.stx-presets .slide-ind { border-radius: 999px; }
+.stx-presets.slide-host .stx-chip { position: relative; background: transparent; transition: color var(--motion-enter) var(--ease-in-out); }
+.stx-presets.slide-host .stx-chip::before {
+  content: "";
+  position: absolute; inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--stx-soft);
+}
+.stx-presets.slide-host .stx-chip.is-active { border-color: transparent; }
+.stx-presets.slide-host .stx-chip.is-active::before { content: none; }
+.stx-tabs.slide-host { background: var(--stx-surface); }
+.stx-tabs.slide-host button { background: transparent; transition: color var(--motion-enter) var(--ease-in-out); }
+
+/* ---------- Menu: si aprono dal bottone (scala .95 → 1, 180 ms) ---------- */
+/* Proprietà `scale` separata: non tocca il transform di posizionamento (es. translateX(-50%)) */
+.cd-menu-list, .ss-menu, .nd-perf-pop { animation: mo-menu-in 180ms var(--ease-out); }
+.cd-menu-list { transform-origin: top right; }
+.ss-menu { transform-origin: top left; }
+.nd-perf-pop { transform-origin: top center; }
+.nd-perf-pop-first .nd-perf-pop { transform-origin: top left; }
+.nd-perf-pop-last .nd-perf-pop { transform-origin: top right; }
+@keyframes mo-menu-in {
+  from { opacity: 0; scale: .95; }
+  to   { opacity: 1; scale: 1; }
+}
+
+/* ---------- Ricerca nelle liste: si allarga un po' col focus ---------- */
+/* Scala uniforme dal bordo sinistro (niente spostamento di layout) */
+.list-search {
+  transform-origin: left center;
+  transition: transform var(--motion-enter) var(--ease-spring);
+}
+.list-search:focus-within { transform: scale(1.025); }
+/* Input seguito da un bottone nella stessa riga (destinatari): scala minore, non lo tocca */
+input.list-search:focus-within { transform: scale(1.012); }
+
+/* ---------- Bottone che diventa barra di avanzamento (classe btn-progress, --p 0-1) ---------- */
+.btn-progress { position: relative; overflow: hidden; isolation: isolate; font-variant-numeric: tabular-nums; }
+.btn-progress::before {
+  content: "";
+  position: absolute; inset: 0;
+  z-index: -1;
+  background: rgba(255, 255, 255, .28);
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
+  transition: transform var(--motion-base) var(--ease-out);
+}
+.btn-outline-primary.btn-progress::before,
+.btn-outline-warning.btn-progress::before,
+.btn-outline-secondary.btn-progress::before { background: rgba(23, 50, 77, .14); }
+.btn-progress .btn-progress-lbl { animation: mo-fade-up var(--motion-base) var(--ease-out); }
+
+/* ---------- Finestre: il contenuto si assesta 60 ms dopo il contenitore ---------- */
+.mshell-dialog > .modal-content > * { animation: mo-fade-up var(--motion-base) var(--ease-out) 60ms backwards; }
+.mshell.is-closing .mshell-dialog > .modal-content > * { animation: none; }
+
+/* ---------- Salva impostazioni: bottone fisso in fondo (come quelli del wizard) ---------- */
+.set-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 1.5rem 0 0;
+  padding: .75rem 0;
+  pointer-events: none;
+}
+/* Solo i bottoni ricevono il clic e fluttuano: ombra e fondo pieno anche per gli outline */
+.wiz-navbar .btn,
+.set-savebar .btn {
+  pointer-events: auto;
+  box-shadow: 0 6px 18px rgba(23, 50, 77, .18), 0 1px 3px rgba(23, 50, 77, .12);
+}
+/* Non negli stati di esito/conferma: lì comandano i colori di .act-btn (spunta bianca su verde) */
+/* Solo a riposo: al passaggio del mouse resta il colore di hover della variante */
+.wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active),
+.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active) { background-color: #fff; }
+
+/* ---------- Caselle di spunta (non gli interruttori) ---------- */
+/* Quadrato arrotondato nei colori del Comune; spuntata: fondo pieno e segno bianco che
+   "scatta" (background-size con molla). Indeterminata: trattino. */
+input[type="checkbox"]:not(.form-switch *) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  vertical-align: -.2em;
+  border: 1.5px solid #8A97A8;
+  border-radius: .3rem;
+  background-color: #fff;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0 0;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    background-size var(--motion-base) var(--ease-spring),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+input[type="checkbox"]:not(.form-switch *):hover:not(:disabled) { border-color: var(--brand-primary, #0066cc); box-shadow: 0 0 0 3px rgba(0, 102, 204, .12); }
+input[type="checkbox"]:not(.form-switch *):checked,
+input[type="checkbox"]:not(.form-switch *):indeterminate {
+  border-color: var(--brand-primary, #0066cc);
+  background-color: var(--brand-primary, #0066cc);
+  background-size: 78% 78%;
+}
+input[type="checkbox"]:not(.form-switch *):checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:not(.form-switch *):indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:not(.form-switch *):active:not(:disabled) { transform: scale(.9); }
+input[type="checkbox"]:not(.form-switch *):focus-visible { outline: 2px solid var(--brand-primary, #0066cc); outline-offset: 2px; }
+input[type="checkbox"]:not(.form-switch *):disabled { opacity: .5; cursor: default; }
+/* Etichette: un po' d'aria tra casella e testo */
+.form-check:has(> input[type="checkbox"]) { display: flex; align-items: flex-start; gap: .55rem; }
+.form-check:has(> input[type="checkbox"]) > input[type="checkbox"] { margin-top: .15em; }
+@media (forced-colors: active) {
+  /* Colori di sistema: torna la casella nativa, sempre leggibile */
+  input[type="checkbox"]:not(.form-switch *) { appearance: auto; -webkit-appearance: auto; background-image: none; }
+}
+
+/* ---------- Select ---------- */
+/* Chiusa: stessa resa dei campi di testo, freccia sottile disegnata da noi (non quella
+   del sistema). I !important battono background:#fff !important di no-bootstrap-compat. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.25rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%235B6675' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right .7rem center !important;
+  background-size: 14px 14px !important;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+}
+select:not([multiple]):not([size]):hover:not(:disabled) { border-color: var(--bo-accent, #0066cc) !important; }
+select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
+
+/* Aperta: dove il browser lo consente (select personalizzabile, Chrome/Edge recenti) la
+   tendina è nostra: angoli, ombra, voce evidenziata, ingresso con scala dall'alto.
+   Altrove resta la tendina di sistema. */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+  select:not([multiple]):not([size]) { display: flex !important; align-items: center; }
+  select:not([multiple]):not([size])::picker-icon { display: none; }
+  select:not([multiple]):not([size])::picker(select) {
+    border: 1px solid var(--bo-border, #e2e7ee);
+    border-radius: var(--bo-radius-sm, .375rem);
+    padding: 4px;
+    margin-top: 4px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .08);
+    max-height: min(320px, 60vh);
+    transform-origin: top center;
+    opacity: 0;
+    scale: .96;
+    transition: opacity var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out),
+      overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete;
+  }
+  select:not([multiple]):not([size]):open::picker(select) { opacity: 1; scale: 1; }
+  @starting-style {
+    select:not([multiple]):not([size]):open::picker(select) { opacity: 0; scale: .96; }
+  }
+  select:not([multiple]):not([size]) option {
+    padding: .45rem .65rem;
+    border-radius: calc(var(--bo-radius-sm, .375rem) - 2px);
+    font-size: .9rem;
+    cursor: pointer;
+  }
+  select:not([multiple]):not([size]) option:hover,
+  select:not([multiple]):not([size]) option:focus-visible { background: rgba(0, 102, 204, .08); outline: none; }
+  select:not([multiple]):not([size]) option:checked { background: rgba(0, 102, 204, .12); color: var(--brand-primary, #0066cc); font-weight: 600; }
+  select:not([multiple]):not([size]) option::checkmark { display: none; }
+  select:not([multiple]):not([size]) option:disabled { color: #9aa5b4; cursor: default; }
+}
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) { appearance: auto; -webkit-appearance: auto; background-image: none !important; }
+}
+
+/* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    transition-delay: 0ms !important;
+  }
+  .btn:active:not(:disabled):not(.disabled) { transform: none; }
+  /* Indicatori di attesa: restano in rotazione (un cerchio fermo sembrerebbe bloccato) */
+  .spinner-border, .icon-spin, .stx-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+  /* Conferma: niente pop né scossa; barra di riempimento e di svuotamento mantengono la
+     durata reale (la pausa anti doppio clic e la finestra di 5 s non si accorciano) */
+  .act-btn.is-armed.is-ready, .act-btn.is-error { animation: none !important; }
+  .act-btn.is-armed::after { animation-duration: var(--arm-delay) !important; }
+  .act-btn.is-armed.is-ready::after { animation-duration: var(--arm-timeout) !important; }
+  .act-spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+  /* Finestre: solo dissolvenza breve (ModalShell smonta dopo 120 ms) */
+  .mshell::before,
+  .mshell-dialog { animation: mo-overlay-in 120ms var(--ease-out) both !important; }
+  .mshell.is-closing::before,
+  .mshell.is-closing .mshell-dialog { animation: mo-overlay-out 120ms var(--ease-out) forwards !important; }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  /* Nessun nome di transizione: aggiornamento diretto (withViewTransition salta già) */
+  .bo-content-inner, .bo-topbar, .bo-sidebar, .toast-stack, .bo-nav-pill,
+  .wiz-step-body, .wiz-navbar { view-transition-name: none; }
+  .wiz-steps-item::after { transition: none !important; }
+  /* Micro-interazioni (task 8b): niente impulso, rincorsa, sfocatura, scala né tendina;
+     restano le dissolvenze brevi. La linguetta e i menu compaiono senza scivolare. */
+  .act-btn.is-done, .stx-card .recharts-wrapper, .mshell-dialog > .modal-content > * { animation: none !important; }
+  .act-launch:active .act-lbl > svg:first-child, .act-launch:active > svg:first-child { transform: none !important; }
+  .icon-swap > span { filter: none !important; transform: none !important; transition: opacity 120ms var(--ease-out) !important; }
+  .form-switch .form-check-input:active { background-size: calc(1.25rem - 2px) calc(1.25rem - 2px) !important; }
+  .slide-ind[data-placed] { transition: opacity 120ms var(--ease-out) !important; }
+  .cd-menu-list, .ss-menu, .nd-perf-pop { animation: mo-overlay-in 120ms var(--ease-out) !important; }
+  .list-search:focus-within, input.list-search:focus-within { transform: none; }
+  .btn-progress .btn-progress-lbl { animation: none !important; }
+}

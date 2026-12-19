@@ -7,6 +7,7 @@ import { channelLabel, getChannelMeta } from '../../data/channels';
 import { POSTAL_SERVICE_TYPE_META, isChannelAlwaysLegalValue, postalServiceTypeLabel, resolvePostalContract } from '../../format';
 import type { AppIoCoDeliveryMode, Campaign } from '../../stores/campaigns';
 import { useApp } from '../../app-context';
+import { WizardNavBar } from './WizardNavBar';
 
 export function StepSetup(): React.JSX.Element {
   const { canSelectPostal, config, wizard } = useApp();
@@ -27,25 +28,9 @@ export function StepSetup(): React.JSX.Element {
     wizTaxonomyCode,
   } = wizard;
   return (
+    <>
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
       <h4 className="h6 fw-bold text-dark mb-3">Passo 1: Dettagli della Campagna & Canale Principale</h4>
-
-      <div className="mb-4 pb-3 border-bottom d-flex justify-content-end">
-        <button
-          className="btn btn-primary"
-          onClick={() => setWizStep(2)}
-          disabled={
-            !wizName ||
-            ((wizChannel === 'EMAIL' || wizChannel === 'PEC') && !wizMailConfigId) ||
-            ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none' && !wizAppIoServiceId) ||
-            (wizChannel === 'APP_IO' && !wizAppIoServiceId) ||
-            (wizChannel === 'POSTAL' && !wizPostalServiceType) ||
-            (wizChannel === 'SEND' && !wizTaxonomyCode)
-          }
-        >
-          Avanti <ArrowRight className="ms-1" />
-        </button>
-      </div>
 
       <div className="mb-3">
         <label className="form-label small fw-bold">Nome della Campagna *</label>
@@ -413,23 +398,23 @@ export function StepSetup(): React.JSX.Element {
           />
         </div>
       )}
-
-      <div className="mt-4 pt-3 border-top d-flex justify-content-end">
-        <button
-          className="btn btn-primary"
-          onClick={() => setWizStep(2)}
-          disabled={
-            !wizName ||
-            ((wizChannel === 'EMAIL' || wizChannel === 'PEC') && !wizMailConfigId) ||
-            ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none' && !wizAppIoServiceId) ||
-            (wizChannel === 'APP_IO' && !wizAppIoServiceId) ||
-            (wizChannel === 'POSTAL' && !wizPostalServiceType) ||
-            (wizChannel === 'SEND' && !wizTaxonomyCode)
-          }
-        >
-          Avanti <ArrowRight className="ms-1" />
-        </button>
-      </div>
     </div>
+    <WizardNavBar>
+      <button
+        className="btn btn-primary"
+        onClick={() => setWizStep(2)}
+        disabled={
+          !wizName ||
+          ((wizChannel === 'EMAIL' || wizChannel === 'PEC') && !wizMailConfigId) ||
+          ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none' && !wizAppIoServiceId) ||
+          (wizChannel === 'APP_IO' && !wizAppIoServiceId) ||
+          (wizChannel === 'POSTAL' && !wizPostalServiceType) ||
+          (wizChannel === 'SEND' && !wizTaxonomyCode)
+        }
+      >
+        Avanti <ArrowRight className="ms-1" />
+      </button>
+    </WizardNavBar>
+    </>
   );
 }

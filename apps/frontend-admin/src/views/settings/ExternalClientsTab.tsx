@@ -1,11 +1,16 @@
 import { useEffect } from 'react';
-import { Loader2, CheckCircle2, AlertTriangle, Trash2, Plus, Copy, Lock, RefreshCw } from 'lucide-react';
+import { Loader2, CheckCircle2, AlertTriangle, Trash2, Plus, Check, Copy, Lock, RefreshCw } from 'lucide-react';
+import { IconSwap } from '../../components/ui/IconSwap';
+import { useCopied } from '../../components/ui/use-copied';
 import { errorMessage } from '../../error-message';
+import { failAction } from '../../action-error';
 import { ApiAuthError } from '../../api';
 import { useApp } from '../../app-context';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 
 /** Scheda API Esterne: client per il caricamento puntuale (dentro il modulo di Impostazioni). */
 export function ExternalClientsTab() {
+  const copied = useCopied();
   const { token, apiFetch, settings } = useApp();
   const {
     externalClients, setExternalClients, externalClientsLoading, setExternalClientsLoading,
@@ -84,8 +89,8 @@ export function ExternalClientsTab() {
     }
   };
 
-  const handleRevokeExternalClient = async (id: string, name: string) => {
-    if (!token || !window.confirm(`Revocare l'accesso del client "${name}"? La chiave attuale smetterà di funzionare.`)) return;
+  const handleRevokeExternalClient = async (id: string) => {
+    if (!token) return;
     setExternalClientBusyId(id);
     setExternalClientMsg(null);
     try {
@@ -101,6 +106,7 @@ export function ExternalClientsTab() {
       fetchExternalClients();
     } catch (err) {
       setExternalClientMsg({ text: errorMessage(err, 'Errore di rete'), error: true });
+      failAction(err, 'Errore di rete');
     } finally {
       setExternalClientBusyId(null);
     }
@@ -123,9 +129,9 @@ export function ExternalClientsTab() {
             <button
               type="button"
               className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
-              onClick={() => navigator.clipboard.writeText(revealedApiKey.key)}
+              onClick={() => copied.copy(revealedApiKey.key)}
             >
-              <Copy size={14} /> Copia
+              <IconSwap swapped={copied.isCopied()} from={<Copy size={14} />} to={<Check size={14} />} /> {copied.isCopied() ? 'Copiata' : 'Copia'}
             </button>
             <button type="button" className="btn btn-sm btn-link" onClick={() => setRevealedApiKey(null)}>
               Chiudi
@@ -207,14 +213,15 @@ export function ExternalClientsTab() {
                         </button>
                       )}
                       {c.active && (
-                        <button
-                          type="button"
+                        <ConfirmButton
                           className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1"
-                          onClick={() => handleRevokeExternalClient(c.id, c.name)}
+                          confirmLabel="Confermi la revoca?"
+                          warning={() => `Revocare l'accesso del client "${c.name}"? La chiave attuale smetterà di funzionare.`}
+                          onConfirm={() => handleRevokeExternalClient(c.id)}
                           disabled={externalClientBusyId === c.id}
                         >
                           <Trash2 size={14} /> Revoca
-                        </button>
+                        </ConfirmButton>
                       )}
                     </div>
                   </div>

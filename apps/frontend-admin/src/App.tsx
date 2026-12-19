@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { useRubberBand } from './lib/use-rubber-band';
 import { SendIunLookupView } from './components/send-iun-lookup/SendIunLookupView';
 import { ResendScanView } from './components/resend-scan/ResendScanView';
 import { StatisticsView } from './components/StatisticsView';
@@ -7,6 +8,8 @@ import { HelpCircle, Loader2, AlertTriangle, User, Building2, Lock, RefreshCw } 
 
 import { ADMIN_ONLY_VIEWS, documentTitle, isCanonicalPath, isPlainClick, pathToRoute, routeKey, routeToPath, settingsTabOf, type Route, type SettingsTab, type View } from './routes';
 import { browserHistory, resolveNavigation, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
+import { shouldAnimateRoute } from './lib/page-transition';
+import { withViewTransition } from './lib/view-transition';
 import { GuidaView } from './views/GuidaView';
 import { AuditLogsView } from './views/AuditLogsView';
 import { CercaDomicilioView } from './views/CercaDomicilioView';
@@ -27,6 +30,7 @@ import { useDomicileVerificationStore } from './stores/domicile-verification';
 import { useEnrichmentStore } from './stores/enrichment';
 import { useSettingsStore } from './stores/settings';
 import { errorMessage } from './error-message';
+import { notify } from './notify';
 import { API_BASE, ADMIN_API_BASE, createApiFetch, isJwtExpired, type ApiFetch } from './api';
 import { AppContext, makeEpoch, useLatestCallback, type AppContextValue } from './app-context';
 import { useAppConfig } from './stores/app-config';
@@ -36,9 +40,13 @@ import { useCampaignDetailStore } from './stores/campaign-detail';
 import { useWizardStore } from './stores/wizard';
 import { useViewMemory } from './stores/view-memory';
 import { SendStatusBadge } from './ui/badges';
+import { ToastHost } from './components/ui/ToastHost';
+import { useLastNonNull } from './components/ui/use-last-non-null';
 
 export function App(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(localStorage.getItem('comunicapa_token'));
+  const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null);
+  useRubberBand(pageEl, { page: true });
   const [username, setUsername] = useState<string | null>(localStorage.getItem('comunicapa_username'));
   const [displayName, setDisplayName] = useState<string | null>(localStorage.getItem('comunicapa_display_name'));
   const [role, setRole] = useState<string | null>(localStorage.getItem('comunicapa_role'));
@@ -196,6 +204,8 @@ export function App(): React.JSX.Element {
     resetWizard, setWizSingleMode, unsignedDecision, wizCampaignId, wizSavedAfterLeavingRef,
     wizSingleMode,
   } = wizard;
+  // Decisione allegato non firmato: dati di prima durante l'uscita animata.
+  const lastUnsignedDecision = useLastNonNull(unsignedDecision);
 
   // Admin sempre autorizzato; un 'user' solo se presente nell'elenco
   // caricato al login (canUsePostal) — gate solo UX, il controllo reale
@@ -431,7 +441,7 @@ export function App(): React.JSX.Element {
       navigate({ view: 'invio-massivo-wizard', draftId: job.campaignId }, { origin: 'auto' });
     } else if (job.campaignConversionStatus === 'failed') {
       enrichment.setEnrichAwaitingConversionJobId(null);
-      alert(job.campaignConversionError || 'Creazione bozza campagna fallita');
+      notify.error(job.campaignConversionError || 'Creazione bozza campagna fallita');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- navigate/setter letti dal render corrente; il trigger sono job e attesa
   }, [enrichment.enrichJobs, enrichment.enrichAwaitingConversionJobId]);
@@ -487,8 +497,12 @@ export function App(): React.JSX.Element {
       lastPush: lastPushRef.current,
     });
     const next = decision.route;
-    const prevKey = routeKey(routeRef.current);
+    const prev = routeRef.current;
+    const prevKey = routeKey(prev);
     if (!opts.keepEpoch && (routeKey(next) !== prevKey || decision.resetWizard || decision.resetViewState)) navEpoch.current++;
+    // Cambio vista scelto dall'operatore: gli errori della vista lasciata non lo seguono.
+    // Mai sui rinvii automatici ('auto'): spesso arrivano subito dopo l'errore da mostrare.
+    if (origin === 'click' && routeKey(next) !== prevKey) notify.dismissErrors();
     routeRef.current = next;
     const history = browserHistory();
     const path = routeToPath(next);
@@ -504,17 +518,25 @@ export function App(): React.JSX.Element {
       const cur = history.current();
       if (cur.pathname + cur.hash !== path) history.replace(path);
     }
-    if (decision.resetWizard) {
-      wizard.resetWizard();
-      if (next.view === 'invio-massivo-wizard' && 'wizardMode' in next && next.wizardMode === 'singolo') setWizSingleMode(true);
-    }
-    // Reset di stato d'ingresso: solo entrando da un'azione, mai con Indietro/Avanti.
-    if (decision.resetViewState) {
-      if (next.view === 'audit-logs') memory.audit.reset();
-      else if (next.view === 'cerca-domicilio') memory.cercaDomicilio.reset();
-    }
-    if (decision.scrollTop) window.scrollTo(0, 0);
-    setRoute(next);
+    // Ref, epoca e cronologia restano sincroni (sopra); lo stato della vista
+    // cambia dentro la View Transition, che il browser esegue al frame dopo.
+    const apply = (): void => {
+      // Superata da una navigazione più recente prima del frame della transizione: non si applica.
+      if (routeRef.current !== next) return;
+      if (decision.resetWizard) {
+        wizard.resetWizard();
+        if (next.view === 'invio-massivo-wizard' && 'wizardMode' in next && next.wizardMode === 'singolo') setWizSingleMode(true);
+      }
+      // Reset di stato d'ingresso: solo entrando da un'azione, mai con Indietro/Avanti.
+      if (decision.resetViewState) {
+        if (next.view === 'audit-logs') memory.audit.reset();
+        else if (next.view === 'cerca-domicilio') memory.cercaDomicilio.reset();
+      }
+      if (decision.scrollTop) window.scrollTo(0, 0);
+      setRoute(next);
+    };
+    if (shouldAnimateRoute(prev, next, origin, { keepEpoch: opts.keepEpoch })) withViewTransition(apply, { rootClass: 'vt-page' });
+    else apply();
     if (origin === 'click' && routeKey(next) === prevKey) setSameRouteClick(n => n + 1);
     // Clic su un link alla campagna già aperta: la route non cambia, quindi
     // l'effetto del dettaglio non riparte; si aggiornano i dati (stessa
@@ -558,9 +580,12 @@ export function App(): React.JSX.Element {
       // replace con la forma canonica, senza nuova voce.
       if (!isCanonicalPath(cur.pathname, cur.hash)) history.replace(routeToPath(next));
       if (routeKey(next) === routeKey(routeRef.current)) return;
+      const prev = routeRef.current;
       routeRef.current = next;
       navEpoch.current++;
-      setRoute(next);
+      notify.dismissErrors();
+      if (shouldAnimateRoute(prev, next, 'pop')) withViewTransition(() => { if (routeRef.current === next) setRoute(next); }, { rootClass: 'vt-page' });
+      else setRoute(next);
     });
   }, []);
 
@@ -644,6 +669,7 @@ export function App(): React.JSX.Element {
   // Render Guest Login View
   if (!token) {
     return (
+      <>
       <div className="login-page-wrapper">
         <div className="login-glow-1"></div>
         <div className="login-glow-2"></div>
@@ -731,6 +757,8 @@ export function App(): React.JSX.Element {
           )}
         </div>
       </div>
+      <ToastHost />
+      </>
     );
   }
 
@@ -752,7 +780,7 @@ export function App(): React.JSX.Element {
 
       {/* Main Content Area */}
       <main className="bo-content">
-        <div className="bo-content-inner">
+        <div className="bo-content-inner" ref={setPageEl}>
         <NotificationDetailProvider>
 
           {/* VIEW: DASHBOARD */}
@@ -772,9 +800,7 @@ export function App(): React.JSX.Element {
 
           {/* Abbinamento OCR da CSV: fuori dalla vista del dettaglio, durante
               la scrittura resta aperta anche uscendo (esito visibile). */}
-          {detail.ocrImportOpen && (
-            <OcrImportModal campaign={detail.campaign} writingRef={detail.ocrImportWritingRef} onClose={() => detail.setOcrImportOpen(false)} />
-          )}
+          <OcrImportModal open={detail.ocrImportOpen} campaign={detail.campaign} writingRef={detail.ocrImportWritingRef} onClose={() => detail.setOcrImportOpen(false)} />
 
           {view === 'ricerca-iun-send' && sendIunLookup === 'unknown' && (
             <div className="text-center text-muted py-5"><Loader2 className="icon-spin me-1" size={16} />Caricamento…</div>
@@ -840,17 +866,19 @@ export function App(): React.JSX.Element {
         </div>
       )}
 
-      {unsignedDecision && (
-        <UnsignedDecisionModal
-          apiFetch={apiFetch}
-          campaignId={unsignedDecision.campaignId}
-          status={unsignedDecision.status}
-          arubaEnabled={unsignedDecision.arubaEnabled}
-          signatureRequired={unsignedDecision.signatureRequired}
-          onDecision={unsignedDecision.resolve}
-        />
-      )}
+      <UnsignedDecisionModal
+        open={unsignedDecision !== null}
+        decision={lastUnsignedDecision && {
+          apiFetch,
+          campaignId: lastUnsignedDecision.campaignId,
+          status: lastUnsignedDecision.status,
+          arubaEnabled: lastUnsignedDecision.arubaEnabled,
+          signatureRequired: lastUnsignedDecision.signatureRequired,
+          onDecision: lastUnsignedDecision.resolve,
+        }}
+      />
     </div>
+    <ToastHost />
     </AppContext>
   );
 }

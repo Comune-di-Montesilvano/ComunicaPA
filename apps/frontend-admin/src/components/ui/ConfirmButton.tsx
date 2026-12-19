@@ -1,0 +1,173 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { ARM_DELAY_MS, ARM_TIMEOUT_MS, createConfirmArming, type ArmState, type ConfirmArming } from '../../confirm-arming';
+import { ActionIndicators } from './ActionButton';
+import { actionClasses, useActionRunner } from './use-action-runner';
+
+export interface ConfirmButtonProps {
+  confirmLabel: string;
+  warning: ReactNode | (() => ReactNode);
+  onConfirm: () => Promise<unknown> | void;
+  /** Se restituisce false l'azione parte subito, senza armare. */
+  when?: () => boolean;
+  className?: string;
+  disabled?: boolean;
+  title?: string;
+  /** Per i bottoni solo icona; da armato vale l'etichetta di conferma. */
+  'aria-label'?: string;
+  successToast?: string;
+  errorToast?: (err: unknown) => string;
+  children: ReactNode;
+}
+
+/**
+ * Conferma a due clic con pausa (vedi confirm-arming.ts): 1° clic arma e mostra
+ * l'avvertimento, per 600 ms i clic sono ignorati, poi 5 s per confermare.
+ * Esc, clic fuori o perdita del focus disarmano.
+ */
+export function ConfirmButton({
+  confirmLabel,
+  warning,
+  onConfirm,
+  when,
+  className,
+  disabled,
+  title,
+  'aria-label': ariaLabel,
+  successToast,
+  errorToast,
+  children,
+}: ConfirmButtonProps) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const { phase, minWidth, run } = useActionRunner(ref, { successToast, errorToast });
+  const [arm, setArm] = useState<ArmState>('idle');
+  const armingRef = useRef<ConfirmArming | null>(null);
+  // Avviso valutato una volta sola, al momento dell'armo (decisione 1 della spec)
+  const [snapshot, setSnapshot] = useState<ReactNode>(null);
+  const latest = useRef({ onConfirm, run });
+  useEffect(() => {
+    latest.current = { onConfirm, run };
+  });
+
+  useEffect(() => {
+    const a = createConfirmArming({
+      armDelayMs: ARM_DELAY_MS,
+      timeoutMs: ARM_TIMEOUT_MS,
+      onChange: setArm,
+      onConfirm: () => void latest.current.run(latest.current.onConfirm),
+    });
+    armingRef.current = a;
+    return () => a.dispose();
+  }, []);
+
+  // Disabilitato mentre è armato: disarma
+  useEffect(() => {
+    if (disabled) armingRef.current?.cancel();
+  }, [disabled]);
+
+  // Esc e clic fuori attivi solo mentre è armato
+  useEffect(() => {
+    if (arm === 'idle') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Il primo Esc disarma soltanto: una modale che lo ascolta vede defaultPrevented
+      e.preventDefault();
+      e.stopPropagation();
+      armingRef.current?.cancel();
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) armingRef.current?.cancel();
+    };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [arm]);
+
+  const armed = arm !== 'idle' && phase === 'idle';
+
+  // Avviso in un portale su body, position: fixed: niente ritagli da contenitori
+  // scorrevoli (.table-responsive) o overflow:hidden, e sempre dentro il viewport.
+  const warnRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!armed) return;
+    const place = () => {
+      const btn = ref.current;
+      const el = warnRef.current;
+      if (!btn || !el) return;
+      const m = 8;
+      const gap = 6;
+      const r = btn.getBoundingClientRect();
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      const left = Math.max(m, Math.min(r.left, vw - w - m));
+      let top = r.bottom + gap;
+      if (top + h > vh - m && r.top - gap - h >= m) top = r.top - gap - h;
+      el.style.left = `${Math.round(left)}px`;
+      el.style.top = `${Math.round(top)}px`;
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    // L'avviso può cambiare misura dopo l'armo (es. conteggio asincrono) e il
+    // bottone può spostarsi: si riposiziona, sempre dentro il viewport.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    if (ro) {
+      if (warnRef.current) ro.observe(warnRef.current);
+      if (ref.current) ro.observe(ref.current);
+    }
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+      ro?.disconnect();
+    };
+  }, [armed]);
+  const classes = actionClasses(className, phase, armed ? (arm === 'ready' ? 'is-armed is-ready' : 'is-armed') : '');
+
+  const handleClick = () => {
+    if (phase !== 'idle') return;
+    if (arm === 'idle' && when && !when()) {
+      void run(onConfirm);
+      return;
+    }
+    if (arm === 'idle') setSnapshot(typeof warning === 'function' ? (warning as () => ReactNode)() : warning);
+    armingRef.current?.click();
+  };
+
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className={classes}
+        style={minWidth ? { minWidth } : undefined}
+        disabled={disabled}
+        title={title}
+        aria-label={armed ? confirmLabel : ariaLabel}
+        aria-busy={phase === 'busy' || undefined}
+        onClick={handleClick}
+        onKeyDown={(e) => {
+          // Invio tenuto: Chrome genera un clic a ogni ripetizione e confermerebbe dopo la pausa
+          if (e.key === 'Enter' && e.repeat) e.preventDefault();
+        }}
+        onBlur={() => armingRef.current?.cancel()}
+      >
+        <span className="act-lbl" key={armed ? 'confirm' : 'label'}>
+          {armed ? confirmLabel : children}
+        </span>
+        <ActionIndicators phase={phase} quiet={!!successToast} />
+      </button>
+      {armed &&
+        createPortal(
+          <div ref={warnRef} className="confirm-warning" role="alert">
+            {snapshot}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

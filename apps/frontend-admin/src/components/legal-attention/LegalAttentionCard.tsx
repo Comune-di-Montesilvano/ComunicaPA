@@ -72,15 +72,13 @@ export function LegalAttentionCard({ apiFetch, isAdmin, onOpenNotification, onOp
         );
       })}
       </div>
-      {openCampaign && (
-        <LegalAttentionPanel
-          apiFetch={apiFetch}
-          campaign={openCampaign}
-          onClose={() => { setOpenCampaign(null); void load(true); }}
-          onOpenNotification={onOpenNotification}
-          onOpenCampaign={(id) => { setOpenCampaign(null); onOpenCampaign(id); }}
-        />
-      )}
+      <LegalAttentionPanel
+        apiFetch={apiFetch}
+        campaign={openCampaign}
+        onClose={() => { setOpenCampaign(null); void load(true); }}
+        onOpenNotification={onOpenNotification}
+        onOpenCampaign={(id) => { setOpenCampaign(null); onOpenCampaign(id); }}
+      />
     </div>
   );
 }

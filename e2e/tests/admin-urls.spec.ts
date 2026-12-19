@@ -70,11 +70,9 @@ test('Indietro dopo il lancio non riapre il wizard', async ({ page }) => {
   await expect(page.getByText('Passo 5: Upload Allegati', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Avanti', exact: true }).first().click();
 
-  const dialog = page.waitForEvent('dialog');
+  // Campagna EMAIL: niente conferma a due clic, l'esito arriva come avviso in basso a destra
   await page.getByRole('button', { name: 'Conferma ed Avvia Campagna' }).first().click();
-  const alert = await dialog;
-  expect(alert.message()).toContain('avviata con successo');
-  await alert.accept();
+  await expect(page.getByRole('status').filter({ hasText: 'avviata con successo' })).toBeVisible();
 
   // Dopo il lancio il wizard esce con replace verso la Dashboard: la cronologia e' ['/', '/'].
   await expect(page).toHaveURL(`${ADMIN_URL}/`);

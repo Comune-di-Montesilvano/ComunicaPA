@@ -2,7 +2,7 @@
 // Tutto lo stato e i flussi vivono in useWizardStore (App): qui solo il
 // riferimento al campo Oggetto per l'inserimento dei segnaposto.
 
-import { Check, Lock, Save, Wand2, X } from 'lucide-react';
+import { Check, Lock, Wand2, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useApp } from '../../app-context';
 import { StepSingleRecipients } from './StepSingleRecipients';
@@ -17,8 +17,8 @@ import { StepTestSend } from './StepTestSend';
 export function WizardView(): React.JSX.Element {
   const { navigate, route, wizard } = useApp();
   const {
-    handleSaveWizardDraft, handleWizManualSubmit, setWizCampaignId, setWizStep, setWizSubject,
-    syncAndGoToStep, wizCampaignId, wizCsvHeaders, wizDraftSaving, wizLastSyncedHeaders,
+    handleWizManualSubmit, setWizCampaignId, setWizStep, setWizSubject,
+    syncAndGoToStep, wizCampaignId, wizCsvHeaders, wizLastSyncedHeaders,
     wizLastSyncedMapping, wizMapping, wizMaxReachedStep, wizSingleMode, wizSingleNeedsTemplateStep,
     wizLoadingDraft, wizStep, wizTestSendAllowed,
   } = wizard;
@@ -57,9 +57,6 @@ export function WizardView(): React.JSX.Element {
           <h3 className="h5 mb-0 fw-bold text-dark"><Wand2 className="me-2 text-primary" />Procedura Guidata Campagna</h3>
         </div>
         <div className="d-flex gap-2">
-          <button className="btn btn-outline-primary btn-sm" onClick={handleSaveWizardDraft} disabled={wizDraftSaving}>
-            <Save className="me-1" />{wizDraftSaving ? 'Salvataggio...' : 'Salva bozza'}
-          </button>
           <button className="btn btn-outline-secondary btn-sm" onClick={() => {
             // Wizard mai salvato: la sua voce esce dalla cronologia (replace).
             navigate({ view: 'invio-massivo' }, wizCampaignId ? undefined : { origin: 'auto', intent: 'leave-wizard' });
@@ -105,7 +102,7 @@ export function WizardView(): React.JSX.Element {
           return (
             <div
               key={n}
-              className={`col pb-2 border-bottom-2 ${
+              className={`col pb-2 border-bottom-2 wiz-steps-item ${wizStep === n ? 'is-current' : n < wizStep ? 'is-done' : ''} ${
                 wizStep === n
                   ? 'border-primary fw-bold text-primary border-bottom'
                   : clickable
@@ -153,6 +150,8 @@ export function WizardView(): React.JSX.Element {
         })}
       </div>
 
+      {/* Corpo dello step: scorre avanti/indietro al cambio di passo (motion.css bo-wiz-step) */}
+      <div className="wiz-step-body">
       {wizStep === 1 && wizSingleMode && <StepSingleRecipients />}
 
       {/* STEP 1: DETTAGLI & CANALE */}
@@ -177,6 +176,7 @@ export function WizardView(): React.JSX.Element {
       {wizStep === 6 && <StepSummary />}
 
       {wizStep === 7 && wizTestSendAllowed && <StepTestSend />}
+      </div>
     </div>
   );
 }

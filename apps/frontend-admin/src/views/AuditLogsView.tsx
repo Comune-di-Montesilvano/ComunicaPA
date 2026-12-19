@@ -51,7 +51,7 @@ export function AuditLogsView() {
             <p className="text-muted small mb-0">Cronologia di tutte le operazioni effettuate sulle campagne</p>
           </div>
           <div style={{ maxWidth: '350px', width: '100%' }}>
-            <div className="input-group">
+            <div className="input-group list-search">
               <span className="input-group-text bg-light border-end-0 text-muted">
                 <Search />
               </span>
@@ -228,6 +228,8 @@ export function AuditLogsView() {
                         className="page-link border-0 rounded-circle me-1"
                         onClick={() => setAuditPage((p) => Math.max(p - 1, 1))}
                         disabled={auditPage === 1}
+                        aria-label="Pagina precedente"
+                        title="Pagina precedente"
                       >
                         <ChevronLeft size={16} />
                       </button>
@@ -253,6 +255,8 @@ export function AuditLogsView() {
                         className="page-link border-0 rounded-circle ms-1"
                         onClick={() => setAuditPage((p) => Math.min(p + 1, Math.ceil(auditTotal / AUDIT_PAGE_SIZE)))}
                         disabled={auditPage >= Math.ceil(auditTotal / AUDIT_PAGE_SIZE)}
+                        aria-label="Pagina successiva"
+                        title="Pagina successiva"
                       >
                         <ChevronRight size={16} />
                       </button>

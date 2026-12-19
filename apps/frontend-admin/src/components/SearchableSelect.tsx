@@ -124,7 +124,7 @@ export function SearchableSelect({
       )}
       {open && (
         <div
-          className="bg-white border rounded shadow-sm mt-1"
+          className="ss-menu bg-white border rounded shadow-sm mt-1"
           style={{ position: 'absolute', left: 0, right: 0, zIndex: 1050, maxHeight: 260, overflowY: 'auto' }}
         >
           {filtered.length === 0 ? (

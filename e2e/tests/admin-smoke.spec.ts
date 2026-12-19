@@ -144,7 +144,8 @@ test('dettaglio notifica da Ricerca Notifiche', async ({ page }) => {
   await expect(row).toHaveCount(1);
   await row.getByText('ROSSI MARIO', { exact: true }).click();
 
-  const overlay = page.locator('.modal.show');
+  // Finestra ModalShell (role=dialog): si chiude con Esc dopo l'uscita animata
+  const overlay = page.getByRole('dialog');
   await expect(overlay).toBeVisible();
   await expect(overlay.locator('.nd-who')).toContainText('ROSSI MARIO');
   await page.keyboard.press('Escape');
@@ -168,6 +169,36 @@ test('Duplica dalla Lista apre il wizard precompilato', async ({ page }) => {
   await expect(page.locator('h2.bo-topbar-title')).toHaveText('Wizard Nuova Campagna');
   await expect(page.getByPlaceholder('Es: Avviso TARI 2026')).toHaveValue(`${name} (Copia)`);
   expect(new URL(page.url()).pathname).toBe('/campagne/nuova');
+  expect(errors).toEqual([]);
+});
+
+test('Elimina: il doppio clic arma soltanto, il clic dopo la pausa conferma', async ({ page }) => {
+  const errors = collectErrors(page);
+  const name = `E2E Conferma ${runSuffix()}`;
+  const api = await Api.login('operator', 'operator');
+  const campaign = await api.post<{ id: string }>('/admin/campaigns', { name, channelType: 'EMAIL' });
+
+  await loginAdmin(page, 'operator', 'operator');
+  await sidebarLink(page, 'Lista Campagne').click();
+  await page.getByPlaceholder('Cerca per nome o ID…').fill(name);
+  const row = page.locator(`tr[data-campaign-id="${campaign.id}"]`);
+  await expect(row).toBeVisible();
+
+  // Doppio clic veloce: il primo arma, il secondo cade nella pausa e viene ignorato
+  await row.getByRole('button', { name: 'Elimina', exact: true }).dblclick();
+  const armed = row.getByRole('button', { name: "Confermi l'eliminazione?" });
+  await expect(armed).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: `Eliminare definitivamente la campagna "${name}"` })).toBeVisible();
+  expect(await api.campaignStatus(campaign.id)).toBe('draft');
+
+  // Dopo la pausa (600 ms) il clic sullo stesso bottone conferma
+  await page.waitForTimeout(700);
+  expect(await api.campaignStatus(campaign.id)).toBe('draft');
+  await armed.click();
+  await expect(row).toHaveCount(0);
+  await expect
+    .poll(() => api.campaignStatus(campaign.id).then(() => 'presente', () => 'eliminata'))
+    .toBe('eliminata');
   expect(errors).toEqual([]);
 });
 

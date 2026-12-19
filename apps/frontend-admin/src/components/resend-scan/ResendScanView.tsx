@@ -18,6 +18,12 @@ import {
   type ResendScanItemView,
   type ResendScanJobView,
 } from '../../resend-scan';
+import { ActionError, rethrowAction } from '../../action-error';
+import { ApiAuthError } from '../../api';
+import { errorMessage } from '../../error-message';
+import { notify } from '../../notify';
+import { ActionButton } from '../ui/ActionButton';
+import { ConfirmButton } from '../ui/ConfirmButton';
 
 export type ApiFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -93,11 +99,13 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
   }, [apiFetch, jobId]);
 
   const exportCsv = async () => {
-    setBusy('export');
-    const res = await apiFetch(resendExportCsvPath(jobId, outcomeFilter, inResendFilter)).catch(() => null);
-    setBusy(null);
-    if (!res) return;
-    if (!res.ok) { alert(await readError(res, 'Impossibile esportare il CSV.')); return; }
+    let res: Response;
+    try {
+      res = await apiFetch(resendExportCsvPath(jobId, outcomeFilter, inResendFilter));
+    } catch (err) {
+      rethrowAction(err, 'Impossibile esportare il CSV.');
+    }
+    if (!res.ok) throw new ActionError(await readError(res, 'Impossibile esportare il CSV.'));
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement('a');
     a.href = url;
@@ -178,7 +186,8 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
     });
     if (!res.ok) {
       setItems((cur) => cur && { ...cur, items: cur.items.map((i) => (i.id === item.id ? { ...i, decision: previous } : i)) });
-      alert(await readError(res, 'Scelta non salvata.'));
+      // Interruttore della riga: la scelta torna com'era, il motivo va nell'avviso
+      notify.error(await readError(res, 'Scelta non salvata.'));
       return;
     }
     void fetchJob();
@@ -192,48 +201,45 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ outcome, decision }),
       });
-      if (!res.ok) {
-        alert(await readError(res, 'Scelta non salvata.'));
-        return;
-      }
+      if (!res.ok) throw new ActionError(await readError(res, 'Scelta non salvata.'));
       await Promise.all([fetchJob(), fetchItems(page, outcomeFilter, inResendFilter)]);
     } finally {
       setBusy(null);
     }
   };
 
-  const saveName = async (): Promise<boolean> => {
-    if (!job) return false;
+  // Nome della bozza: rifiuta col motivo (dal bottone "Crea bozza" = scossa + avviso,
+  // all'uscita dal campo = solo avviso).
+  const saveName = async (): Promise<void> => {
+    if (!job) return;
     const trimmed = name.trim();
     if (!trimmed) {
-      alert('Indica il nome della nuova campagna.');
       setName(job.newCampaignName);
-      return false;
+      throw new ActionError('Indica il nome della nuova campagna.');
     }
-    if (trimmed === job.newCampaignName) return true;
+    if (trimmed === job.newCampaignName) return;
     const res = await apiFetch(`/resend-scan/jobs/${jobId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ newCampaignName: trimmed }),
     });
-    if (!res.ok) {
-      alert(await readError(res, 'Nome non salvato.'));
-      return false;
-    }
+    if (!res.ok) throw new ActionError(await readError(res, 'Nome non salvato.'));
     setJob({ ...job, newCampaignName: trimmed });
-    return true;
+  };
+
+  const saveNameOnBlur = () => {
+    saveName().catch((err: unknown) => {
+      if (!(err instanceof ApiAuthError)) notify.error(errorMessage(err, 'Nome non salvato.'));
+    });
   };
 
   const createDraft = async () => {
     if (!job) return;
-    if (!(await saveName())) return;
+    await saveName();
     setBusy('draft');
     try {
       const res = await apiFetch(`/resend-scan/jobs/${jobId}/create-draft`, { method: 'POST' });
-      if (!res.ok) {
-        alert(await readError(res, 'Impossibile creare la bozza.'));
-        return;
-      }
+      if (!res.ok) throw new ActionError(await readError(res, 'Impossibile creare la bozza.'));
       awaitingDraft.current = true;
       await fetchJob();
     } finally {
@@ -241,13 +247,14 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
     }
   };
 
+  // Lo stato si rilegge comunque, poi l'eventuale errore fa tremare il bottone.
   const cancelScan = async () => {
-    if (!confirm('Annullare la verifica? Le righe già verificate restano consultabili, ma non sarà possibile creare la bozza.')) return;
     setBusy('cancel');
     try {
       const res = await apiFetch(`/resend-scan/jobs/${jobId}/cancel`, { method: 'POST' });
-      if (!res.ok) alert(await readError(res, 'Annullamento non riuscito.'));
+      const failure = res.ok ? null : await readError(res, 'Annullamento non riuscito.');
       await fetchJob();
+      if (failure) throw new ActionError(failure);
     } finally {
       setBusy(null);
     }
@@ -255,8 +262,9 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
 
   const resetConversion = async () => {
     const res = await apiFetch(`/resend-scan/jobs/${jobId}/conversion/reset`, { method: 'POST' });
-    if (!res.ok) alert(await readError(res, 'Sblocco non riuscito.'));
+    const failure = res.ok ? null : await readError(res, 'Sblocco non riuscito.');
     await fetchJob();
+    if (failure) throw new ActionError(failure);
   };
 
   if (loadError) {
@@ -303,9 +311,12 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                 <Loader2 size={16} className="icon-spin text-primary" />
                 Verifica in corso: {job.done} di {job.total}
               </div>
-              <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy === 'cancel'} onClick={() => void cancelScan()}>
+              <ConfirmButton className="btn btn-sm btn-outline-danger" disabled={busy === 'cancel'}
+                confirmLabel="Confermi l'annullo?"
+                warning="Annullare la verifica? Le righe già verificate restano consultabili, ma non sarà possibile creare la bozza."
+                onConfirm={cancelScan}>
                 Annulla verifica
-              </button>
+              </ConfirmButton>
             </div>
             <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} style={{ height: 8 }}>
               <div className="progress-bar" style={{ width: `${percent}%` }} />
@@ -360,9 +371,9 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                 <RotateCcw size={13} className="me-1" aria-hidden="true" />Già in reinvio <span className="ms-1 fw-semibold">{job.inResend}</span>
               </button>
             )}
-            <button type="button" className="btn btn-sm btn-outline-secondary ms-auto" disabled={busy === 'export'} onClick={() => void exportCsv()} title="Scarica le righe del filtro scelto (tutte le pagine)">
+            <ActionButton className="btn btn-sm btn-outline-secondary ms-auto" onAction={exportCsv} title="Scarica le righe del filtro scelto (tutte le pagine)">
               <Download size={14} className="me-1" aria-hidden="true" />Esporta CSV
-            </button>
+            </ActionButton>
           </div>
 
           {outcomeFilter && (
@@ -372,9 +383,9 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                 <>
                   <span className="text-muted ms-2">Per tutte le {job.counts[outcomeFilter]} righe:</span>
                   {bulkDecisions.map((d) => (
-                    <button key={d} type="button" className="btn btn-sm btn-outline-primary py-0" disabled={busy === 'bulk'} onClick={() => void setDecisionForOutcome(outcomeFilter, d)}>
+                    <ActionButton key={d} className="btn btn-sm btn-outline-primary py-0" disabled={busy === 'bulk'} onAction={() => setDecisionForOutcome(outcomeFilter, d)}>
                       {RESEND_DECISION_LABELS[d]}
-                    </button>
+                    </ActionButton>
                   ))}
                 </>
               )}
@@ -496,7 +507,7 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
                   maxLength={255}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  onBlur={() => void saveName()}
+                  onBlur={saveNameOnBlur}
                   disabled={job.conversionStatus === 'processing'}
                 />
               </div>
@@ -508,18 +519,17 @@ export function ResendScanView({ apiFetch, jobId, onBackToCampaign, onOpenDraft 
               {job.conversionStatus === 'processing' ? (
                 <div className="d-flex align-items-center gap-2">
                   <span className="small d-flex align-items-center gap-2"><Loader2 size={16} className="icon-spin text-primary" />Creazione bozza in corso…</span>
-                  {stuck && <button type="button" className="btn btn-sm btn-outline-warning" onClick={() => void resetConversion()}>Sblocca</button>}
+                  {stuck && <ActionButton className="btn btn-sm btn-outline-warning" onAction={resetConversion}>Sblocca</ActionButton>}
                 </div>
               ) : (
-                <button
-                  type="button"
+                <ActionButton
                   className="btn btn-primary d-inline-flex align-items-center"
                   disabled={job.included === 0 || busy === 'draft'}
-                  onClick={() => void createDraft()}
+                  onAction={createDraft}
                 >
                   <FilePlus2 size={16} className="me-2" />
                   {job.createdCampaignIds.length > 0 ? 'Crea un\'altra bozza' : 'Crea bozza'} ({job.included})
-                </button>
+                </ActionButton>
               )}
             </div>
             {job.conversionStatus === 'failed' && job.conversionMessage && (

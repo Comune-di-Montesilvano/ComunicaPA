@@ -13,7 +13,9 @@ import { uploadFileInChunks } from '../chunked-upload';
 import type { UnsignedDecision } from '../components/signature/UnsignedDecisionModal';
 import { invalidFilesPlainText, invalidRecipientsText } from '../components/signature/invalidSignature';
 import type { SignatureJobStatus } from '../components/signature/types';
+import { ActionCancelled, ActionError } from '../action-error';
 import { errorMessage } from '../error-message';
+import { notify } from '../notify';
 import { isChannelAlwaysLegalValue, isValidCfOrPiva, isValidEmailFormat, resolvePostalContract } from '../format';
 import { newWizardEntry } from '../navigation';
 import type { PhysicalAddressConfigColumns } from './campaigns';
@@ -38,7 +40,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   const newWizardRouteMode = route.view === 'invio-massivo-wizard' && 'wizardMode' in route ? route.wizardMode : null;
   const {
     applyCsvText, assignWizCampaignId, loadDraft, releaseLaunchedDraft, resetWizard,
-    setSingleAddress, setSingleAnprCheckedCf, setSingleAnprLoading, setSingleAppIoActive,
+    setSingleAddress, setSingleAnprCheckedCf, setSingleAppIoActive,
     setSingleCf, setSingleCountry, setSingleEmail, setSingleFirstName, setSingleInadAddress,
     setSingleInadForced, setSingleMunicipality, setSinglePaymentImporto, setSinglePaymentIuv,
     setSinglePaymentScadenza, setSinglePec, setSingleProvince, setSingleRegistroImpreseNoPec,
@@ -332,10 +334,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
 
   const runWizAnprCheck = async () => {
     if (!isValidCfOrPiva(singleCf)) {
-      alert('Codice Fiscale/P.IVA non valido: 16 caratteri alfanumerici o 11 cifre.');
-      return;
+      throw new ActionError('Codice Fiscale/P.IVA non valido: 16 caratteri alfanumerici o 11 cifre.');
     }
-    setSingleAnprLoading(true);
     try {
       const res = await apiFetch('/domicilio/cerca', {
         method: 'POST',
@@ -439,10 +439,9 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       // passare a esclusiva o disabilitarla dal select. Se non attivo, azzera.
       setWizAppIoMode(appIoActiveNow ? 'parallel' : 'none');
     } catch (err) {
-      if (err instanceof ApiAuthError) return;
-      alert(errorMessage(err, 'Errore di connessione durante la verifica ANPR.'));
-    } finally {
-      setSingleAnprLoading(false);
+      // Rifiuta: il bottone trema (sessione scaduta: silenzio)
+      if (err instanceof ApiAuthError) throw err;
+      throw new ActionError(errorMessage(err, 'Errore di connessione durante la verifica ANPR.'));
     }
   };
 
@@ -551,7 +550,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     if (isManualRowFormInvalid) return false;
     const cf = singleCf.toUpperCase();
     if (isManualCfDuplicate(cf, wizManualEditingId)) {
-      alert(`Codice Fiscale/P.IVA ${cf} già presente nella lista.`);
+      notify.error(`Codice Fiscale/P.IVA ${cf} già presente nella lista.`);
       return false;
     }
     if (isFirstRowOfChannel(wizChannel)) captureManualChannelConfig(wizChannel);
@@ -685,7 +684,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     try {
       if (!(await ensureWizSingleAttachmentsUploaded(campaignId, uploadFiles))) return false;
     } catch (err) {
-      alert(errorMessage(err, 'Errore durante il caricamento degli allegati.'));
+      notify.error(errorMessage(err, 'Errore durante il caricamento degli allegati.'));
       return false;
     }
 
@@ -708,7 +707,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       if (isFirstRowOfChannel(wizChannel)) captureManualChannelConfig(wizChannel);
       const cf = singleCf.toUpperCase();
       if (isManualCfDuplicate(cf, wizManualEditingId)) {
-        alert(`Codice Fiscale/P.IVA ${cf} già presente nella lista.`);
+        notify.error(`Codice Fiscale/P.IVA ${cf} già presente nella lista.`);
         return;
       }
       // eslint-disable-next-line react-hooks/purity -- gestore di clic, non render: id della riga nuova
@@ -718,16 +717,16 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       setWizManualRows(rows);
       clearManualRowForm();
     } else if (singleCf.trim() && isManualRowFormInvalid) {
-      alert('Completa correttamente i dati del destinatario corrente prima di procedere, oppure svuota il Codice Fiscale se vuoi inviare solo le righe già aggiunte.');
+      notify.error('Completa correttamente i dati del destinatario corrente prima di procedere, oppure svuota il Codice Fiscale se vuoi inviare solo le righe già aggiunte.');
       return;
     }
 
     if (rows.length === 0) {
-      alert('Aggiungi almeno un destinatario prima di procedere.');
+      notify.error('Aggiungi almeno un destinatario prima di procedere.');
       return;
     }
     if (rows.length >= 2 && (!wizName.trim() || isAutoSingleName(wizName))) {
-      alert(isAutoSingleName(wizName) ? 'Con più destinatari la campagna non è un invio singolo: scegli un nome per la campagna.' : 'Inserisci il nome della campagna prima di procedere.');
+      notify.error(isAutoSingleName(wizName) ? 'Con più destinatari la campagna non è un invio singolo: scegli un nome per la campagna.' : 'Inserisci il nome della campagna prima di procedere.');
       return;
     }
 
@@ -1246,7 +1245,9 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     return new Blob([csvContent], { type: 'text/csv' });
   };
 
-  const syncWizDraftAndRecipients = async (
+  // Rifiuta col motivo (bottone "Salva bozza": scossa + avviso). I passaggi di step
+  // usano syncWizDraftAndRecipients, che mostra l'avviso e restituisce null.
+  const syncWizDraftAndRecipientsOrThrow = async (
     targetStep: number,
     attachmentsOverride?: Array<{ key: string; label: string }>,
     // wizValidRows è popolato da un useEffect separato che reagisce a
@@ -1276,8 +1277,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     channelOverride?: 'PEC' | 'EMAIL' | 'APP_IO' | 'SEND' | 'POSTAL',
   ): Promise<string | null> => {
     if (!wizName) {
-      alert('Inserisci almeno il nome della campagna prima di salvare la bozza.');
-      return null;
+      throw new ActionError('Inserisci almeno il nome della campagna prima di salvare la bozza.');
     }
     const epoch = navEpoch.current;
     setWizDraftSaving(true);
@@ -1368,22 +1368,27 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       fetchCampaigns();
       return activeCampaignId ?? null;
     } catch (err) {
-      if (err instanceof ApiAuthError) return null;
-      alert(errorMessage(err));
-      return null;
+      if (err instanceof ApiAuthError) throw err;
+      throw new ActionError(errorMessage(err));
     } finally {
       setWizDraftSaving(false);
       setWizUploadProgress(null);
     }
   };
 
-  const handleSaveWizardDraft = async (): Promise<string | null> => {
-    const id = await syncWizDraftAndRecipients(wizStep);
-    if (id) {
-      alert('Bozza salvata.');
+  const syncWizDraftAndRecipients = async (
+    ...args: Parameters<typeof syncWizDraftAndRecipientsOrThrow>
+  ): Promise<string | null> => {
+    try {
+      return await syncWizDraftAndRecipientsOrThrow(...args);
+    } catch (err) {
+      if (!(err instanceof ApiAuthError)) notify.error(errorMessage(err));
+      return null;
     }
-    return id;
   };
+
+  // Bottone "Salva bozza": esito positivo = spunta, errore = scossa + avviso.
+  const handleSaveWizardDraft = async (): Promise<string | null> => syncWizDraftAndRecipientsOrThrow(wizStep);
 
   // Salva la bozza alla transizione step4->step5 (non dentro handleWizUploadAttachments):
   // il lavoro fatto attraverso lo step 4 (Template & Anteprima) non deve rischiare di
@@ -1467,22 +1472,32 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   // o pochi file, il job dovrebbe chiudersi in pochi secondi) — oltre il
   // timeout si desiste silenziosamente: il pannello di stato allo step 6/7
   // (massivo) o il gate al lancio (singolo) mostrano comunque l'esito reale.
-  // Per invio singolo: spiega la conseguenza normativa reale (l'allegato È il
-  // documento legale notificato su SEND, vedi "Allegati e co-consegna App IO
-  // — gotcha" in CLAUDE.md) e chiede conferma esplicita. `window.confirm` non
-  // permette di rinominare i bottoni nativi (restano OK/Annulla) né di
-  // impostarne il default a livello browser — il testo lo rende comunque
-  // esplicito: Annulla è l'opzione consigliata, OK prosegue a rischio
-  // dell'operatore. Ritorna `true` solo se l'operatore sceglie di proseguire.
-  const confirmContinueDespiteInvalidSignature = (status: SignatureJobStatus): boolean => {
+  // Avviso del lancio SEND massivo con allegati senza firma valida: spiega la
+  // conseguenza normativa reale (l'allegato È il documento legale notificato
+  // su SEND, vedi "Allegati e co-consegna App IO — gotcha" in CLAUDE.md). Lo
+  // mostra il bottone di lancio (ConfirmButton, con wizLaunchNeedsUnsignedConfirm
+  // come `when`): handleWizLaunch parte solo dopo la conferma.
+  const invalidSignaturePrompt = (status: SignatureJobStatus): string => {
     const files = invalidFilesPlainText(status.invalidFiles, status.invalidFilesTotal, status.totalRows);
-    return window.confirm(
+    return (
       `ATTENZIONE: ${invalidRecipientsText(status.invalidCount, status.totalRows)}.\n\n` +
       (files ? `${files}\n\n` : '') +
       `Per il canale SEND tutti gli allegati sono notificati al cittadino come documenti dell'atto: senza una firma digitale valida (o con firma non riconducibile a una CA della lista di fiducia AgID) non è garantita l'integrità né la provenienza del documento. La notifica rischia di NON avere piena validità legale/probatoria — possibili contestazioni su autenticità dell'atto o decorrenza dei termini.\n\n` +
-      `Premi ANNULLA (consigliato) per tornare indietro e caricare un allegato correttamente firmato.\n` +
-      `Premi OK solo se vuoi procedere comunque, sotto la tua responsabilità.`
+      `Premi Esc o clicca altrove (consigliato) per non avviare e caricare un allegato correttamente firmato.\n` +
+      `Premi di nuovo il bottone («Confermi il lancio?») solo se vuoi procedere comunque, sotto la tua responsabilità.`
     );
+  };
+  // Il lancio chiede conferma solo per SEND massivo con allegati non firmati
+  // validamente e firma non obbligatoria (obbligatoria → handleWizLaunch blocca).
+  const wizUnsignedLaunchStatus = (): SignatureJobStatus | null =>
+    wizValidRows.length > 0 && wizChannel === 'SEND' && !wizSingleMode && wizSignatureJobStatus?.status === 'done'
+      && wizSignatureJobStatus.invalidCount > 0 && !wizSignatureJobStatus.required
+      ? wizSignatureJobStatus
+      : null;
+  const wizLaunchNeedsUnsignedConfirm = (): boolean => wizUnsignedLaunchStatus() !== null;
+  const wizUnsignedLaunchPrompt = (): string => {
+    const status = wizUnsignedLaunchStatus();
+    return status ? invalidSignaturePrompt(status) : '';
   };
 
   // Avvia la verifica firma (job unico, singolo o massivo — il job non
@@ -1531,9 +1546,11 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
               return askUnsignedDecision(campaignId, status, status.required === true);
             }
             const files = invalidFilesPlainText(status.invalidFiles, status.invalidFilesTotal, status.totalRows);
-            alert(status.required
+            const signatureMsg = status.required
               ? `${invalidRecipientsText(status.invalidCount, status.totalRows)}.${files ? `\n\n${files}` : ''}\n\nLa firma digitale è obbligatoria: correggi o firma i file prima di avviare la campagna.`
-              : `Attenzione: ${invalidRecipientsText(status.invalidCount, status.totalRows)}.${files ? `\n\n${files}` : ''}`);
+              : `Attenzione: ${invalidRecipientsText(status.invalidCount, status.totalRows)}.${files ? `\n\n${files}` : ''}`;
+            if (status.required) notify.error(signatureMsg);
+            else notify.info(signatureMsg);
           }
           return true;
         }
@@ -1595,7 +1612,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         // Non dovrebbe più accadere: la bozza viene salvata alla transizione
         // step4->step5 (handleWizAdvanceToStep5), prima che questo step sia
         // raggiungibile. Difesa esplicita invece di procedere silenziosamente.
-        alert('Campagna non ancora salvata. Torna indietro e riprova.');
+        notify.error('Campagna non ancora salvata. Torna indietro e riprova.');
         return;
       }
 
@@ -1609,9 +1626,9 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
 
         const discardCount = lastAttachData?.discarded || 0;
         if (discardCount > 0) {
-          alert(`Allegati caricati con successo.\nNota: ${discardCount} file non referenziati da alcun cittadino sono stati scartati.`);
+          notify.success(`Allegati caricati con successo.\nNota: ${discardCount} file non referenziati da alcun cittadino sono stati scartati.`, { sticky: true });
         } else {
-          alert('Allegati caricati con successo.');
+          notify.success('Allegati caricati con successo.');
         }
 
         setWizPdfFiles([]);
@@ -1631,7 +1648,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         }
       }
     } catch (err) {
-      alert(errorMessage(err, 'Errore durante il caricamento degli allegati.'));
+      if (!(err instanceof ApiAuthError)) notify.error(errorMessage(err, 'Errore durante il caricamento degli allegati.'));
     } finally {
       setWizSending(false);
       setWizUploadProgress(null);
@@ -1640,20 +1657,18 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
 
   const handleWizLaunch = async () => {
     if (wizValidRows.length === 0) {
-      alert('Non ci sono destinatari validi da inviare.');
-      return;
+      throw new ActionError('Non ci sono destinatari validi da inviare.');
     }
     // SEND massivo con allegati non firmati validamente: lancio consentito
-    // solo dopo conferma esplicita (stesso avviso del singolo) — il backend
+    // solo dopo conferma esplicita sul bottone (wizUnsignedLaunchPrompt) — il backend
     // blocca senza il flag forceUnsignedAttachments e traccia la forzatura in audit.
     let forceUnsignedAttachments = false;
     if (wizChannel === 'SEND' && !wizSingleMode && wizSignatureJobStatus?.status === 'done' && wizSignatureJobStatus.invalidCount > 0) {
       if (wizSignatureJobStatus.required) {
         const files = invalidFilesPlainText(wizSignatureJobStatus.invalidFiles, wizSignatureJobStatus.invalidFilesTotal, wizSignatureJobStatus.totalRows);
-        alert(`${invalidRecipientsText(wizSignatureJobStatus.invalidCount, wizSignatureJobStatus.totalRows)}.${files ? `\n\n${files}` : ''}\n\nLa firma digitale è obbligatoria (Impostazioni → SEND): correggi o firma i file prima di avviare.`);
-        return;
+        throw new ActionError(`${invalidRecipientsText(wizSignatureJobStatus.invalidCount, wizSignatureJobStatus.totalRows)}.${files ? `\n\n${files}` : ''}\n\nLa firma digitale è obbligatoria (Impostazioni → SEND): correggi o firma i file prima di avviare.`);
       }
-      if (!confirmContinueDespiteInvalidSignature(wizSignatureJobStatus)) return;
+      // Confermato sul bottone di lancio (wizLaunchNeedsUnsignedConfirm)
       forceUnsignedAttachments = true;
     }
     // Epoca all'inizio del lancio: alla fine si esce dal wizard verso la
@@ -1822,7 +1837,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         campaignObj = await res.json();
       }
 
-      if (!(await ensureWizSingleAttachmentsUploaded(campaignObj.id))) return;
+      // Annullo dell'operatore (es. firme non valide, rifiuta il dialogo): niente spunta, bottone fermo
+      if (!(await ensureWizSingleAttachmentsUploaded(campaignObj.id))) throw new ActionCancelled();
 
       const blob = buildNormalizedRecipientsCsvBlob();
 
@@ -1866,7 +1882,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       }
 
       if (launchData?.signatureWarning) {
-        alert(`Attenzione: ${launchData.signatureWarning}`);
+        // Subito dopo si cambia vista: l'avviso resta finché l'operatore non lo chiude
+        notify.info(`Attenzione: ${launchData.signatureWarning}`, { sticky: true });
       }
 
       const hasNextBucket = wizGroupChannels.length > 0 && wizGroupIndex < wizGroupChannels.length - 1;
@@ -1894,15 +1911,15 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         if (stillHere || (currentRoute().view !== 'invio-massivo-wizard' && wizGenerationRef.current === generation)) {
           await syncManualBucket(nextChannel, wizManualRows, needsTemplateStep ? 4 : 6, true, true, wizGroupId ?? undefined);
           if (navEpoch.current === epoch) {
-            alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. Procedi con il prossimo canale: "${nextChannel}".`);
+            notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. Procedi con il prossimo canale: "${nextChannel}".`, { sticky: true });
           } else {
             if (currentRoute().view === 'invio-massivo-wizard') releaseLaunchedDraft(campaignObj.id);
-            alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. La bozza del canale "${nextChannel}" è in Lista Campagne: riprendila da lì.`);
+            notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. La bozza del canale "${nextChannel}" è in Lista Campagne: riprendila da lì.`, { sticky: true });
           }
         } else {
           // Nel frattempo è stato aperto un altro wizard: non si tocca.
           releaseLaunchedDraft(campaignObj.id);
-          alert(`Canale "${justLaunchedChannel}" del gruppo lanciato. Il canale "${nextChannel}" non è stato preparato perché è stato aperto un altro invio: crealo con "Nuova campagna".`);
+          notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. Il canale "${nextChannel}" non è stato preparato perché è stato aperto un altro invio: crealo con "Nuova campagna".`, { sticky: true });
         }
       } else {
         fetchCampaigns();
@@ -1912,14 +1929,16 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         } else {
           releaseLaunchedDraft(campaignObj.id);
         }
-        alert(
+        // Si esce verso la dashboard (il bottone sparisce): l'esito va nell'avviso
+        notify.success(
           wizGroupChannels.length > 0
             ? 'Gruppo multicanale completato: tutte le campagne sono state avviate.'
             : 'Campagna creata e avviata con successo! I messaggi sono in coda.'
         );
       }
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert(errorMessage(err, 'Errore durante l\'invio della campagna.'));
+      if (err instanceof ApiAuthError || err instanceof ActionCancelled) throw err;
+      throw new ActionError(errorMessage(err, 'Errore durante l\'invio della campagna.'));
     } finally {
       setWizSending(false);
       setWizUploadProgress(null);
@@ -2011,7 +2030,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     handleWizValidation, downloadErrorsCsv, buildWizChannelConfigDraft,
     buildNormalizedRecipientsCsvBlob, syncWizDraftAndRecipients, handleSaveWizardDraft,
     syncAndGoToStep, handleWizAdvanceToStep5, uploadAttachmentFilesCore,
-    confirmContinueDespiteInvalidSignature, askUnsignedDecision,
+    wizLaunchNeedsUnsignedConfirm, wizUnsignedLaunchPrompt, askUnsignedDecision,
     triggerAndAlertSignatureVerification, ensureWizSingleAttachmentsUploaded,
     addWizSingleAttachmentSlot, removeWizSingleAttachmentSlot, updateWizSingleAttachmentSlot,
     setManualRowOverride, handleWizUploadAttachments, handleWizLaunch, handleWizTestSend,

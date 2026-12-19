@@ -5,17 +5,25 @@
 
 import type React from 'react';
 import { useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Link, List, Loader2, Pencil, RefreshCw, Reply, Search, Trash2, Wand2, X } from 'lucide-react';
-import { ApiAuthError } from '../api';
+import { ChevronLeft, ChevronRight, Copy, Link, List, Pencil, RefreshCw, Reply, Search, Trash2, Wand2, X } from 'lucide-react';
+import { rethrowAction } from '../action-error';
 import { useApp } from '../app-context';
-import { campaignDeleteLocked, handleDeleteCampaign } from '../campaign-actions';
+import { campaignDeleteLocked, deleteCampaignPrompt, handleDeleteCampaign } from '../campaign-actions';
+import { ActionButton } from '../components/ui/ActionButton';
+import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { channelLabel, getChannelMeta } from '../data/channels';
 import { STATUS_META, postalBadgeExtra } from '../format';
+import { rowStagger, useRowsAnimation } from '../lib/use-rows-animation';
+import { useSkeletonHandoff } from '../lib/use-skeleton-handoff';
 import { sendTaxonomyLabel } from '../send-taxonomy';
 import type { Campaign } from '../stores/campaigns';
 import { ChannelBadge, StatusBadge } from '../ui/badges';
 
 const CAMPAIGN_PAGE_SIZE = 20;
+
+// Riga → campagna da eliminare, fissata quando il bottone Elimina si arma
+// (mappa di modulo, non ref: l'avviso è una funzione passata in render).
+const deleteTargetAtArm = new Map<string, string>();
 
 // Chiave stabile "tipo campagna" per il filtro Lista Campagne — per POSTAL
 // distingue Ordinaria/Raccomandata senza AR (nessun tracciamento Poste
@@ -106,6 +114,7 @@ const aggregateCampaignGroups = (source: Campaign[]): Campaign[] => {
 export function CampaignListView() {
   const { role, username, apiFetch, navigate, captureEpoch, wizard, detail, campaignsStore, memory } = useApp();
   const { campaigns, loadingCampaigns, dashboardError, fetchCampaigns } = campaignsStore;
+  const handoff = useSkeletonHandoff(loadingCampaigns && campaigns.length === 0);
   const { prefillWizardFrom } = wizard;
   const { selectedCampaignId } = detail;
   const {
@@ -223,13 +232,12 @@ export function CampaignListView() {
     try {
       const res = await apiFetch(`/campaigns/${campaignId}/duplicate-source`);
       if (stale()) return;
-      if (!res.ok) {
-        alert('Impossibile leggere i dati della campagna da duplicare.');
-        return;
-      }
+      if (!res.ok) throw new Error();
       source = await res.json();
     } catch (err) {
-      if (!(err instanceof ApiAuthError) && !stale()) alert('Impossibile leggere i dati della campagna da duplicare.');
+      // Rifiuta: il bottone Duplica trema e mostra l'avviso (sessione scaduta o
+      // operatore già altrove: niente avviso)
+      if (!stale()) rethrowAction(err, 'Impossibile leggere i dati della campagna da duplicare.');
       return;
     }
     if (stale()) return;
@@ -245,6 +253,7 @@ export function CampaignListView() {
   const totalPages = Math.ceil(totalItems / CAMPAIGN_PAGE_SIZE) || 1;
   const currentPage = Math.min(campaignPage, totalPages);
   const paginated = grouped.slice((currentPage - 1) * CAMPAIGN_PAGE_SIZE, currentPage * CAMPAIGN_PAGE_SIZE);
+  const rows = useRowsAnimation(currentPage);
 
   return (
     <div className="row g-4">
@@ -256,7 +265,7 @@ export function CampaignListView() {
               <button className="btn btn-sm btn-primary" onClick={() => navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'new-wizard' })}>
                 <Wand2 className="me-1" /> Crea Nuova Campagna (Wizard)
               </button>
-              <button className="btn btn-outline-secondary btn-sm border-0" onClick={fetchCampaigns}><RefreshCw /></button>
+              <button className="btn btn-outline-secondary btn-sm border-0" onClick={fetchCampaigns} title="Aggiorna" aria-label="Aggiorna l'elenco"><RefreshCw /></button>
             </div>
           </div>
 
@@ -264,7 +273,7 @@ export function CampaignListView() {
           <div className="p-3 border-bottom bg-light-subtle">
             <div className="row g-2 align-items-center">
               <div className="col-md-3">
-                <div className="input-group input-group-sm">
+                <div className="input-group input-group-sm list-search">
                   <span className="input-group-text bg-white border-end-0">
                     <Search size={14} className="text-muted" />
                   </span>
@@ -282,6 +291,8 @@ export function CampaignListView() {
                     <button
                       className="btn btn-outline-secondary border-start-0"
                       type="button"
+                      title="Cancella ricerca"
+                      aria-label="Cancella ricerca"
                       onClick={() => {
                         setCampaignSearch('');
                         setCampaignPage(1);
@@ -428,16 +439,23 @@ export function CampaignListView() {
               <div className="alert alert-danger m-3">{dashboardError}</div>
             )}
             {loadingCampaigns && campaigns.length === 0 ? (
-              <div className="text-center py-5">
-                <Loader2 className="icon-spin text-primary mb-2" size={32} />
-                <div>Caricamento campagne...</div>
+              <div className="p-3" role="status" aria-label="Caricamento campagne">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="d-flex align-items-center gap-3 py-3 border-bottom">
+                    <span className="sk" style={{ width: '32%', height: 16 }} />
+                    <span className="sk" style={{ width: 70, height: 16 }} />
+                    <span className="sk ms-auto" style={{ width: 60, height: 16 }} />
+                    <span className="sk" style={{ width: 80, height: 20, borderRadius: 10 }} />
+                    <span className="sk" style={{ width: 90, height: 16 }} />
+                  </div>
+                ))}
               </div>
             ) : totalItems === 0 ? (
-              <div className="text-center py-5 text-muted">
+              <div className={`text-center py-5 text-muted ${handoff.className ?? ''}`} onAnimationEnd={handoff.onAnimationEnd}>
                 {campaigns.length === 0 ? 'Nessuna campagna presente.' : 'Nessuna campagna corrisponde ai filtri impostati.'}
               </div>
             ) : (
-              <div className="table-responsive">
+              <div className={`table-responsive ${handoff.className ?? ''}`} onAnimationEnd={handoff.onAnimationEnd}>
                 <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.84rem' }}>
                   <thead className="table-light">
                     <tr>
@@ -449,8 +467,8 @@ export function CampaignListView() {
                       <th className="text-end">Azioni</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {paginated.map((c) => {
+                  <tbody key={rows.key} className={rows.className}>
+                    {paginated.map((c, rowIdx) => {
                       const isParentOfPair = !c.isTest && grouped.some(x => x.isTest && x.parentCampaignId === c.id);
                       const isChildOfPair = c.isTest && !!c.parentCampaignId && grouped.some(x => x.id === c.parentCampaignId);
                       const pairStyle: React.CSSProperties = (isParentOfPair || isChildOfPair) ? { backgroundColor: '#f4f7fc' } : {};
@@ -462,7 +480,7 @@ export function CampaignListView() {
 
                       if (isChildOfPair) {
                         return (
-                          <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
+                          <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle, ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                             <td
                               colSpan={6}
                               className="text-primary"
@@ -478,7 +496,7 @@ export function CampaignListView() {
                       }
 
                       return (
-                        <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
+                        <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle, ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                           <td className="fw-bold text-primary" style={{ ...cellStyle, borderLeft: pairBorderLeft }}>
                             {isParentOfPair && <span title="Collegata a una campagna di prova"><Link className="text-primary me-2" /></span>}
                             {c.name}
@@ -525,32 +543,36 @@ export function CampaignListView() {
                                 <Pencil /> Riprendi
                               </button>
                             )}
-                            <button
-                              type="button"
+                            <ActionButton
                               className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
                               title="Duplica campagna in un nuovo wizard"
-                              onClick={() => handleDuplicateCampaign(c.id)}
+                              onAction={() => handleDuplicateCampaign(c.id)}
                             >
                               <Copy /> Duplica
-                            </button>
+                            </ActionButton>
                             {(role === 'admin' || c.createdBy === username) && (
-                              <button
-                                type="button"
+                              <ConfirmButton
                                 className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1"
                                 disabled={campaignDeleteLocked(c.groupActionMember ?? c)}
                                 title={campaignDeleteLocked(c.groupActionMember ?? c) ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : 'Elimina campagna definitivamente'}
-                                onClick={() => {
+                                confirmLabel="Confermi l'eliminazione?"
+                                warning={() => {
+                                  // Campagna fissata all'armo: il polling può cambiare groupActionMember nei 5 s
                                   const target = c.groupActionMember ?? c;
-                                  handleDeleteCampaign(
-                                    { apiFetch, fetchCampaigns, navigate, selectedCampaignId },
-                                    target.id,
+                                  deleteTargetAtArm.set(c.id, target.id);
+                                  return deleteCampaignPrompt(
                                     c.groupActionMember ? `${target.name} (solo canale ${getChannelMeta(target.channelType).label})` : target.name,
                                     target.status,
                                   );
                                 }}
+                                onConfirm={() => {
+                                  const targetId = deleteTargetAtArm.get(c.id) ?? (c.groupActionMember ?? c).id;
+                                  deleteTargetAtArm.delete(c.id);
+                                  return handleDeleteCampaign({ apiFetch, fetchCampaigns, navigate, selectedCampaignId }, targetId);
+                                }}
                               >
                                 <Trash2 /> Elimina
-                              </button>
+                              </ConfirmButton>
                             )}
                           </div>
                         </td>
@@ -574,8 +596,10 @@ export function CampaignListView() {
                   <li className={`page-item ${currentPage === 1 ? 'disabled' : ''}`}>
                     <button
                       className="page-link border-0 rounded-circle me-1"
-                      onClick={() => setCampaignPage(p => Math.max(p - 1, 1))}
+                      onClick={() => { rows.trigger(currentPage, Math.max(currentPage - 1, 1)); setCampaignPage(p => Math.max(p - 1, 1)); }}
                       disabled={currentPage === 1}
+                      aria-label="Pagina precedente"
+                      title="Pagina precedente"
                     >
                       <ChevronLeft size={16} />
                     </button>
@@ -590,7 +614,7 @@ export function CampaignListView() {
                           className={`page-link border-0 rounded-circle mx-1 ${
                             currentPage === p ? 'bg-primary text-white' : 'text-dark bg-transparent'
                           }`}
-                          onClick={() => setCampaignPage(p)}
+                          onClick={() => { rows.trigger(currentPage, p); setCampaignPage(p); }}
                         >
                           {p}
                         </button>
@@ -600,8 +624,10 @@ export function CampaignListView() {
                   <li className={`page-item ${currentPage >= totalPages ? 'disabled' : ''}`}>
                     <button
                       className="page-link border-0 rounded-circle ms-1"
-                      onClick={() => setCampaignPage(p => Math.min(p + 1, totalPages))}
+                      onClick={() => { rows.trigger(currentPage, Math.min(currentPage + 1, totalPages)); setCampaignPage(p => Math.min(p + 1, totalPages)); }}
                       disabled={currentPage >= totalPages}
+                      aria-label="Pagina successiva"
+                      title="Pagina successiva"
                     >
                       <ChevronRight size={16} />
                     </button>

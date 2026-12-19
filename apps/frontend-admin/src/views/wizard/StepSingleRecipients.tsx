@@ -1,14 +1,16 @@
 // Invio Manuale, passo 1: dettagli, destinatari (form + elenco righe) e canale.
 
 import { COUNTRIES, isValidCap } from '@comunicapa/shared-types';
-import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Contact, CreditCard, Info, Loader2, Pencil, Plus, ShieldCheck, Stamp, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Contact, CreditCard, Info, Pencil, Plus, ShieldCheck, Stamp, Trash2 } from 'lucide-react';
 import React from 'react';
 import { SearchableSelect } from '../../components/SearchableSelect';
+import { ActionButton } from '../../components/ui/ActionButton';
 import { EMBEDDED_LOGOS, channelLabel, getChannelMeta } from '../../data/channels';
 import { POSTAL_SERVICE_TYPE_META, isChannelAlwaysLegalValue, isValidCfOrPiva, isValidEmailFormat, postalServiceTypeLabel, resolvePostalContract } from '../../format';
 import type { Campaign } from '../../stores/campaigns';
 import { isAutoSingleName, manualRowEffectiveChannel } from '../../wizard-rules';
 import { useApp } from '../../app-context';
+import { WizardNavBar } from './WizardNavBar';
 
 export function StepSingleRecipients(): React.JSX.Element {
   const { canSelectPostal, config, wizard } = useApp();
@@ -27,7 +29,7 @@ export function StepSingleRecipients(): React.JSX.Element {
     setWizPostalAgolSecondoTentativo, setWizPostalAgolTipoNotificante, setWizPostalCodiceContratto,
     setWizPostalColorPrint, setWizPostalDuplex, setWizPostalIdCoverPage, setWizPostalReturnReceipt,
     setWizPostalServiceType, setWizProtocolla, setWizTaxonomyCode, singleAddress,
-    singleAnprCheckedCf, singleAnprLoading, singleAppIoActive, singleCf, singleCountry,
+    singleAnprCheckedCf, singleAppIoActive, singleCf, singleCountry,
     singleEmail, singleFirstName, singleInadAddress, singleInadForced, singleMunicipality,
     singlePaymentImporto, singlePaymentIuv, singlePaymentScadenza, singlePec, singleProvince,
     singleRegistroImpreseNoPec, singleSurname, singleZip, startEditManualRow,
@@ -39,32 +41,12 @@ export function StepSingleRecipients(): React.JSX.Element {
     wizSingleAttachmentSlots, wizTaxonomyCode,
   } = wizard;
   return (
+    <>
     <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-      <div className="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+      <div className="mb-3 pb-2 border-bottom">
         <div>
           <h4 className="h5 fw-bold text-dark mb-1">Passo 1: Dettagli & Destinatario</h4>
           <p className="small text-muted mb-0">Configura i dati anagrafici, il canale di invio e gli allegati per questo specifico destinatario.</p>
-        </div>
-        <div className="d-flex align-items-center gap-2">
-          <button
-            className="btn btn-outline-primary px-3 fw-medium d-flex align-items-center gap-2"
-            onClick={() => commitCurrentManualRow()}
-            disabled={!singleCf.trim() || isManualRowFormInvalid}
-            title={isManualRowFormInvalid ? 'Completa correttamente i dati del destinatario' : undefined}
-          >
-            <Plus size={16} /> Aggiungi destinatario
-          </button>
-          <button
-            className="btn btn-primary px-4 fw-medium d-flex align-items-center gap-2"
-            onClick={() => handleWizManualSubmit()}
-            disabled={
-              (wizManualRows.length === 0 && (!singleCf.trim() || isManualRowFormInvalid)) ||
-              (wizManualRows.length >= 1 && !wizName.trim()) ||
-              (wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName))
-            }
-          >
-            Conferma e Invia <ArrowRight size={16} />
-          </button>
         </div>
       </div>
 
@@ -165,10 +147,10 @@ export function StepSingleRecipients(): React.JSX.Element {
                       )}
                     </td>
                     <td className="text-end">
-                      <button type="button" className="btn btn-sm btn-outline-secondary me-1" onClick={() => startEditManualRow(row)}>
+                      <button type="button" className="btn btn-sm btn-outline-secondary me-1" title="Modifica" aria-label="Modifica destinatario" onClick={() => startEditManualRow(row)}>
                         <Pencil size={14} />
                       </button>
-                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeManualRow(row.id)}>
+                      <button type="button" className="btn btn-sm btn-outline-danger" title="Rimuovi" aria-label="Rimuovi destinatario" onClick={() => removeManualRow(row.id)}>
                         <Trash2 size={14} />
                       </button>
                     </td>
@@ -214,15 +196,13 @@ export function StepSingleRecipients(): React.JSX.Element {
                   }
                 }}
               />
-              <button
+              <ActionButton
                 className="btn btn-outline-primary fw-medium"
-                type="button"
-                disabled={!isValidCfOrPiva(singleCf) || singleAnprLoading}
-                onClick={runWizAnprCheck}
+                disabled={!isValidCfOrPiva(singleCf)}
+                onAction={runWizAnprCheck}
               >
-                {singleAnprLoading ? <Loader2 className="icon-spin me-1" size={16} /> : null}
                 Carica dati PDND
-              </button>
+              </ActionButton>
             </div>
           </div>
           <div className="col-md-3">
@@ -705,6 +685,8 @@ export function StepSingleRecipients(): React.JSX.Element {
                   <button
                     type="button"
                     className="btn btn-sm btn-outline-danger"
+                    title="Rimuovi allegato"
+                    aria-label="Rimuovi allegato"
                     onClick={() => removeWizSingleAttachmentSlot(slot.id)}
                   >
                     <Trash2 size={14} />
@@ -918,28 +900,28 @@ export function StepSingleRecipients(): React.JSX.Element {
           </div>
         </div>
       </div>
-
-      <div className="mt-3 pt-2 d-flex justify-content-end gap-2">
-        <button
-          className="btn btn-outline-primary px-3 fw-medium d-flex align-items-center gap-2"
-          onClick={() => commitCurrentManualRow()}
-          disabled={!singleCf.trim() || isManualRowFormInvalid}
-          title={isManualRowFormInvalid ? 'Completa correttamente i dati del destinatario' : undefined}
-        >
-          <Plus size={16} /> Aggiungi destinatario
-        </button>
-        <button
-          className="btn btn-primary px-4 fw-medium d-flex align-items-center gap-2"
-          onClick={() => handleWizManualSubmit()}
-          disabled={
-            (wizManualRows.length === 0 && (!singleCf.trim() || isManualRowFormInvalid)) ||
-            (wizManualRows.length >= 1 && !wizName.trim()) ||
-              (wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName))
-          }
-        >
-          Conferma e Invia <ArrowRight size={16} />
-        </button>
-      </div>
     </div>
+    <WizardNavBar>
+      <button
+        className="btn btn-outline-primary px-3 fw-medium d-flex align-items-center gap-2"
+        onClick={() => commitCurrentManualRow()}
+        disabled={!singleCf.trim() || isManualRowFormInvalid}
+        title={isManualRowFormInvalid ? 'Completa correttamente i dati del destinatario' : undefined}
+      >
+        <Plus size={16} /> Aggiungi destinatario
+      </button>
+      <button
+        className="btn btn-primary px-4 fw-medium d-flex align-items-center gap-2"
+        onClick={() => handleWizManualSubmit()}
+        disabled={
+          (wizManualRows.length === 0 && (!singleCf.trim() || isManualRowFormInvalid)) ||
+          (wizManualRows.length >= 1 && !wizName.trim()) ||
+            (wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName))
+        }
+      >
+        Conferma e Invia <ArrowRight size={16} />
+      </button>
+    </WizardNavBar>
+    </>
   );
 }

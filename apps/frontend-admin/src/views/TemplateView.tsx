@@ -4,6 +4,10 @@ import { Copy, FileText, Keyboard, Link, Pencil, Plus, Reply, Smartphone, Trash2
 import { ApiAuthError } from '../api';
 import { useApp } from '../app-context';
 import { TemplateEditor } from '../components/TemplateEditor';
+import { ActionButton } from '../components/ui/ActionButton';
+import { ConfirmButton } from '../components/ui/ConfirmButton';
+import { ActionError } from '../action-error';
+import { notify } from '../notify';
 import { errorMessage } from '../error-message';
 import type { TemplateItem } from '../stores/app-config';
 import { ChannelBadge } from '../ui/badges';
@@ -121,7 +125,8 @@ export function TemplateView() {
       setEditingTemplate(null);
       fetchTemplates();
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert(errorMessage(err, 'Errore durante il salvataggio'));
+      // Form con invio nativo (anche con Invio): l'errore va nell'avviso
+      if (!(err instanceof ApiAuthError)) notify.error(errorMessage(err, 'Errore durante il salvataggio'));
     }
   };
 
@@ -241,13 +246,17 @@ export function TemplateView() {
 
       fetchTemplates();
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert(errorMessage(err, 'Errore durante la duplicazione del template'));
+      if (err instanceof ApiAuthError) throw err;
+      throw new ActionError(errorMessage(err, 'Errore durante la duplicazione del template'));
     }
   };
 
   const handleDeleteTemplate = async (id: string) => {
-    if (!confirm('Eliminare questo template?')) return;
-    await apiFetch(`/templates/${id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/templates/${id}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 204) {
+      const data = await res.json().catch(() => null);
+      throw new ActionError(typeof data?.message === 'string' && data.message ? data.message : 'Errore durante l\'eliminazione del template');
+    }
     fetchTemplates();
   };
 
@@ -322,8 +331,8 @@ export function TemplateView() {
                       borderTop: isSecondOfPair ? 'none' : undefined,
                     }}>
                       <button className="btn btn-sm btn-outline-primary me-1" title="Modifica" onClick={() => { setEditingTemplate(t); setTmplLastFocusedField('body'); }}><Pencil size={16} /></button>
-                      <button className="btn btn-sm btn-outline-secondary me-1" title="Duplica" onClick={() => handleDuplicateTemplate(t.id)}><Copy size={16} /></button>
-                      <button className="btn btn-sm btn-outline-danger" title="Elimina" onClick={() => handleDeleteTemplate(t.id)}><Trash2 size={16} /></button>
+                      <ActionButton className="btn btn-sm btn-outline-secondary me-1" title="Duplica" onAction={() => handleDuplicateTemplate(t.id)}><Copy size={16} /></ActionButton>
+                      <ConfirmButton className="btn btn-sm btn-outline-danger" title="Elimina" aria-label="Elimina" confirmLabel="Confermi l'eliminazione?" warning="Eliminare questo template?" onConfirm={() => handleDeleteTemplate(t.id)}><Trash2 size={16} /></ConfirmButton>
                     </td>
                   </tr>
                 );

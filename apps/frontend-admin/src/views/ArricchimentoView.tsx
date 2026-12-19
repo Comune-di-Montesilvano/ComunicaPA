@@ -1,10 +1,14 @@
-import { useEffect, type ChangeEvent, type ComponentType } from 'react';
+import { useEffect, type ChangeEvent, type ComponentType, type CSSProperties } from 'react';
 import {
   AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Contact, CreditCard, EyeOff, FileArchive,
   FileSpreadsheet, FileText, History, Info, Loader2, MapPin, Megaphone, Pencil, Play, Plus, RotateCcw,
   RotateCw, Sparkles, Trash2, XCircle,
 } from 'lucide-react';
 import { ADMIN_API_BASE } from '../api';
+import { ActionButton } from '../components/ui/ActionButton';
+import { ConfirmButton } from '../components/ui/ConfirmButton';
+import { ActionError, rethrowAction } from '../action-error';
+import { notify } from '../notify';
 import { useApp } from '../app-context';
 import { uploadFileInChunks } from '../chunked-upload';
 import { getChannelMeta } from '../data/channels';
@@ -121,8 +125,8 @@ export function ArricchimentoView() {
     enrichStreamingJobId, enrichAddressEditJobId, setEnrichAddressEditJobId, enrichAddressEditPdf,
     setEnrichAddressEditPdf, enrichAddressEditCf, setEnrichAddressEditCf, enrichAddressEditHeaders,
     setEnrichAddressEditHeaders, enrichAddressEditFields, setEnrichAddressEditFields,
-    enrichAddressEditLoading, setEnrichAddressEditLoading, enrichAddressEditAnprLoading,
-    setEnrichAddressEditAnprLoading, enrichAddressEditSaving, setEnrichAddressEditSaving,
+    enrichAddressEditLoading, setEnrichAddressEditLoading,
+    enrichAddressEditSaving, setEnrichAddressEditSaving,
     enrichAddressEditError, setEnrichAddressEditError, enrichWarningResolution,
     setEnrichWarningResolution, enrichResolvedSectionOpen, setEnrichResolvedSectionOpen,
     enrichWarningCategoryOpen, setEnrichWarningCategoryOpen, enrichConversionStaleRef,
@@ -209,16 +213,14 @@ export function ArricchimentoView() {
       if (!res.ok) {
         // 403 = ZIP riservato a chi ha caricato l'Arricchimento e agli admin.
         const body = res.status === 403 ? await res.json().catch(() => null) : null;
-        alert(body?.message || 'Download non disponibile');
-        return;
+        throw new ActionError(body?.message || 'Download non disponibile');
       }
       // Il backend risponde 200 + {blocked:true} (mai un errore HTTP) se il
       // risultato non è (più) disponibile: senza questo controllo il JSON
       // verrebbe salvato come se fosse il file richiesto.
       if ((res.headers.get('Content-Type') || '').includes('application/json')) {
         const body = await res.json().catch(() => ({}));
-        alert(body.message || 'Download non disponibile');
-        return;
+        throw new ActionError(body.message || 'Download non disponibile');
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -229,20 +231,21 @@ export function ArricchimentoView() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } catch {
-      alert('Errore durante il download');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante il download');
     }
   };
 
   const handleEnrichDelete = async (jobId: string) => {
-    if (!token || !confirm('Eliminare il job e i suoi file? Azione irreversibile.')) return;
+    if (!token) return;
     try {
       const res = await apiFetch(`/enrichment/jobs/${jobId}`, { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
-      if (body.blocked) { alert(body.message); return; }
+      if (body.blocked) throw new ActionError(body.message);
+      if (!res.ok) throw new ActionError(body.message || 'Errore durante l\'eliminazione');
       fetchEnrichJobs();
-    } catch {
-      alert('Errore durante l\'eliminazione');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante l\'eliminazione');
     }
   };
 
@@ -263,8 +266,8 @@ export function ArricchimentoView() {
         ...prev,
         [jobId]: { ...(prev[jobId] || {}), [pdfFilename]: 'dismissed' },
       }));
-    } catch {
-      alert('Errore durante l\'operazione. Riprova.');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante l\'operazione. Riprova.');
     }
   };
 
@@ -332,7 +335,6 @@ export function ArricchimentoView() {
   const runEnrichAddressAnprCheck = async () => {
     const cf = (enrichAddressEditFields['codice_fiscale'] || '').trim();
     if (!cf || !isValidCfOrPiva(cf)) return;
-    setEnrichAddressEditAnprLoading(true);
     try {
       const res = await apiFetch('/domicilio/cerca', {
         method: 'POST',
@@ -357,9 +359,9 @@ export function ArricchimentoView() {
             ...(f.pec !== undefined ? { pec: ri.pec || '' } : {}),
           }));
         } else if (ri?.success && !ri?.found) {
-          alert('Registro Imprese: nessuna impresa trovata per questo Codice Fiscale/Partita IVA.');
+          throw new ActionError('Registro Imprese: nessuna impresa trovata per questo Codice Fiscale/Partita IVA.');
         } else {
-          alert(formatExternalErrorMessage(ri?.message));
+          throw new ActionError(formatExternalErrorMessage(ri?.message));
         }
         return;
       }
@@ -388,12 +390,11 @@ export function ArricchimentoView() {
           stato_estero: ind.localita?.descrizioneStato || '',
         }));
       } else {
-        alert('ANPR: nessun indirizzo di residenza trovato per questo CF.');
+        // Esito negativo: niente spunta, il bottone trema col motivo
+        throw new ActionError('ANPR: nessun indirizzo di residenza trovato per questo CF.');
       }
-    } catch {
-      alert('Errore di connessione durante la verifica ANPR.');
-    } finally {
-      setEnrichAddressEditAnprLoading(false);
+    } catch (err) {
+      rethrowAction(err, 'Errore di connessione durante la verifica ANPR.');
     }
   };
 
@@ -449,15 +450,16 @@ export function ArricchimentoView() {
     try {
       const res = await apiFetch(`/enrichment/jobs/${jobId}/regenerate-csv`, { method: 'POST' });
       const body = await res.json();
-      if (body.blocked) { alert(body.message); return; }
+      if (body.blocked) throw new ActionError(body.message);
+      if (!res.ok) throw new ActionError(body.message || 'Errore durante la rigenerazione del CSV');
       // missingPaymentCount/warningCount vengono ricalcolati lato server dal
       // CSV appena rigenerato — senza un refetch qui restano quelli vecchi
       // nello stato React (bug reale: checkbox split PagoPa mai comparsa
       // dopo "Rigenera CSV", anche a fix backend deployato).
       await fetchEnrichJobs();
-      alert('CSV rigenerato con le correzioni applicate.');
-    } catch {
-      alert('Errore durante la rigenerazione del CSV');
+      // Esito positivo: spunta sul bottone "Rigenera CSV"
+    } catch (err) {
+      rethrowAction(err, 'Errore durante la rigenerazione del CSV');
     }
   };
 
@@ -466,15 +468,17 @@ export function ArricchimentoView() {
     try {
       const res = await apiFetch(`/enrichment/jobs/${jobId}/retry-failed-pdfs`, { method: 'POST' });
       const body = await res.json();
-      if (body.blocked) { alert(body.message); return; }
+      if (body.blocked) throw new ActionError(body.message);
+      if (!res.ok) throw new ActionError(body.message || 'Errore durante il retry delle righe fallite');
       await fetchEnrichJobs();
-      alert(
+      // Conteggio per l'operatore: avviso oltre alla spunta
+      notify.info(
         body.queuedRows === 0
           ? 'Nessuna riga con "Estrazione fallita" da riprovare.'
           : `${body.queuedRows} righe accodate per il retry: verranno rielaborate dal job dopo aver finito il passaggio principale.`,
       );
-    } catch {
-      alert('Errore durante il retry delle righe fallite');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante il retry delle righe fallite');
     }
   };
 
@@ -596,23 +600,21 @@ export function ArricchimentoView() {
               </label>
             </div>
             <button
-              className="btn btn-primary btn-sm d-inline-flex align-items-center text-nowrap px-3"
+              className={`btn btn-primary btn-sm d-inline-flex align-items-center text-nowrap px-3 act-launch${enrichUploading ? ' btn-progress' : ''}`}
+              style={enrichUploading ? { '--p': Math.min(100, Math.max(0, enrichUploadProgress)) / 100 } as CSSProperties : undefined}
               type="button"
               disabled={enrichFiles.length === 0 || enrichUploading}
               onClick={handleEnrichUpload}
+              aria-busy={enrichUploading || undefined}
             >
               {enrichUploading ? (
-                <><Loader2 className="icon-spin me-1" size={15} />Caricamento {enrichUploadProgress}%…</>
+                // Il bottone diventa la barra di avanzamento del caricamento
+                <span className="btn-progress-lbl">Caricamento {enrichUploadProgress}%…</span>
               ) : (
                 <><Play className="me-1" size={15} />Avvia arricchimento</>
               )}
             </button>
           </div>
-          {enrichUploading && (
-            <div className="stx-bar-track" style={{ marginTop: '0.6rem' }}>
-              <div className="stx-bar-fill" style={{ width: `${enrichUploadProgress}%`, background: 'var(--bo-accent, #17324d)' }} />
-            </div>
-          )}
           {enrichError && <div className="alert alert-danger small mt-3 mb-0">{enrichError}</div>}
         </div>
       </div>
@@ -704,25 +706,24 @@ export function ArricchimentoView() {
               )}
               {job.status === 'done' && (
                 <div className="btn-group" role="group" aria-label="Scarica risultato">
-                  <button className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-nowrap" type="button" onClick={() => downloadEnrichResult(job.id, 'csv')}>
+                  <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-nowrap" onAction={() => downloadEnrichResult(job.id, 'csv')}>
                     <FileSpreadsheet className="me-1" size={15} />CSV
-                  </button>
-                  <button className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-nowrap" type="button" onClick={() => downloadEnrichResult(job.id, 'zip')}>
+                  </ActionButton>
+                  <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-nowrap" onAction={() => downloadEnrichResult(job.id, 'zip')}>
                     <FileArchive className="me-1" size={15} />ZIP
-                  </button>
+                  </ActionButton>
                 </div>
               )}
               {job.status === 'done' && (
-                <button className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-nowrap" type="button" onClick={() => handleEnrichRegenerateCsv(job.id)}
+                <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-nowrap" onAction={() => handleEnrichRegenerateCsv(job.id)}
                   title="Rigenera il CSV applicando le correzioni salvate">
                   <RotateCw className="me-1" size={15} />Rigenera CSV
-                </button>
+                </ActionButton>
               )}
               {(job.status === 'done' || job.status === 'processing') && job.warnings.some((w) => w.message.startsWith('Estrazione fallita:')) && (
-                <button
+                <ActionButton
                   className="btn btn-sm btn-outline-warning d-inline-flex align-items-center text-nowrap"
-                  type="button"
-                  onClick={() => handleEnrichRetryFailedPdfs(job.id)}
+                  onAction={() => handleEnrichRetryFailedPdfs(job.id)}
                   title={
                     job.status === 'processing'
                       ? "Accoda le righe con 'Estrazione fallita' per essere rielaborate dal job dopo il passaggio principale — nessuna rilavorazione delle righe buone"
@@ -730,7 +731,7 @@ export function ArricchimentoView() {
                   }
                 >
                   <RotateCcw className="me-1" size={15} />Riprova righe fallite
-                </button>
+                </ActionButton>
               )}
               {job.warningCount > 0 && (
                 <button
@@ -744,15 +745,16 @@ export function ArricchimentoView() {
                 </button>
               )}
               {role === 'admin' && (
-                <button
+                <ConfirmButton
                   className="btn btn-sm btn-outline-danger d-inline-flex align-items-center text-nowrap stx-push-right"
-                  type="button"
-                  onClick={() => handleEnrichDelete(job.id)}
+                  confirmLabel="Confermi l'eliminazione?"
+                  warning="Eliminare il job e i suoi file? Azione irreversibile."
+                  onConfirm={() => handleEnrichDelete(job.id)}
                   title={job.status === 'processing' ? 'Elimina forzando un job rimasto bloccato in elaborazione' : 'Elimina job e file'}
                 >
                   <Trash2 className="me-1" size={15} />
                   {job.status === 'processing' ? 'Elimina (forza)' : 'Elimina'}
-                </button>
+                </ConfirmButton>
               )}
             </div>
 
@@ -802,15 +804,14 @@ export function ArricchimentoView() {
                         {resolution === 'corrected' ? 'Modifica correzione' : 'Correggi dati'}
                       </button>
                       {!resolution && (
-                        <button
+                        <ActionButton
                           className="btn btn-sm btn-outline-secondary"
-                          type="button"
                           disabled={!committed}
                           title="Segna come ok senza modificare i dati (es. falso positivo)"
-                          onClick={() => handleEnrichDismissWarning(job.id, g.pdf)}
+                          onAction={() => handleEnrichDismissWarning(job.id, g.pdf)}
                         >
                           <EyeOff className="me-1" size={14} />Ignora
-                        </button>
+                        </ActionButton>
                       )}
                     </div>
                     {editingThisRow && (
@@ -821,20 +822,15 @@ export function ArricchimentoView() {
                         ) : (
                           <>
                             <div className="mb-2 small text-muted">CF: {enrichAddressEditCf || '—'}</div>
-                            <button
+                            <ActionButton
                               className="btn btn-sm btn-outline-primary mb-3"
-                              type="button"
-                              disabled={!isValidCfOrPiva(enrichAddressEditFields['codice_fiscale'] || '') || enrichAddressEditAnprLoading}
-                              onClick={runEnrichAddressAnprCheck}
+                              disabled={!isValidCfOrPiva(enrichAddressEditFields['codice_fiscale'] || '')}
+                              onAction={runEnrichAddressAnprCheck}
                             >
-                              {enrichAddressEditAnprLoading ? (
-                                <><Loader2 className="icon-spin me-1" size={16} />Verifica in corso...</>
-                              ) : /^\d{11}$/.test((enrichAddressEditFields['codice_fiscale'] || '').trim()) ? (
-                                'Carica da Registro Imprese'
-                              ) : (
-                                'Carica da ANPR'
-                              )}
-                            </button>
+                              {/^\d{11}$/.test((enrichAddressEditFields['codice_fiscale'] || '').trim())
+                                ? 'Carica da Registro Imprese'
+                                : 'Carica da ANPR'}
+                            </ActionButton>
                             {/* Form dinamico: tutte le colonne del job (indirizzo + dati pagamento/rate
                                 inclusi) — caso PDF illeggibile, nessun dato estratto, l'operatore deve
                                 poter compilare tutto a mano, non solo l'indirizzo. */}

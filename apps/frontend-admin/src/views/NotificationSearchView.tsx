@@ -7,6 +7,8 @@ import { SEND_STATUS_META, STATUS_META } from '../format';
 import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scopedFiltersForChannel } from '../notification-search-filters';
 import { isPlainClick, routeToPath } from '../routes';
 import { SEND_RECIPIENT_STATUS_META } from '../send-recipient-status';
+import { rowStagger, useRowsAnimation } from '../lib/use-rows-animation';
+import { useSkeletonHandoff } from '../lib/use-skeleton-handoff';
 import { sendTaxonomyLabel } from '../send-taxonomy';
 import { ChannelBadge, SendStatusBadge, StatusBadge } from '../ui/badges';
 
@@ -25,6 +27,9 @@ export function NotificationSearchView() {
     setSearchAuthor, searchOperators, setSearchOperators, searchResults, setSearchResults, searchTotal,
     setSearchTotal, searchLoading, setSearchLoading,
   } = memory.notificationSearch;
+  const rows = useRowsAnimation(searchResults);
+  // Dallo scheletro ai risultati: dissolvenza (solo se lo scheletro si è visto)
+  const handoff = useSkeletonHandoff(searchLoading && searchResults.length === 0);
 
   // Filtri della ricerca come query string: stessi per risultati e conteggi delle tendine.
   const notificationSearchParams = (): URLSearchParams => {
@@ -207,9 +212,9 @@ export function NotificationSearchView() {
         <div className="table-responsive">
           <table className="table table-sm mb-0">
             <thead><tr><th>CF</th><th>Nome</th><th>Campagna</th><th>Canale</th><th>Stato</th><th>Data</th></tr></thead>
-            <tbody>
-              {searchResults.map(r => (
-                <tr key={r.recipientId} style={{ cursor: 'pointer' }} onClick={() => openNotificationDetail(r.recipientId)}>
+            <tbody key={rows.key} className={[rows.className, handoff.className].filter(Boolean).join(' ') || undefined} onAnimationEnd={handoff.onAnimationEnd}>
+              {searchResults.map((r, rowIdx) => (
+                <tr key={r.recipientId} style={{ cursor: 'pointer', ...rowStagger(rowIdx) }} onClick={() => openNotificationDetail(r.recipientId)}>
                   <td className="font-monospace small">{r.codiceFiscale}</td>
                   <td className="small">{r.fullName || '—'}</td>
                   <td className="small">
@@ -239,7 +244,17 @@ export function NotificationSearchView() {
                   <td className="small text-muted">{new Date(r.createdAt).toLocaleString('it-IT')}</td>
                 </tr>
               ))}
-              {searchResults.length === 0 && <tr><td colSpan={6} className="text-center text-muted py-3">{searchLoading ? 'Caricamento…' : 'Nessun risultato'}</td></tr>}
+              {searchResults.length === 0 && searchLoading && [0, 1, 2, 3].map((i) => (
+                <tr key={`sk-${i}`} aria-hidden="true">
+                  <td><span className="sk" style={{ width: 110, height: 14 }} /></td>
+                  <td><span className="sk" style={{ width: '70%', height: 14 }} /></td>
+                  <td><span className="sk" style={{ width: '80%', height: 14 }} /></td>
+                  <td><span className="sk" style={{ width: 60, height: 18, borderRadius: 9 }} /></td>
+                  <td><span className="sk" style={{ width: 80, height: 18, borderRadius: 9 }} /></td>
+                  <td><span className="sk" style={{ width: 100, height: 14 }} /></td>
+                </tr>
+              ))}
+              {searchResults.length === 0 && !searchLoading && <tr><td colSpan={6} className="text-center text-muted py-3">Nessun risultato</td></tr>}
             </tbody>
           </table>
         </div>
@@ -249,10 +264,10 @@ export function NotificationSearchView() {
               {(searchPage - 1) * SEARCH_PAGE_SIZE + 1}–{Math.min(searchPage * SEARCH_PAGE_SIZE, searchTotal)} di {searchTotal}
             </span>
             <div className="btn-group">
-              <button className="btn btn-outline-secondary btn-sm" onClick={() => runNotificationSearch(searchPage - 1)} disabled={searchLoading || searchPage <= 1}>
+              <button className="btn btn-outline-secondary btn-sm" onClick={() => { rows.trigger(searchPage, searchPage - 1); runNotificationSearch(searchPage - 1); }} disabled={searchLoading || searchPage <= 1}>
                 <ChevronLeft size={16} /> Precedente
               </button>
-              <button className="btn btn-outline-secondary btn-sm" onClick={() => runNotificationSearch(searchPage + 1)} disabled={searchLoading || searchPage * SEARCH_PAGE_SIZE >= searchTotal}>
+              <button className="btn btn-outline-secondary btn-sm" onClick={() => { rows.trigger(searchPage, searchPage + 1); runNotificationSearch(searchPage + 1); }} disabled={searchLoading || searchPage * SEARCH_PAGE_SIZE >= searchTotal}>
                 Successiva <ChevronRight size={16} />
               </button>
             </div>

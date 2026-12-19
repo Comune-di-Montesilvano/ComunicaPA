@@ -2,8 +2,10 @@ import React from 'react';
 import { Mail, MailOpen, Send, Loader2, CheckCircle2, AlertTriangle, Trash2, Plus, Server, ToggleRight, ToggleLeft, Pencil, AtSign, Gauge, Star } from 'lucide-react';
 import { channelLabel } from '../../data/channels';
 import { errorMessage } from '../../error-message';
+import { failAction } from '../../action-error';
 import { type MailConfigItem } from '../../stores/app-config';
 import { useApp } from '../../app-context';
+import { ConfirmButton } from '../../components/ui/ConfirmButton';
 
 const EMPTY_MAIL_CONFIG: Omit<MailConfigItem, 'id' | 'testedAt' | 'active'> = {
   type: 'EMAIL', name: '', host: '', port: 587, secure: false,
@@ -73,9 +75,8 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
     }
   };
 
-  const handleDeleteMailConfig = async (id: string, name: string) => {
+  const handleDeleteMailConfig = async (id: string) => {
     if (!token) return;
-    if (!confirm(`Sei sicuro di voler eliminare la configurazione "${name}"?`)) return;
 
     setMailConfigBusyId(id);
     setMailConfigMsg(null);
@@ -93,6 +94,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
       fetchMailConfigs();
     } catch (err) {
       setMailConfigMsg({ text: errorMessage(err, 'Errore di rete'), error: true });
+      failAction(err, 'Errore di rete');
     } finally {
       setMailConfigBusyId(null);
     }
@@ -286,15 +288,17 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
                           >
                             <Pencil className="me-1" size={14} />Modifica
                           </button>
-                          <button
-                            type="button"
+                          <ConfirmButton
                             className="btn btn-sm btn-outline-danger px-2"
-                            onClick={() => handleDeleteMailConfig(c.id, c.name)}
+                            confirmLabel="Confermi l'eliminazione?"
+                            warning={() => `Sei sicuro di voler eliminare la configurazione "${c.name}"?`}
+                            onConfirm={() => handleDeleteMailConfig(c.id)}
                             disabled={mailConfigBusyId === c.id}
                             title="Elimina"
+                            aria-label="Elimina"
                           >
                             <Trash2 />
-                          </button>
+                          </ConfirmButton>
                         </div>
                       </div>
                     </div>
@@ -314,7 +318,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
                         />
                         <button
                           type="submit"
-                          className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                          className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 act-launch"
                           disabled={mailConfigBusyId === c.id || !mailConfigTestTo}
                         >
                           <Send /> Invia Test

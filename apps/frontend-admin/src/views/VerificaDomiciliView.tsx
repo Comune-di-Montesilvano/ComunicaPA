@@ -4,6 +4,9 @@ import { ADMIN_API_BASE } from '../api';
 import { useApp } from '../app-context';
 import { uploadFileInChunks } from '../chunked-upload';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { ActionButton } from '../components/ui/ActionButton';
+import { ConfirmButton } from '../components/ui/ConfirmButton';
+import { ActionError, rethrowAction } from '../action-error';
 import { errorMessage } from '../error-message';
 import { StatusBadge } from '../ui/badges';
 
@@ -129,7 +132,7 @@ export function VerificaDomiciliView() {
     if (!domicileVerifJobId) return;
     try {
       const res = await apiFetch(`/domicile-verification/jobs/${domicileVerifJobId}/${variant}.csv`);
-      if (!res.ok) { alert('Errore durante il download'); return; }
+      if (!res.ok) throw new ActionError('Errore durante il download');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -139,21 +142,20 @@ export function VerificaDomiciliView() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-    } catch {
-      alert('Errore durante il download');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante il download');
     }
   };
 
   const handleDomicileVerifSkipInad = async () => {
     if (!domicileVerifJobId) return;
-    if (!confirm('Abbandonare la verifica INAD per i codici fiscali ancora in coda? Verranno trattati come "non trovati" — App IO e Registro Imprese proseguono normalmente.')) return;
     setDomicileVerifSkipping(true);
     try {
       const res = await apiFetch(`/domicile-verification/jobs/${domicileVerifJobId}/skip-inad`, { method: 'POST' });
-      if (!res.ok) { alert('Errore durante lo skip della verifica INAD'); return; }
+      if (!res.ok) throw new ActionError('Errore durante lo skip della verifica INAD');
       await handleDomicileVerifOpenJob(domicileVerifJobId);
-    } catch {
-      alert('Errore durante lo skip della verifica INAD');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante lo skip della verifica INAD');
     } finally {
       setDomicileVerifSkipping(false);
     }
@@ -161,19 +163,17 @@ export function VerificaDomiciliView() {
 
   const handleDomicileVerifCancel = async () => {
     if (!domicileVerifJobId) return;
-    if (!confirm('Annullare questa verifica? Le interrogazioni ancora in coda vengono fermate e non verrà prodotto nessun risultato. L\'operazione non si può annullare.')) return;
     setDomicileVerifSkipping(true);
     try {
       const res = await apiFetch(`/domicile-verification/jobs/${domicileVerifJobId}/cancel`, { method: 'POST' });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        alert(data?.message || 'Errore durante l\'annullamento');
-        return;
+        throw new ActionError(data?.message || 'Errore durante l\'annullamento');
       }
       await handleDomicileVerifOpenJob(domicileVerifJobId);
       fetchDomicileVerifJobs();
-    } catch {
-      alert('Errore durante l\'annullamento');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante l\'annullamento');
     } finally {
       setDomicileVerifSkipping(false);
     }
@@ -181,14 +181,13 @@ export function VerificaDomiciliView() {
 
   const handleDomicileVerifSkipAnpr = async () => {
     if (!domicileVerifJobId) return;
-    if (!confirm('Abbandonare la verifica ANPR ancora in corso? I codici fiscali non ancora verificati non avranno l\'esito ANPR nel report — le altre verifiche proseguono normalmente.')) return;
     setDomicileVerifSkipping(true);
     try {
       const res = await apiFetch(`/domicile-verification/jobs/${domicileVerifJobId}/skip-anpr`, { method: 'POST' });
-      if (!res.ok) { alert('Errore durante lo skip della verifica ANPR'); return; }
+      if (!res.ok) throw new ActionError('Errore durante lo skip della verifica ANPR');
       await handleDomicileVerifOpenJob(domicileVerifJobId);
-    } catch {
-      alert('Errore durante lo skip della verifica ANPR');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante lo skip della verifica ANPR');
     } finally {
       setDomicileVerifSkipping(false);
     }
@@ -204,18 +203,16 @@ export function VerificaDomiciliView() {
   };
 
   const handleDomicileVerifDelete = async (jobId: string) => {
-    if (!confirm('Eliminare questa verifica dallo storico? Il tracciato caricato e i CSV dei risultati verranno cancellati definitivamente.')) return;
     try {
       const res = await apiFetch(`/domicile-verification/jobs/${jobId}`, { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        alert(data?.message || 'Errore durante l\'eliminazione');
-        return;
+        throw new ActionError(data?.message || 'Errore durante l\'eliminazione');
       }
       if (jobId === domicileVerifJobId) handleDomicileVerifReset();
       fetchDomicileVerifJobs();
-    } catch {
-      alert('Errore durante l\'eliminazione');
+    } catch (err) {
+      rethrowAction(err, 'Errore durante l\'eliminazione');
     }
   };
 
@@ -357,30 +354,36 @@ export function VerificaDomiciliView() {
                     </div>
                   </>
                 )}
-                <button
+                <ConfirmButton
                   className="btn btn-sm btn-danger mt-1 me-2"
                   disabled={domicileVerifSkipping}
-                  onClick={handleDomicileVerifCancel}
+                  confirmLabel="Confermi l'annullo?"
+                  warning={'Annullare questa verifica? Le interrogazioni ancora in coda vengono fermate e non verrà prodotto nessun risultato. L\'operazione non si può annullare.'}
+                  onConfirm={handleDomicileVerifCancel}
                 >
                   <XCircle className="me-1" size={14} />Annulla verifica
-                </button>
+                </ConfirmButton>
                 {(domicileVerifStatus.anprRequestsDone ?? 0) < (domicileVerifStatus.anprRequestsTotal ?? 0) && (
-                  <button
+                  <ConfirmButton
                     className="btn btn-sm btn-outline-danger mt-1 me-2"
                     disabled={domicileVerifSkipping}
-                    onClick={handleDomicileVerifSkipAnpr}
+                    confirmLabel="Confermi l'abbandono?"
+                    warning={'Abbandonare la verifica ANPR ancora in corso? I codici fiscali non ancora verificati non avranno l\'esito ANPR nel report — le altre verifiche proseguono normalmente.'}
+                    onConfirm={handleDomicileVerifSkipAnpr}
                   >
                     {domicileVerifSkipping ? 'Salto in corso…' : 'Salta verifica ANPR'}
-                  </button>
+                  </ConfirmButton>
                 )}
                 {domicileVerifStatus.cfFisicoTotal > 0 && domicileVerifStatus.inadBatchesDone < domicileVerifStatus.inadBatchesTotal && (
-                  <button
+                  <ConfirmButton
                     className="btn btn-sm btn-outline-danger mt-1"
                     disabled={domicileVerifSkipping}
-                    onClick={handleDomicileVerifSkipInad}
+                    confirmLabel="Confermi l'abbandono?"
+                    warning={'Abbandonare la verifica INAD per i codici fiscali ancora in coda? Verranno trattati come "non trovati" — App IO e Registro Imprese proseguono normalmente.'}
+                    onConfirm={handleDomicileVerifSkipInad}
                   >
                     {domicileVerifSkipping ? 'Salto in corso…' : 'Salta verifica INAD'}
-                  </button>
+                  </ConfirmButton>
                 )}
               </div>
             )}
@@ -395,26 +398,26 @@ export function VerificaDomiciliView() {
                   {' '}L'aggregato è il file caricato con in più le colonne domicilio_digitale, app_io ed errori.
                 </div>
                 <div className="d-flex gap-2 mb-3 flex-wrap">
-                  <button className="btn btn-sm btn-outline-primary" onClick={() => handleDomicileVerifDownload('aggregato')}>
+                  <ActionButton className="btn btn-sm btn-outline-primary" onAction={() => handleDomicileVerifDownload('aggregato')}>
                     <FileSpreadsheet className="me-1" size={16} />Scarica aggregato
-                  </button>
-                  <button className="btn btn-sm btn-outline-secondary" onClick={() => handleDomicileVerifDownload('assenti')}>
+                  </ActionButton>
+                  <ActionButton className="btn btn-sm btn-outline-secondary" onAction={() => handleDomicileVerifDownload('assenti')}>
                     <FileSpreadsheet className="me-1" size={16} />Scarica assenti
-                  </button>
+                  </ActionButton>
                   {domicileVerifStatus.appIoPresentCount > 0 && (
-                    <button className="btn btn-sm btn-outline-success" onClick={() => handleDomicileVerifDownload('app-io')}>
+                    <ActionButton className="btn btn-sm btn-outline-success" onAction={() => handleDomicileVerifDownload('app-io')}>
                       <FileSpreadsheet className="me-1" size={16} />Scarica App IO
-                    </button>
+                    </ActionButton>
                   )}
                   {domicileVerifStatus.inadFoundCount > 0 && (
-                    <button className="btn btn-sm btn-outline-success" onClick={() => handleDomicileVerifDownload('inad')}>
+                    <ActionButton className="btn btn-sm btn-outline-success" onAction={() => handleDomicileVerifDownload('inad')}>
                       <FileSpreadsheet className="me-1" size={16} />Scarica INAD
-                    </button>
+                    </ActionButton>
                   )}
                   {domicileVerifStatus.registroImpreseFoundCount > 0 && (
-                    <button className="btn btn-sm btn-outline-success" onClick={() => handleDomicileVerifDownload('registro-imprese')}>
+                    <ActionButton className="btn btn-sm btn-outline-success" onAction={() => handleDomicileVerifDownload('registro-imprese')}>
                       <FileSpreadsheet className="me-1" size={16} />Scarica Registro Imprese
-                    </button>
+                    </ActionButton>
                   )}
                 </div>
               </>
@@ -488,15 +491,17 @@ export function VerificaDomiciliView() {
                       <button className="btn btn-sm btn-outline-secondary me-1" onClick={() => handleDomicileVerifOpenJob(job.id)}>
                         Apri
                       </button>
-                      <button
+                      <ConfirmButton
                         className="btn btn-sm btn-outline-danger"
-                        onClick={() => handleDomicileVerifDelete(job.id)}
+                        confirmLabel="Confermi l'eliminazione?"
+                        warning={'Eliminare questa verifica dallo storico? Il tracciato caricato e i CSV dei risultati verranno cancellati definitivamente.'}
+                        onConfirm={() => handleDomicileVerifDelete(job.id)}
                         disabled={job.status === 'processing'}
                         title={job.status === 'processing' ? 'Eliminabile a verifica conclusa' : 'Elimina dallo storico'}
                         aria-label="Elimina dallo storico"
                       >
                         <Trash2 size={14} />
-                      </button>
+                      </ConfirmButton>
                     </td>
                   </tr>
                 ))}

@@ -12,6 +12,9 @@ import { ApiAuthError, type ApiFetch } from '../api';
 import type { NavigateOpts } from '../app-context';
 import type { SignatureJobStatus } from '../components/signature/types';
 import { isChannelAlwaysLegalValue } from '../format';
+import { wizStepDirection } from '../lib/page-transition';
+import { withViewTransition } from '../lib/view-transition';
+import { notify } from '../notify';
 import type { Route } from '../routes';
 import { useWizardFlows, type WizardFlowDeps } from './wizard-flows';
 import {
@@ -93,7 +96,6 @@ function useWizardCore(deps: WizardStoreDeps) {
   const [wizSingleAttachmentSlots, setWizSingleAttachmentSlots] = useState<
     Array<{ id: string; label: string; file: File | null }>
   >([]);
-  const [singleAnprLoading, setSingleAnprLoading] = useState(false);
   const [singleAnprCheckedCf, setSingleAnprCheckedCf] = useState<string | null>(null);
   const [singleInadForced, setSingleInadForced] = useState(false);
   const [singleInadAddress, setSingleInadAddress] = useState('');
@@ -112,7 +114,22 @@ function useWizardCore(deps: WizardStoreDeps) {
   const [wizGroupId, setWizGroupId] = useState<string | null>(null);
 
   // Wizard States
-  const [wizStep, setWizStep] = useState(1);
+  const [wizStep, setWizStepState] = useState(1);
+  // Passo corrente letto dai flussi asincroni (closure vecchie): aggiornato a ogni scrittura.
+  const wizStepRef = useRef(1);
+  // Senza animazione: azzeramento e caricamento bozza.
+  const setWizStepNow = (n: number): void => {
+    wizStepRef.current = n;
+    setWizStepState(n);
+  };
+  // Cambio di passo dell'operatore: il corpo dello step scorre avanti/indietro (View Transition).
+  const setWizStep = (n: number): void => {
+    const dir = wizStepDirection(wizStepRef.current, n);
+    if (!dir) return;
+    wizStepRef.current = n;
+    // Superato da un altro cambio di passo prima del frame della transizione: non si applica.
+    withViewTransition(() => { if (wizStepRef.current === n) setWizStepState(n); }, { rootClass: dir === 'forward' ? 'vt-wiz-forward' : 'vt-wiz-back' });
+  };
   const [wizSingleMode, setWizSingleMode] = useState(false);
   const [wizName, setWizName] = useState('');
   const [wizDesc, setWizDesc] = useState('');
@@ -420,7 +437,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     wizSavedAfterLeavingRef.current = null;
     setWizCampaignId(null);
     if (!opts.keepLoadingDraft) setWizLoadingDraft(null);
-    setWizStep(1);
+    setWizStepNow(1);
     setWizSingleMode(false);
     setWizName('');
     setWizDesc('');
@@ -504,7 +521,6 @@ function useWizardCore(deps: WizardStoreDeps) {
     setSinglePaymentImporto('');
     setSinglePaymentScadenza('');
     setWizSingleAttachmentSlots([]);
-    setSingleAnprLoading(false);
     setSingleAnprCheckedCf(null);
     setSingleInadForced(false);
     setSingleInadAddress('');
@@ -721,7 +737,7 @@ function useWizardCore(deps: WizardStoreDeps) {
 
     // Nello stesso blocco del parse (o dell'assenza del CSV): evita di montare
     // uno step6 con wizValidRows ancora vuoto.
-    setWizStep(initialStep);
+    setWizStepNow(initialStep);
   };
 
   // Caricatore della bozza (/campagne/:id/bozza), chiamato dall'effetto della
@@ -751,7 +767,7 @@ function useWizardCore(deps: WizardStoreDeps) {
       const res = await apiFetch(`/campaigns/${id}/duplicate-source`);
       if (stale()) return;
       if (res.status === 404) {
-        alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
+        notify.error(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
         navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
         void fetchCampaigns();
         return;
@@ -787,7 +803,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     } catch (err) {
       if (err instanceof ApiAuthError || stale()) return;
       // Da link diretto non c'è una vista precedente: si torna alla Lista Campagne.
-      alert('Impossibile leggere i dati della bozza.');
+      notify.error('Impossibile leggere i dati della bozza.');
       navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
     } finally {
       // Il segnaposto si spegne anche se l'operatore è andato altrove, a meno
@@ -850,7 +866,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     setSingleMunicipality, singleZip, setSingleZip, singleProvince, setSingleProvince, singleCountry,
     setSingleCountry, singlePaymentIuv, setSinglePaymentIuv, singlePaymentImporto, setSinglePaymentImporto,
     singlePaymentScadenza, setSinglePaymentScadenza, wizSingleAttachmentSlots, setWizSingleAttachmentSlots,
-    singleAnprLoading, setSingleAnprLoading, singleAnprCheckedCf, setSingleAnprCheckedCf, singleInadForced,
+    singleAnprCheckedCf, setSingleAnprCheckedCf, singleInadForced,
     setSingleInadForced, singleInadAddress, setSingleInadAddress, singleRegistroImpreseNoPec,
     setSingleRegistroImpreseNoPec, singleAppIoActive, setSingleAppIoActive, wizManualRows, setWizManualRows,
     wizManualEditingId, setWizManualEditingId, wizManualChannelConfigs, setWizManualChannelConfigs,

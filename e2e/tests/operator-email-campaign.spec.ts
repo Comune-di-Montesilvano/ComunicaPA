@@ -57,11 +57,9 @@ test('operatore: campagna Email dal wizard fino alla consegna in Mailpit', async
 
   // Passo 6: riepilogo con anteprima risolta e lancio
   await expect(page.getByText(`Avviso ${suffix} per ROSSI MARIO`, { exact: false })).toBeVisible();
-  const dialog = page.waitForEvent('dialog');
+  // Campagna EMAIL: niente conferma a due clic, l'esito arriva come avviso in basso a destra
   await page.getByRole('button', { name: 'Conferma ed Avvia Campagna' }).first().click();
-  const alert = await dialog;
-  expect(alert.message()).toContain('avviata con successo');
-  await alert.accept();
+  await expect(page.getByRole('status').filter({ hasText: 'avviata con successo' })).toBeVisible();
 
   // Stato campagna via API (stesso operatore proprietario) fino a "completed"
   const api = await Api.login('operator', 'operator');
