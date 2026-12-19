@@ -98,7 +98,7 @@ Nell'oggetto e nel testo puoi inserire segnaposto che vengono sostituiti, destin
 - Con pagoPA: numero avviso, importo e scadenza.
 - Nell'invio massivo: qualsiasi colonna del file non usata per CF, nome o email, scritta come `%%NomeColonna%%`, esattamente come nell'intestazione.
 
-L'editor mostra sempre l'elenco dei segnaposto disponibili.
+L'editor mostra sempre l'elenco dei segnaposto disponibili. Sopra l'anteprima l'interruttore **Dati di esempio** sostituisce i segnaposto noti con valori fittizi (nominativo, codice fiscale, importo...) per vedere il testo compilato; gli altri segnaposto restano com'erano.
 
 Se nella mappatura colleghi una colonna del CSV all'**Oggetto**, l'oggetto scritto nel wizard viene ignorato e vale quello della colonna, riga per riga.
 
