@@ -1,9 +1,10 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
+import * as os from 'os';
 import { join } from 'path';
 import { Readable } from 'stream';
 import { chunkUploadDir, cleanupChunkedUpload, initChunkedUpload, operatorChunkUploadOptions, operatorUploadOwner } from './chunked-upload.util.js';
-import { CampaignsController } from './campaigns.controller.js';
+import { CampaignsController, MAX_DRAFT_CSV_BYTES } from './campaigns.controller.js';
 import { CampaignsService } from './campaigns.service.js';
 
 describe('CampaignsController', () => {
@@ -481,6 +482,81 @@ describe('CampaignsController', () => {
       const result = await controller.completeRecipientsChunkedUpload('uuid-1', uploadId, OP);
       expect(result.blocked).toBe(true);
       expect(fs.existsSync(chunkUploadDir(uploadId))).toBe(false);
+    });
+
+    describe('CSV della bozza (passo 2 del wizard) a chunk', () => {
+      const CAMPAIGN_ID = '7d9c6f1e-1b2a-4c3d-8e4f-5a6b7c8d9e0f';
+      let root: string;
+      let prevRoot: string | undefined;
+      const draftPath = () => join(root, 'uploads', CAMPAIGN_ID, 'draft_recipients.csv');
+      beforeEach(() => {
+        prevRoot = process.env['ATTACHMENTS_PATH'];
+        root = fs.mkdtempSync(join(os.tmpdir(), 'draft-csv-'));
+        process.env['ATTACHMENTS_PATH'] = root;
+        mockService.assertDraftForAttachments.mockResolvedValue(undefined);
+      });
+      afterEach(() => {
+        if (prevRoot === undefined) delete process.env['ATTACHMENTS_PATH'];
+        else process.env['ATTACHMENTS_PATH'] = prevRoot;
+        fs.rmSync(root, { recursive: true, force: true });
+      });
+
+      it('init: owner salvato nella sessione, estensione .CSV maiuscola accettata', () => {
+        const { uploadId } = controller.initDraftCsvChunkedUpload({ filename: 'TRACCIATO.CSV', totalChunks: 3 }, OP);
+        opened.push(uploadId);
+        const meta = JSON.parse(fs.readFileSync(join(chunkUploadDir(uploadId), 'meta.json'), 'utf8'));
+        expect(meta).toMatchObject({ owner: 'operator:op-a', totalChunks: 3 });
+      });
+
+      it('init: file non CSV o totalChunks non valido → 400', () => {
+        expect(() => controller.initDraftCsvChunkedUpload({ filename: 'elenco.xlsx', totalChunks: 1 }, OP)).toThrow(BadRequestException);
+        expect(() => controller.initDraftCsvChunkedUpload({ filename: 'elenco.csv', totalChunks: 0 }, OP)).toThrow(BadRequestException);
+      });
+
+      it('complete: uploadId malformato → 400', async () => {
+        await expect(controller.completeDraftCsvChunkedUpload(CAMPAIGN_ID, '../../etc', OP)).rejects.toBeInstanceOf(BadRequestException);
+      });
+
+      it('complete: sessione di un altro operatore → 404, sessione intatta', async () => {
+        const uploadId = await open('elenco.csv');
+        await expect(controller.completeDraftCsvChunkedUpload(CAMPAIGN_ID, uploadId, OTHER)).rejects.toBeInstanceOf(NotFoundException);
+        expect(fs.readdirSync(chunkUploadDir(uploadId)).sort()).toEqual(['0.part', 'meta.json']);
+      });
+
+      it('complete: file salvato come draft_recipients.csv, sessione rimossa', async () => {
+        const uploadId = await open('Tracciato.CSV');
+        const result = await controller.completeDraftCsvChunkedUpload(CAMPAIGN_ID, uploadId, OP);
+        expect(result).toEqual({ ok: true });
+        expect(fs.readFileSync(draftPath(), 'utf8')).toBe('cf\nRSSMRA80A01H501U\n');
+        expect(fs.existsSync(chunkUploadDir(uploadId))).toBe(false);
+      });
+
+      it('complete: sovrascrive il CSV già salvato per la bozza', async () => {
+        fs.mkdirSync(join(root, 'uploads', CAMPAIGN_ID), { recursive: true });
+        fs.writeFileSync(draftPath(), 'vecchio');
+        const uploadId = await open('elenco.csv');
+        await controller.completeDraftCsvChunkedUpload(CAMPAIGN_ID, uploadId, OP);
+        expect(fs.readFileSync(draftPath(), 'utf8')).toBe('cf\nRSSMRA80A01H501U\n');
+      });
+
+      it('complete: campagna non in bozza → 200 blocked con messaggio, nessun file, sessione rimossa', async () => {
+        const uploadId = await open('elenco.csv');
+        mockService.assertDraftForAttachments.mockRejectedValueOnce(new BadRequestException('Campagna non in bozza'));
+        const result = await controller.completeDraftCsvChunkedUpload(CAMPAIGN_ID, uploadId, OP);
+        expect(result).toEqual({ ok: false, blocked: true, message: 'Campagna non in bozza' });
+        expect(fs.existsSync(draftPath())).toBe(false);
+        expect(fs.existsSync(chunkUploadDir(uploadId))).toBe(false);
+      });
+
+      it('complete: file oltre 50 MB → blocked, nessun file salvato', async () => {
+        const uploadId = await open('elenco.csv');
+        fs.truncateSync(join(chunkUploadDir(uploadId), '0.part'), MAX_DRAFT_CSV_BYTES + 1);
+        const result = await controller.completeDraftCsvChunkedUpload(CAMPAIGN_ID, uploadId, OP);
+        expect(result.blocked).toBe(true);
+        expect(result.message).toMatch(/50 MB/);
+        expect(fs.existsSync(draftPath())).toBe(false);
+        expect(fs.existsSync(chunkUploadDir(uploadId))).toBe(false);
+      });
     });
 
     it('allegati: campagna non in bozza → blocked, sessione rimossa', async () => {

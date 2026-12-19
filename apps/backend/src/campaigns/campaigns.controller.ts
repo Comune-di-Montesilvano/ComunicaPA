@@ -66,6 +66,15 @@ type CampaignWithOwnerDisplay = Campaign & {
   signerDisplayName?: string | null;
 };
 
+/** Tetto del CSV salvato con la bozza (stesso limite dell'upload multer storico). */
+export const MAX_DRAFT_CSV_BYTES = 50 * 1024 * 1024;
+
+const DRAFT_CSV_FILENAME = 'draft_recipients.csv';
+
+function isCsvFilename(name: string): boolean {
+  return name.toLowerCase().endsWith('.csv');
+}
+
 @Controller('admin/campaigns')
 @Roles('user', 'admin')
 export class CampaignsController {
@@ -245,14 +254,14 @@ export class CampaignsController {
           cb(null, dir);
         },
         filename: (_req, _file, cb) => {
-          cb(null, 'draft_recipients.csv');
+          cb(null, DRAFT_CSV_FILENAME);
         },
       }),
       fileFilter: (_req, file, cb) => {
-        const ok = file.mimetype === 'text/csv' || file.originalname.endsWith('.csv');
+        const ok = file.mimetype === 'text/csv' || isCsvFilename(file.originalname);
         cb(null, ok);
       },
-      limits: { fileSize: 50 * 1024 * 1024 },
+      limits: { fileSize: MAX_DRAFT_CSV_BYTES },
     }),
   )
   async uploadDraftCsv(
@@ -271,13 +280,83 @@ export class CampaignsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Res() res: Response,
   ) {
-    const filePath = join(getUploadsDir(id), 'draft_recipients.csv');
+    const filePath = join(getUploadsDir(id), DRAFT_CSV_FILENAME);
     if (!fs.existsSync(filePath)) {
       res.status(404).json({ error: 'Nessun file CSV salvato per questa bozza' });
       return;
     }
     res.setHeader('Content-Type', 'text/csv');
     res.sendFile(filePath);
+  }
+
+  // ── CSV della bozza (passo 2 del wizard) a chunk ────────────────────────
+  // Il POST singolo qui sopra porta il file intero in una richiesta: dietro il
+  // reverse proxy di produzione (limite body ~1 MB) un tracciato di qualche
+  // migliaio di righe veniva rifiutato con una pagina HTML. Il POST singolo
+  // resta per compatibilità (API/E2E); il wizard usa questi endpoint.
+
+  @Post(':id/recipients/draft-csv/upload/init')
+  initDraftCsvChunkedUpload(
+    @Body() body: { filename?: string; totalChunks?: number },
+    @Req() req: Request & { user: JwtOperatorPayload },
+  ): { uploadId: string } {
+    const filename = body.filename?.trim();
+    const totalChunks = Number(body.totalChunks);
+    if (!filename || !Number.isInteger(totalChunks) || totalChunks < 1) {
+      throw new BadRequestException('filename e totalChunks (intero >= 1) richiesti');
+    }
+    if (!isCsvFilename(filename)) {
+      throw new BadRequestException('Il file deve essere un CSV (.csv)');
+    }
+    return { uploadId: initChunkedUpload(filename, totalChunks, operatorUploadOwner(req.user)) };
+  }
+
+  @Post(':id/recipients/draft-csv/upload/chunk/:uploadId/:index')
+  @UseInterceptors(
+    FileInterceptor('chunk', operatorChunkUploadOptions()),
+  )
+  uploadDraftCsvChunk(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Post(':id/recipients/draft-csv/upload/complete/:uploadId')
+  async completeDraftCsvChunkedUpload(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('uploadId') uploadId: string,
+    @Req() req: Request & { user: JwtOperatorPayload },
+  ): Promise<{ ok: boolean; blocked?: boolean; message?: string }> {
+    // 400/404 prima del try: una sessione altrui non va mai rimossa.
+    assertChunkedUploadAccess(uploadId, operatorUploadOwner(req.user));
+    try {
+      // Errori previsti = 200 + blocked: il proxy sostituisce il body dei non-2xx.
+      await this.campaignsService.assertDraftForAttachments(id);
+      const { path, filename } = await assembleChunkedUpload(uploadId);
+      if (!isCsvFilename(filename)) {
+        return { ok: false, blocked: true, message: 'Il file deve essere un CSV (.csv)' };
+      }
+      if (fs.statSync(path).size > MAX_DRAFT_CSV_BYTES) {
+        return { ok: false, blocked: true, message: 'Il file CSV supera il limite di 50 MB' };
+      }
+      const dir = safeGetUploadsDir(id);
+      if (!dir) {
+        return { ok: false, blocked: true, message: 'id campagna non valido' };
+      }
+      fs.mkdirSync(dir, { recursive: true });
+      const target = join(dir, DRAFT_CSV_FILENAME);
+      try {
+        fs.renameSync(path, target);
+      } catch (renameErr) {
+        // Chunk (/tmp) e uploads (volume allegati) su filesystem diversi.
+        if ((renameErr as NodeJS.ErrnoException).code !== 'EXDEV') throw renameErr;
+        fs.copyFileSync(path, target);
+        fs.unlinkSync(path);
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, blocked: true, message: errorMessage(err, 'Errore durante il salvataggio del file CSV in bozza') };
+    } finally {
+      cleanupChunkedUpload(uploadId);
+    }
   }
 
   // ── Upload CSV destinatari a chunk ──────────────────────────────────────

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { abbreviateLongMunicipality, isValidCap, matchCountry } from '@comunicapa/shared-types';
 import { ADMIN_API_BASE, ApiAuthError } from '../api';
 import { uploadFileInChunks } from '../chunked-upload';
+import { uploadDraftCsv } from '../draft-csv-upload';
 import type { UnsignedDecision } from '../components/signature/UnsignedDecisionModal';
 import { invalidFilesPlainText, invalidRecipientsText } from '../components/signature/invalidSignature';
 import type { SignatureJobStatus } from '../components/signature/types';
@@ -1376,13 +1377,18 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         wizCsvFileSyncedRef.current?.campaignId === activeCampaignId &&
         wizCsvFileSyncedRef.current?.file === wizCsvFile;
       if (wizCsvFile && !alreadySynced) {
-        const formData = new FormData();
-        formData.append('file', wizCsvFile);
-        const csvUploadRes = await apiFetch(`/campaigns/${activeCampaignId}/recipients/draft-csv`, {
-          method: 'POST',
-          body: formData,
-        });
-        if (!csvUploadRes.ok) throw new Error('Errore durante il caricamento del file CSV in bozza');
+        // A chunk: in un'unica richiesta un CSV di migliaia di righe supera
+        // il limite di body del proxy di produzione.
+        setWizUploadProgress({ label: 'Salvataggio file CSV', loaded: 0, total: wizCsvFile.size });
+        await uploadDraftCsv(
+          ADMIN_API_BASE,
+          token!,
+          activeCampaignId!,
+          wizCsvFile,
+          wizCsvFile.name,
+          (loaded) => setWizUploadProgress(p => (p ? { ...p, loaded } : p)),
+        );
+        setWizUploadProgress(null);
         wizCsvFileSyncedRef.current = { campaignId: activeCampaignId!, file: wizCsvFile };
       }
 
