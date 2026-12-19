@@ -702,6 +702,30 @@ export class CampaignsController {
     return this.campaignsService.getCostAnalytics(req.user, dateFrom, dateTo, requireTaxonomyFilter(taxonomyCode));
   }
 
+  /**
+   * Stima costo prima del lancio (riepilogo wizard). Due segmenti: uno solo
+   * sarebbe catturato da @Get(':id').
+   */
+  @Get('estimates/cost')
+  getCostEstimate(
+    @Req() req: Request & { user: JwtOperatorPayload },
+    @Query('channel') channel?: string,
+    @Query('product') product?: string,
+    @Query('domestic') domestic?: string,
+    @Query('foreign') foreign?: string,
+  ) {
+    if (channel !== 'POSTAL' && channel !== 'SEND') throw new BadRequestException('channel deve essere POSTAL o SEND');
+    if (typeof product !== 'string' || product.length === 0 || product.length > 64) {
+      throw new BadRequestException('product obbligatorio (max 64 caratteri)');
+    }
+    return this.campaignsService.getCostEstimate(req.user, {
+      channel,
+      product,
+      domestic: parseRecipientCount(domestic, 'domestic'),
+      foreign: parseRecipientCount(foreign, 'foreign'),
+    });
+  }
+
   @Get('stats/send-taxonomy')
   getSendTaxonomyStats(
     @Req() req: Request & { user: JwtOperatorPayload },
@@ -1073,6 +1097,13 @@ export class CampaignsController {
     });
     return result;
   }
+}
+
+/** Conteggio destinatari della stima: intero ≥ 0 (assente = 0). Array (?x=1&x=2) → 400. */
+function parseRecipientCount(raw: string | undefined, name: string): number {
+  if (raw === undefined || raw === '') return 0;
+  if (typeof raw !== 'string' || !/^\d{1,9}$/.test(raw)) throw new BadRequestException(`${name} deve essere un intero ≥ 0`);
+  return Number(raw);
 }
 
 /** `taxonomyCode` da query string: assente → nessun filtro, formato errato → 400. */

@@ -42,6 +42,7 @@ import type { GlobalStatsDto, NeverDownloadedRowDto } from './dto/global-stats.d
 import { mergeMonthlyTrend, computeDownloadPercentage, buildDateRangeWhere, buildSendTaxonomyStats, type SendTaxonomyCountRow, type SendTaxonomyCostRow, type SendTaxonomyStatDto } from './global-stats.util.js';
 import { sendEntityLegalDateOf, sendLegalDateOf } from './send-legal-date.util.js';
 import { buildCostAnalytics, sendShipCentsOf, type CostAnalyticsDto, type CostAttemptRow } from './cost-analytics.util.js';
+import { estimatePostal, estimateSend, postalSamplesOf, sendSamplesOf, type CostEstimateResponse, type CostEstimateRow } from './cost-estimate.util.js';
 import type { PreviewMessageDto, PreviewMessageResult } from './dto/preview-message.dto.js';
 import type { NotificationChannel, NotificationJobData, OperatorRole } from '@comunicapa/shared-types';
 import { matchCountry, abbreviateLongMunicipality } from '@comunicapa/shared-types';
@@ -2692,6 +2693,56 @@ export class CampaignsService {
       postalDivertedByCampaign: Object.fromEntries(divertedRows.map((d) => [d.campaignId, Number(d.diverted)])),
       sendFallbackShipCents: await this.recentSendShipAvgCents(),
     });
+  }
+
+  /**
+   * Stima costo di una campagna prima del lancio (riepilogo del wizard), dagli
+   * attempt costati degli ultimi 180 giorni: stesso perimetro di
+   * getCostAnalytics (campagne non di test, visibilità del richiedente).
+   * Solo campagne dello stesso canale: il prodotto si legge dal loro
+   * channel_config (default come postal.strategy / send-dispatch).
+   * Calcolo in cost-estimate.util.ts (puro, testato).
+   */
+  async getCostEstimate(
+    requester: CampaignRequester,
+    q: { channel: 'POSTAL' | 'SEND'; product: string; domestic: number; foreign: number },
+  ): Promise<CostEstimateResponse> {
+    const visible = visibleCampaignSql('c', requester);
+    const productExpr = q.channel === 'POSTAL'
+      ? "COALESCE(NULLIF(c.channelConfig ->> 'postalServiceType', ''), 'Raccomandata')"
+      : "COALESCE(NULLIF(c.channelConfig ->> 'physicalCommunicationType', ''), 'AR_REGISTERED_LETTER')";
+
+    const qb = this.attemptRepo
+      .createQueryBuilder('a')
+      .innerJoin('a.recipient', 'r')
+      .innerJoin('r.campaign', 'c')
+      .select('a.costCents', 'costCents')
+      .addSelect('a.costBreakdown', 'costBreakdown')
+      .addSelect('a.postalStatus', 'postalStatus')
+      .addSelect(productExpr, 'product')
+      .where('a.channelType = :channel', { channel: q.channel })
+      .andWhere('c.channelType = :channel')
+      .andWhere('a.costCents IS NOT NULL')
+      .andWhere('c.isTest = false')
+      // created_at senza fuso, scritto in UTC: confronto con l'ora UTC.
+      .andWhere("c.createdAt >= (now() AT TIME ZONE 'UTC') - interval '180 days'");
+    // POSTAL: solo il prodotto scelto. SEND: tutti, la quota PA non dipende
+    // dalla carta; il filtro prodotto sui cartacei è in sendSamplesOf.
+    if (q.channel === 'POSTAL') qb.andWhere(`${productExpr} = :product`, { product: q.product });
+    if (visible) qb.andWhere(visible.sql, visible.params);
+
+    const raw = await qb.getRawMany<CostEstimateRow & { costCents: number | string | null }>();
+    const rows = raw.map((r) => ({ ...r, costCents: r.costCents === null ? null : Number(r.costCents) }));
+
+    let estimate;
+    if (q.channel === 'POSTAL') {
+      estimate = estimatePostal(postalSamplesOf(rows), { domestic: q.domestic, foreign: q.foreign });
+    } else {
+      // SEND non distingue Italia/estero: conta tutti i destinatari.
+      const s = sendSamplesOf(rows, q.product);
+      estimate = estimateSend(s.paFees, s.analogTotals, q.domestic + q.foreign);
+    }
+    return estimate ? { estimate } : { estimate: null, reason: 'few-samples' };
   }
 
   /**

@@ -177,6 +177,7 @@ describe('Inventario sicurezza route', () => {
       GET /admin/campaigns/:id/stats/recipients | auth | roles=user,admin | guards=-
       GET /admin/campaigns/:id/stats/recipients/filter-options | auth | roles=user,admin | guards=-
       POST /admin/campaigns/:id/test-send | auth | roles=user,admin | guards=-
+      GET /admin/campaigns/estimates/cost | auth | roles=user,admin | guards=-
       GET /admin/campaigns/pec-review-alerts | auth | roles=user,admin | guards=-
       POST /admin/campaigns/preview | auth | roles=user,admin | guards=-
       GET /admin/campaigns/recent-activity | auth | roles=user,admin | guards=-
