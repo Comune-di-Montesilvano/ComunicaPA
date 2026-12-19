@@ -299,8 +299,8 @@ export async function assembleChunkedUpload(uploadId: string): Promise<{ path: s
 
 /**
  * Best-effort, chiamata dal blocco `finally` di ogni `complete` chunked
- * (campagne CSV destinatari e allegati, arricchimento, verifica domicili,
- * allegati firmati, external-api — 6 percorsi, stesso schema): uploadId e
+ * (campagne CSV destinatari, CSV bozza e allegati, arricchimento, verifica domicili,
+ * allegati firmati, external-api — 7 percorsi, stesso schema): uploadId e
  * owner sono già stati verificati da `assertChunkedUploadAccess` PRIMA del
  * `try` (400/404 escono come HTTP, una sessione altrui non arriva mai qui).
  * Non deve comunque MAI lanciare: un throw dentro un `finally` sovrascrive

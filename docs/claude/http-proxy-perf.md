@@ -36,14 +36,14 @@ ottenendo un file troncato (`ADM-ZIP: Invalid filename` su central
 directory incompleta) — race intermittente, più probabile su file grandi
 (più tempo di flush). Fix: avvolgere `out.end()` in una Promise che
 risolve su `finish`/rigetta su `error`, dentro il blocco `finally` prima
-del `return`. Questa funzione è condivisa da 6 percorsi upload (campagne
-CSV destinatari, campagne allegati, arricchimento tracciati, verifica
+del `return`. Questa funzione è condivisa da 7 percorsi upload (campagne
+CSV destinatari, CSV della bozza del wizard, campagne allegati, arricchimento tracciati, verifica
 domicili, allegati firmati, external-api) — qualunque modifica a
-`chunked-upload.util.ts` va verificata con lo stesso rigore su tutti e sei,
+`chunked-upload.util.ts` va verificata con lo stesso rigore su tutti e sette,
 non solo sul percorso che si sta toccando.
 
 **Ciclo di vita di una sessione chunk (`CHUNK_ROOT/<uploadId>`, volume
-persistente: contiene i file caricati).** Route chunked: campagne CSV e
+persistente: contiene i file caricati).** Route chunked: campagne CSV, CSV bozza e
 allegati, arricchimento, verifica domicili, allegati firmati, external-api.
 - `init` salva in `meta.json` l'owner (`operatorUploadOwner(req.user)` =
   `operator:<sub>`, `apiClientUploadOwner(id)` = `api:<clientId>`). Sessioni
