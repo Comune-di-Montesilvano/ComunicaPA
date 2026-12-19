@@ -34,10 +34,11 @@ export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } =
     const viewH = () => scroller().clientHeight;
     const atTop = () => scroller().scrollTop <= 0;
     const atBottom = () => scroller().scrollTop + viewH() >= scroller().scrollHeight - 1;
-    // Pagina: se la rotella è su un contenitore interno scorrevole o c'è una finestra aperta,
-    // il rimbalzo di pagina non interviene (ci pensa il contenitore, se ne ha uno).
+    // Pagina: se la rotella è su un contenitore interno scorrevole o c'è una finestra, un menu
+    // o un popover aperto, il rimbalzo di pagina non interviene (traslerebbe il contenuto
+    // sotto un elemento posizionato rispetto alla pagina).
     const pageBlocked = (target: EventTarget | null): boolean => {
-      if (document.querySelector('.mshell, .modal.show')) return true;
+      if (document.querySelector('.mshell, .modal.show, .dropdown-menu.show, .nd-perf-pop')) return true;
       for (let n = target instanceof Element ? target : null; n && n !== document.body; n = n.parentElement) {
         const oy = getComputedStyle(n).overflowY;
         if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return true;

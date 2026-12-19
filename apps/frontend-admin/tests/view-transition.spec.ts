@@ -96,6 +96,28 @@ describe('withViewTransition', () => {
     expect(cls.has('vt-tab-forward')).toBe(false);
   });
 
+  it('rootClass: la fine della transizione precedente non toglie la classe a quella nuova', async () => {
+    const cls = new Set<string>();
+    const root = { classList: { add: (c: string) => { cls.add(c); }, remove: (c: string) => { cls.delete(c); } } };
+    const finishers: (() => void)[] = [];
+    const start = (cb: () => void) => {
+      cb();
+      const finished = new Promise<void>((r) => { finishers.push(r); });
+      return { finished };
+    };
+    withViewTransition(() => {}, { rootClass: 'vt-page' }, env({ root, startViewTransition: start }));
+    withViewTransition(() => {}, { rootClass: 'vt-page' }, env({ root, startViewTransition: start }));
+    // La prima (interrotta dalla seconda) finisce: la classe serve ancora alla seconda
+    finishers[0]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cls.has('vt-page')).toBe(true);
+    finishers[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cls.has('vt-page')).toBe(false);
+  });
+
   it('rootClass: tolta anche se startViewTransition lancia', () => {
     const cls = new Set<string>();
     const root = { classList: { add: (c: string) => { cls.add(c); }, remove: (c: string) => { cls.delete(c); } } };

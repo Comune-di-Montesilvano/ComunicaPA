@@ -99,4 +99,70 @@ describe('createConfirmArming', () => {
     a.click();
     expect(states).toEqual(['arming', 'ready', 'idle']);
   });
+
+  it('pause in ready ferma la scadenza, resume riprende dal residuo', () => {
+    const a = make();
+    a.click();
+    vi.advanceTimersByTime(ARM_DELAY_MS);
+    vi.advanceTimersByTime(2000);
+    a.pause();
+    vi.advanceTimersByTime(10_000);
+    expect(a.state).toBe('ready');
+    a.resume();
+    vi.advanceTimersByTime(2999);
+    expect(a.state).toBe('ready');
+    vi.advanceTimersByTime(1);
+    expect(a.state).toBe('idle');
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('pause/resume ripetuti non accumulano né azzerano il conto', () => {
+    const a = make();
+    a.click();
+    vi.advanceTimersByTime(ARM_DELAY_MS);
+    for (let i = 0; i < 4; i++) {
+      vi.advanceTimersByTime(1000);
+      a.pause();
+      a.pause();
+      vi.advanceTimersByTime(3000);
+      a.resume();
+      a.resume();
+    }
+    // 4000 ms consumati, ne resta 1000
+    vi.advanceTimersByTime(999);
+    expect(a.state).toBe('ready');
+    vi.advanceTimersByTime(1);
+    expect(a.state).toBe('idle');
+  });
+
+  it('pause/resume fuori da ready: nessun effetto', () => {
+    const a = make();
+    a.pause();
+    a.resume();
+    expect(a.state).toBe('idle');
+    a.click();
+    a.pause();
+    vi.advanceTimersByTime(ARM_DELAY_MS);
+    expect(a.state).toBe('ready');
+    a.resume();
+    vi.advanceTimersByTime(ARM_TIMEOUT_MS);
+    expect(a.state).toBe('idle');
+  });
+
+  it('in pausa il clic conferma ancora; cancel da pausa -> idle', () => {
+    const a = make();
+    a.click();
+    vi.advanceTimersByTime(ARM_DELAY_MS);
+    a.pause();
+    a.cancel();
+    expect(a.state).toBe('idle');
+    a.resume();
+    vi.advanceTimersByTime(10_000);
+    expect(states.filter((x) => x === 'idle')).toHaveLength(1);
+    a.click();
+    vi.advanceTimersByTime(ARM_DELAY_MS);
+    a.pause();
+    a.click();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
 });

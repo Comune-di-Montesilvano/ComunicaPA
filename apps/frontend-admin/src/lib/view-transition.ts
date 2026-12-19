@@ -23,6 +23,11 @@ export interface TransitionOptions {
   rootClass?: string;
 }
 
+// Ultima transizione che ha messo ogni classe su ogni root: una transizione interrotta da una
+// più recente con la stessa classe non deve togliergliela alla sua fine.
+const rootClassOwner = new WeakMap<ClassTarget, Map<string, number>>();
+let transitionSeq = 0;
+
 export function browserTransitionEnv(): TransitionEnv {
   if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return { prefersReducedMotion: true, flushSync: (fn) => fn() };
@@ -56,6 +61,9 @@ export function withViewTransition(
   const { el = null, name, rootClass } = opts;
   let done = false;
   let target: Named | null = null;
+  const seq = ++transitionSeq;
+  const owners = env.root ? rootClassOwner.get(env.root) ?? new Map<string, number>() : null;
+  if (env.root && owners) rootClassOwner.set(env.root, owners);
   const run = (): void => {
     if (done) return;
     done = true;
@@ -66,10 +74,15 @@ export function withViewTransition(
   };
   const cleanup = (): void => {
     if (target) target.style.viewTransitionName = '';
-    if (rootClass) env.root?.classList.remove(rootClass);
+    if (!rootClass || !owners || owners.get(rootClass) !== seq) return;
+    owners.delete(rootClass);
+    env.root?.classList.remove(rootClass);
   };
   if (el && name) el.style.viewTransitionName = name;
-  if (rootClass) env.root?.classList.add(rootClass);
+  if (rootClass && env.root && owners) {
+    owners.set(rootClass, seq);
+    env.root.classList.add(rootClass);
+  }
   try {
     const t = env.startViewTransition(run);
     const finished = t ? t.finished : undefined;

@@ -9,10 +9,11 @@ import { useSlidingIndicator } from '../../lib/use-sliding-indicator';
 import { ActionError } from '../../action-error';
 import { RemoteSignModal } from '../../components/signature/RemoteSignModal';
 import { SEND_ENTITY_TYPES, SEND_TAXONOMY_CATALOG } from '@comunicapa/shared-types';
-import { MapPin, Settings2, CheckCircle2, AlertTriangle, Building2, Check, Copy, Save, Info, Lock, Contact, Key, Star, PenLine } from 'lucide-react';
+import { MapPin, Settings2, AlertTriangle, Building2, Check, Copy, Save, Info, Lock, Contact, Key, Star, PenLine } from 'lucide-react';
 import { EMBEDDED_LOGOS, getChannelMeta } from '../../data/channels';
 import { settingsTabOf, type SettingsTab } from '../../routes';
 import { errorMessage } from '../../error-message';
+import { notify } from '../../notify';
 import { ApiAuthError } from '../../api';
 import type { AnprPurposeKey } from '../../stores/settings';
 import { useApp } from '../../app-context';
@@ -117,7 +118,7 @@ export function SettingsView() {
     settProtoPass, setSettProtoPass, settProtoCodiceTitolario, setSettProtoCodiceTitolario,
     settProtoCodiceAmministrazione, setSettProtoCodiceAmministrazione, settProtoUnitaOrganizzativa,
     setSettProtoUnitaOrganizzativa, settProtoMittenteDenominazione, setSettProtoMittenteDenominazione,
-    settingsSavedMessage, setSettingsSavedMessage, buildSettingsPayload, fetchEngines,
+    buildSettingsPayload, fetchEngines,
     settAddTaxonomyCode, setSettAddTaxonomyCode,
   } = settings;
 
@@ -249,16 +250,15 @@ export function SettingsView() {
       });
       if (!res.ok) {
         const err = (await res.json()) as { message?: string };
-        setSettingsSavedMessage({ text: `Errore salvataggio: ${err.message ?? res.status}`, error: true });
+        notify.error(`Errore salvataggio: ${err.message ?? res.status}`);
       } else {
-        setSettingsSavedMessage({ text: 'Impostazioni salvate con successo!', error: false });
+        notify.success('Impostazioni salvate con successo!');
         void config.reloadSettings();
       }
     } catch (err) {
       if (err instanceof ApiAuthError) return;
-      setSettingsSavedMessage({ text: 'Errore di rete durante il salvataggio.', error: true });
+      notify.error('Errore di rete durante il salvataggio.');
     }
-    setTimeout(() => setSettingsSavedMessage(null), 3000);
   };
 
   const runPdndTest = async (
@@ -415,10 +415,8 @@ export function SettingsView() {
       if (kind === 'logo') setSettLogoValue(filename);
       else setSettFaviconValue(filename);
     }
-    setSettingsSavedMessage(res.ok
-      ? { text: `${kind === 'logo' ? 'Logo' : 'Favicon'} caricato.`, error: false }
-      : { text: 'Errore upload.', error: true });
-    setTimeout(() => setSettingsSavedMessage(null), 3000);
+    if (res.ok) notify.success(`${kind === 'logo' ? 'Logo' : 'Favicon'} caricato.`);
+    else notify.error('Errore upload.');
   };
 
   return (
@@ -427,12 +425,6 @@ export function SettingsView() {
         <div className="alert alert-danger d-flex align-items-center gap-2 mb-3">
           <AlertTriangle size={16} />
           <strong>Backend non raggiungibile</strong> — le impostazioni mostrate potrebbero non essere aggiornate. Si ricaricano automaticamente appena la connessione torna disponibile.
-        </div>
-      )}
-      {settingsSavedMessage && (
-        <div className={`alert ${settingsSavedMessage.error ? 'alert-danger' : 'alert-success'} d-flex align-items-center gap-2 mb-3`} style={{ position: 'fixed', top: '70px', right: '20px', zIndex: 2000, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
-          {settingsSavedMessage.error ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
-          <strong>{settingsSavedMessage.text}</strong>
         </div>
       )}
 
@@ -1541,8 +1533,7 @@ export function SettingsView() {
                             disabled={!settCitizenPublicUrl}
                             onClick={() => {
                               copied.copy(`${settCitizenPublicUrl.replace(/\/+$/, '')}/oidc/callback`, 'default', () => {
-                                setSettingsSavedMessage({ text: 'Redirect URI copiata negli appunti.', error: false });
-                                setTimeout(() => setSettingsSavedMessage(null), 3000);
+                                notify.success('Redirect URI copiata negli appunti.');
                               });
                             }}
                           >

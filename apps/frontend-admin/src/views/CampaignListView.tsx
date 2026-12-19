@@ -572,6 +572,7 @@ export function CampaignListView() {
                                   deleteTargetAtArm.delete(c.id);
                                   return handleDeleteCampaign({ apiFetch, fetchCampaigns, navigate, selectedCampaignId }, targetId);
                                 }}
+                                onDisarm={() => deleteTargetAtArm.delete(c.id)}
                               >
                                 <Trash2 /> Elimina
                               </ConfirmButton>

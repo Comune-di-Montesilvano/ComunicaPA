@@ -143,7 +143,8 @@ function PostalLegalOutcomeBadge({ outcome, reason, postalStatus }: { outcome?: 
 const RECIPIENT_DATE_HEADER_TITLE = "Data da cui decorrono i termini del destinatario (pagamento, ricorso, adempimento) — POSTAL: consegna o compiuta giacenza (solo esito Consegnato); SEND: perfezionamento, la prima tra presa visione e decorrenza termini (art. 26, c. 9 lett. b, D.L. 76/2020)";
 const SEND_ENTITY_DATE_HEADER_TITLE = "Data che conta per il Comune: messa a disposizione su SEND (art. 26, c. 9 lett. a e c. 10, D.L. 76/2020), salva da decadenze e interrompe la prescrizione. Non usarla per contare i termini del destinatario";
 // Avviso del bottone «Rimanda a questi N»: l'elenco destinatari si calcola
-// all'armo e lo stesso elenco viene agito alla conferma (chiave campagna:categoria).
+// all'armo e lo stesso elenco viene agito alla conferma (chiave campagna:categoria);
+// la voce si toglie alla conferma o al disarmo senza conferma (onDisarm).
 const resendOutcomePending = new Map<string, Promise<string[]>>();
 function ResendOutcomeWarning({ ids }: { ids: Promise<string[]> }): React.JSX.Element {
   const [n, setN] = useState<number | 'error' | null>(null);
@@ -2803,6 +2804,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                   disabled={resendingOutcome === 'both'}
                                   confirmLabel="Confermi il reinvio?"
                                   warning={() => resendOutcomeWarning(campaign.id, 'both')}
+                                  onDisarm={() => resendOutcomePending.delete(`${campaign.id}:both`)}
                                   onConfirm={() => handleResendByOutcome(campaign.id, 'both', channelBreakdown.both)}>
                                   {resendingOutcome === 'both' ? 'Invio...' : `Rimanda a questi ${channelBreakdown.both}`}
                                 </ConfirmButton>
@@ -2838,6 +2840,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                   disabled={resendingOutcome === 'inadDiverted'}
                                   confirmLabel="Confermi il reinvio?"
                                   warning={() => resendOutcomeWarning(campaign.id, 'inadDiverted')}
+                                  onDisarm={() => resendOutcomePending.delete(`${campaign.id}:inadDiverted`)}
                                   onConfirm={() => handleResendByOutcome(campaign.id, 'inadDiverted', channelBreakdown.inadDiverted)}>
                                   {resendingOutcome === 'inadDiverted' ? 'Invio...' : `Rimanda a questi ${channelBreakdown.inadDiverted}`}
                                 </ConfirmButton>
