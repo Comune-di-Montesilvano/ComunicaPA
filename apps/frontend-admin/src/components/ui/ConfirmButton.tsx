@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ARM_DELAY_MS, ARM_TIMEOUT_MS, createConfirmArming, type ArmState, type ConfirmArming } from '../../confirm-arming';
 import { ActionIndicators } from './ActionButton';
 import { actionClasses, useActionRunner } from './use-action-runner';
@@ -83,6 +84,37 @@ export function ConfirmButton({
   }, [arm]);
 
   const armed = arm !== 'idle' && phase === 'idle';
+
+  // Avviso in un portale su body, position: fixed: niente ritagli da contenitori
+  // scorrevoli (.table-responsive) o overflow:hidden, e sempre dentro il viewport.
+  const warnRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!armed) return;
+    const place = () => {
+      const btn = ref.current;
+      const el = warnRef.current;
+      if (!btn || !el) return;
+      const m = 8;
+      const gap = 6;
+      const r = btn.getBoundingClientRect();
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      const left = Math.max(m, Math.min(r.left, vw - w - m));
+      let top = r.bottom + gap;
+      if (top + h > vh - m && r.top - gap - h >= m) top = r.top - gap - h;
+      el.style.left = `${Math.round(left)}px`;
+      el.style.top = `${Math.round(top)}px`;
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [armed]);
   const classes = actionClasses(className, phase, armed ? (arm === 'ready' ? 'is-armed is-ready' : 'is-armed') : '');
 
   const handleClick = () => {
@@ -117,11 +149,13 @@ export function ConfirmButton({
         </span>
         <ActionIndicators phase={phase} />
       </button>
-      {armed && (
-        <div className="confirm-warning" role="alert">
-          {snapshot}
-        </div>
-      )}
+      {armed &&
+        createPortal(
+          <div ref={warnRef} className="confirm-warning" role="alert">
+            {snapshot}
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

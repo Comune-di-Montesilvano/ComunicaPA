@@ -122,14 +122,15 @@
 @keyframes mo-arm-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes mo-ready-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
 
-.confirm-wrap { position: relative; display: inline-block; }
+.confirm-wrap { display: inline-block; }
+/* Portale su body, posizionato da ConfirmButton (top/left inline). z-index sopra
+   le modali (9999) e i toast (10000): vive al massimo 5 s ed è legato al clic. */
 .confirm-warning {
-  position: absolute;
-  top: 100%; left: 0;
-  margin-top: 6px;
-  z-index: 50;
-  min-width: 260px;
-  max-width: 420px;
+  position: fixed;
+  top: 0; left: 0;
+  z-index: 10001;
+  min-width: min(260px, calc(100vw - 16px));
+  max-width: min(420px, calc(100vw - 16px));
   padding: 8px 12px;
   background: #fff;
   border-radius: 8px;
