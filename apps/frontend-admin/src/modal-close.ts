@@ -44,3 +44,21 @@ export function createModalStack<T = number>() {
 
 /** Pila condivisa da tutte le ModalShell della pagina. */
 export const modalStack = createModalStack<number>();
+
+/** Un clic più vecchio di così non ha aperto la finestra (apertura da tastiera). */
+export const CLICK_ORIGIN_MAX_AGE_MS = 1500;
+
+export type PointerMark = { x: number; y: number; at: number };
+
+/**
+ * transform-origin della finestra perché cresca dal punto del clic che l'ha
+ * aperta (coordinate relative al riquadro della finestra); null = dal centro.
+ */
+export function clickOrigin(
+  pointer: PointerMark | null,
+  rect: { left: number; top: number },
+  now: number,
+): string | null {
+  if (!pointer || now - pointer.at > CLICK_ORIGIN_MAX_AGE_MS) return null;
+  return `${Math.round(pointer.x - rect.left)}px ${Math.round(pointer.y - rect.top)}px`;
+}

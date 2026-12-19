@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackdropClose } from '../../backdrop-close';
-import { modalStack, shouldCloseModal } from '../../modal-close';
+import { clickOrigin, modalStack, shouldCloseModal, type PointerMark } from '../../modal-close';
 import { createPresence, type Presence } from '../../presence';
 
-// Cornice comune delle finestre: sfondo sfocato, entrata a molla, uscita
-// animata (resta montata --motion-base dopo open=false, 120 ms con riduci
+// Cornice comune delle finestre: sfondo sfocato, entrata a molla dal punto del
+// clic che l'ha aperta (dal centro se aperta da tastiera), uscita verso lo
+// stesso punto (resta montata --motion-base dopo open=false, 120 ms con riduci
 // movimento), Esc e click sullo sfondo, focus dentro all'apertura e di ritorno
 // all'elemento di partenza alla chiusura. In un portal su body: sopra a tutto
 // tranne avvisi (10000) e avvertimento del bottone armato (10001).
@@ -21,6 +22,15 @@ function exitMs(): number {
   }
 }
 
+// Ultimo punto premuto nella pagina (cattura: lo registra anche se un handler
+// ferma l'evento). Letto all'apertura per far crescere la finestra da lì.
+let lastPointer: PointerMark | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => {
+    lastPointer = { x: e.clientX, y: e.clientY, at: Date.now() };
+  }, true);
+}
+
 let nextShellId = 0;
 // Ordine di apertura: l'ultima finestra aperta sta sopra (z-index), anche se
 // montata prima (es. dettaglio notifica aperto dal pannello esiti legali).
@@ -30,11 +40,9 @@ let openSeq = 0;
 interface Props {
   open: boolean;
   onClose(): void;
-  /** center = finestra centrata; side = pannello da destra (dettaglio notifica). */
-  variant?: 'center' | 'side';
   /** Mentre è vero Esc e sfondo non chiudono (la × la disabilita chi la disegna). */
   locked?: boolean;
-  /** Larghezza della finestra centrata: md 640px, lg 960px (predefinita), xl 1140px. */
+  /** Larghezza: md 640px, lg 960px (predefinita), xl 1140px. */
   size?: 'md' | 'lg' | 'xl';
   labelledBy?: string;
   ariaLabel?: string;
@@ -43,7 +51,7 @@ interface Props {
 }
 
 export function ModalShell({
-  open, onClose, variant = 'center', locked = false, size = 'lg', labelledBy, ariaLabel, className, children,
+  open, onClose, locked = false, size = 'lg', labelledBy, ariaLabel, className, children,
 }: Props): React.JSX.Element | null {
   const [presence, setPresence] = useState<Presence>(open ? 'open' : 'closed');
   const presenceRef = useRef<ReturnType<typeof createPresence> | null>(null);
@@ -68,8 +76,19 @@ export function ModalShell({
 
   const mounted = open || presence !== 'closed';
 
+  // Prima del paint: z-index nell'ordine di apertura e punto da cui crescere
+  // (resta lo stesso anche per l'uscita).
   useLayoutEffect(() => {
-    if (open && overlayRef.current) overlayRef.current.style.zIndex = String(2000 + ++openSeq);
+    if (!open) return;
+    if (overlayRef.current) overlayRef.current.style.zIndex = String(2000 + ++openSeq);
+    const dialog = dialogRef.current;
+    const overlay = overlayRef.current;
+    if (dialog && overlay) {
+      // Riquadro senza trasformazioni (getBoundingClientRect vedrebbe già la
+      // scala iniziale dell'animazione): offset rispetto allo sfondo fisso in 0,0.
+      const rect = { left: dialog.offsetLeft, top: dialog.offsetTop - overlay.scrollTop };
+      dialog.style.transformOrigin = clickOrigin(lastPointer, rect, Date.now()) ?? '';
+    }
   }, [open]);
 
   // Pila (Esc solo alla finestra in cima), blocco dello scroll della pagina, focus.
@@ -118,29 +137,23 @@ export function ModalShell({
 
   if (!mounted) return null;
 
-  const closing = !open;
-  const dialogProps = {
-    ref: dialogRef,
-    role: 'dialog',
-    'aria-modal': true,
-    'aria-labelledby': labelledBy,
-    'aria-label': ariaLabel,
-    tabIndex: -1,
-  } as const;
-
   return createPortal(
     <div
-      className={`mshell mshell-${variant}${closing ? ' is-closing' : ''}${className ? ` ${className}` : ''}`}
+      className={`mshell${open ? '' : ' is-closing'}${className ? ` ${className}` : ''}`}
       ref={overlayRef}
       {...backdrop}
     >
-      {variant === 'side' ? (
-        <div className="mshell-panel modal-content" {...dialogProps}>{children}</div>
-      ) : (
-        <div className={`modal-dialog mshell-dialog mshell-${size}`} {...dialogProps}>
-          <div className="modal-content">{children}</div>
-        </div>
-      )}
+      <div
+        ref={dialogRef}
+        className={`modal-dialog mshell-dialog mshell-${size}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        aria-label={ariaLabel}
+        tabIndex={-1}
+      >
+        <div className="modal-content">{children}</div>
+      </div>
     </div>,
     document.body,
   );

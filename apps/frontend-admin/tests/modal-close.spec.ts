@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createModalStack, shouldCloseModal } from '../src/modal-close';
+import { CLICK_ORIGIN_MAX_AGE_MS, clickOrigin, createModalStack, shouldCloseModal } from '../src/modal-close';
 
 describe('shouldCloseModal', () => {
   it('bloccata: nessun motivo chiude (scrittura OCR, POST firma remota)', () => {
@@ -47,5 +47,22 @@ describe('createModalStack', () => {
     s.remove(2);
     expect(s.size).toBe(0);
     expect(s.isTop(2)).toBe(false);
+  });
+});
+
+describe('clickOrigin', () => {
+  const rect = { left: 220, top: 40 };
+
+  it('clic recente: origine nel punto del clic, relativa alla finestra', () => {
+    expect(clickOrigin({ x: 300, y: 500, at: 1000 }, rect, 1200)).toBe('80px 460px');
+  });
+
+  it('clic fuori dalla finestra (riga a sinistra): origine fuori, la finestra cresce da lì', () => {
+    expect(clickOrigin({ x: 100, y: 20, at: 1000 }, rect, 1000)).toBe('-120px -20px');
+  });
+
+  it('nessun clic o clic vecchio (apertura da tastiera): centro', () => {
+    expect(clickOrigin(null, rect, 1000)).toBeNull();
+    expect(clickOrigin({ x: 300, y: 500, at: 1000 }, rect, 1000 + CLICK_ORIGIN_MAX_AGE_MS + 1)).toBeNull();
   });
 });

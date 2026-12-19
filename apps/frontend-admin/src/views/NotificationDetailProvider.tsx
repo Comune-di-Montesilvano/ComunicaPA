@@ -470,7 +470,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
   return (
     <NotificationDetailContext value={api}>
       {children}
-      <ModalShell open={notifDetailOpen} onClose={closeNotifDetail} variant="side" labelledBy="nd-title">
+      <ModalShell open={notifDetailOpen} onClose={closeNotifDetail} labelledBy="nd-title">
         <div className="modal-header align-items-center">
           {shownDetail ? (
             <div className="nd-scope">
