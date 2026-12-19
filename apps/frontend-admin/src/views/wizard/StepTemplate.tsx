@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowRight, Info, Loader2, Smartphone } from 'lucide-rea
 import { TemplateEditor } from '../../components/TemplateEditor';
 import { channelLabel } from '../../data/channels';
 import { WizRecipientPreviewPanel } from './WizardPreviews';
-import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, isWizBodyEmpty, wizDisplayStep } from '../../wizard-rules';
+import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, isWizBodyEmpty, orphanAttachmentPlaceholderMessage, persistedAttachments, wizDisplayStep } from '../../wizard-rules';
 import { useApp } from '../../app-context';
 import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 
@@ -16,17 +16,19 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
     handleWizAdvanceToStep5, setWizAppIoBodyOverride, setWizAppIoDifferentiate,
     setWizAppIoSubjectOverride, setWizBody, setWizLastFocusedField, setWizPreviewChannelTab,
     setWizPreviewIndex, setWizStep, setWizSubject, wizAppIoBodyLen, wizAppIoBodyLenInvalid,
-    wizAppIoBodyMissingAttachmentPlaceholder, wizAppIoBodyOverride, wizAppIoDifferentiate,
+    wizAppIoBodyMissingAttachmentPlaceholder, wizAppIoBodyOrphanPlaceholder, wizAppIoBodyOverride, wizAppIoDifferentiate,
     wizAppIoMode, wizAppIoSubjectLen, wizAppIoSubjectLenInvalid, wizAppIoSubjectOverride,
     wizAttachmentCount, wizAttachments, wizBody, wizChannel, wizCsvHeaders, wizDraftSaving,
     wizGroupChannels, wizGroupIndex, wizLastFocusedField, wizMapping, wizPaymentAmountCol,
     wizPaymentDueDateCol, wizPaymentEnabled, wizPaymentNoticeCol, wizPaymentPayeeCol,
     wizPaymentPayeeType, wizPdfFiles, wizPecReserveMailConfigId, wizPreviewChannelTab,
     wizPreviewIndex, wizPreviewLoading, wizPreviewResult,
-    wizPrimaryBodyMissingAttachmentPlaceholder, wizProtocolla, wizSendSubjectColumnTooLong,
+    wizPrimaryBodyMissingAttachmentPlaceholder, wizPrimaryBodyOrphanPlaceholder, wizProtocolla, wizSendSubjectColumnTooLong,
     wizSendSubjectLenInvalid, wizSingleMode, wizSubject, wizSubjectHasAttachmentPlaceholder,
     wizValidRows,
   } = wizard;
+  // Passo in cui si configurano gli allegati (invio singolo: Passo 1).
+  const attachmentsStep = wizSingleMode ? 1 : 3;
   return (
     <>
       {wizGroupChannels.length > 0 && (
@@ -102,8 +104,10 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
                 value={wizBody}
                 onChange={setWizBody}
                 systemPlaceholders={[
-                  ...(wizAttachments.length > 0 ? [{ label: 'Elenco Allegati', token: '%%elenco_allegati%%' }] : []),
-                  ...wizAttachments.map((a, idx) => ({ label: `Link: ${a.label || (a.labelColumn ? `da colonna ${a.labelColumn}` : `Allegato ${idx + 1}`)}`, token: `%%allegato${idx + 1}%%` })),
+                  // Segnaposto allegati solo per le righe con colonna scelta al Passo 3:
+                  // le altre non vengono salvate e non prendono un numero.
+                  ...(wizAttachmentCount > 0 ? [{ label: 'Elenco Allegati', token: '%%elenco_allegati%%' }] : []),
+                  ...persistedAttachments(wizAttachments).map((a, idx) => ({ label: `Link: ${a.label || (a.labelColumn ? `da colonna ${a.labelColumn}` : `Allegato ${idx + 1}`)}`, token: `%%allegato${idx + 1}%%` })),
                   { label: 'Nominativo', token: '%%nominativo%%' },
                   { label: 'Codice Fiscale', token: '%%codice_fiscale%%' },
                   ...(wizProtocolla ? [{ label: 'Numero di Protocollo', token: '%%numero_protocollo%%' }] : []),
@@ -159,6 +163,12 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
                 Ci sono {wizAttachmentCount} allegato/i configurato/i ma il template non contiene
                 il blocco "Elenco Allegati" né tutti i link singoli corrispondenti — usa i token
                 nella toolbar sopra per inserirli, altrimenti il destinatario non potrà scaricarli.
+              </div>
+            )}
+            {wizPrimaryBodyOrphanPlaceholder && (
+              <div className="alert alert-danger py-2 small mb-0" role="alert">
+                <AlertTriangle className="me-1" size={16} />
+                {orphanAttachmentPlaceholderMessage(wizPrimaryBodyOrphanPlaceholder, wizAttachmentCount, attachmentsStep)}
               </div>
             )}
           </>
@@ -239,6 +249,12 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
                       il destinatario non potrà scaricarli dalla notifica App IO.
                     </div>
                   )}
+                  {wizAppIoBodyOrphanPlaceholder && (
+                    <div className="alert alert-danger py-2 small mb-0 mt-2" role="alert">
+                      <AlertTriangle className="me-1" size={16} />
+                      {orphanAttachmentPlaceholderMessage(wizAppIoBodyOrphanPlaceholder, wizAttachmentCount, attachmentsStep, 'Il testo App IO')}
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -283,6 +299,8 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
                   wizSendSubjectColumnTooLong > 0 ||
                   wizPrimaryBodyMissingAttachmentPlaceholder ||
                   wizAppIoBodyMissingAttachmentPlaceholder ||
+                  !!wizPrimaryBodyOrphanPlaceholder ||
+                  !!wizAppIoBodyOrphanPlaceholder ||
                   ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none' && wizAppIoDifferentiate && (!wizAppIoSubjectOverride || !wizAppIoBodyOverride))
                 )
           )

@@ -1135,7 +1135,7 @@ export function App(): React.JSX.Element {
                           }}
                         >
                           <div className="notif-list-item-top">
-                            <span className="notif-sender">Comune di Montesilvano</span>
+                            <span className="notif-sender">{entityName}</span>
                             <span className="notif-date">
                               {new Date(n.createdAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}
                             </span>
@@ -1231,7 +1231,7 @@ export function App(): React.JSX.Element {
                               <div className="send-card-body">
                                 <div className="send-meta-row">
                                   <span className="lbl">Mittente</span>
-                                  <span className="val">Comune di Montesilvano</span>
+                                  <span className="val">{entityName}</span>
                                 </div>
                                 <div className="send-meta-row">
                                   <span className="lbl">Destinatario</span>

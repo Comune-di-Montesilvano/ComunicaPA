@@ -5,7 +5,7 @@ import { ADMIN_API_BASE } from '../../api';
 import { SignaturePanel } from '../../components/signature/SignaturePanel';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
 import { WizAddressAttachmentPreviewPanel, WizAttachmentInlinePreview, WizRecipientPreviewPanel } from './WizardPreviews';
-import { SEND_SUBJECT_MAX, wizDisplayStep } from '../../wizard-rules';
+import { SEND_SUBJECT_MAX, wizDisplayStep, wizSkipsAttachmentsStep, wizStepBeforeSummary } from '../../wizard-rules';
 import { useApp } from '../../app-context';
 import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 import { LaunchSummaryCard } from './LaunchSummaryCard';
@@ -14,7 +14,7 @@ export function StepSummary(): React.JSX.Element {
   const { apiFetch, config, role, token, username, wizard } = useApp();
   const {
     handleWizLaunch, wizLaunchNeedsUnsignedConfirm, wizUnsignedLaunchPrompt, setWizCampaignAccessReload, setWizPreviewChannelTab, setWizPreviewIndex,
-    setWizStep, setWizSubject, syncAndGoToStep, wizAccess, wizAppIoMode, wizAttachments,
+    setWizStep, setWizSubject, syncAndGoToStep, wizAccess, wizAppIoMode, wizAttachmentCount, wizAttachments,
     wizCampaignId, wizChannel, wizCsvFile, wizGroupChannels, wizGroupIndex, wizMapping, wizName,
     wizPdfFiles, wizPostalAddressColumn, wizPostalMunicipalityColumn, wizPostalProvinceColumn,
     wizPostalZipColumn, wizPreviewChannelTab, wizPreviewIndex, wizPreviewLoading, wizPreviewResult,
@@ -25,7 +25,7 @@ export function StepSummary(): React.JSX.Element {
   return (
     <>
     <div>
-      <h4 className="h6 fw-bold text-dark mb-3"><CheckCircle2 className="text-success me-2" size={16} />Passo {wizDisplayStep(6, wizSingleMode)}: Anteprima e Invio</h4>
+      <h4 className="h6 fw-bold text-dark mb-3"><CheckCircle2 className="text-success me-2" size={16} />Passo {wizDisplayStep(6, wizSingleMode, wizSkipsAttachmentsStep(wizSingleMode, wizAttachmentCount))}: Anteprima e Invio</h4>
 
       {wizGroupChannels.length > 0 && (
         <div className="alert alert-info d-flex align-items-center gap-2 mb-3">
@@ -180,7 +180,7 @@ export function StepSummary(): React.JSX.Element {
         />
       )}
     </div>
-    <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(wizSingleMode ? (wizSingleNeedsTemplateStep ? 4 : 1) : 5)} disabled={wizSending} />}>
+    <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(wizStepBeforeSummary(wizSingleMode, wizSingleNeedsTemplateStep, wizAttachmentCount))} disabled={wizSending} />}>
       {wizTestSendAllowed && (
         <button
           type="button"

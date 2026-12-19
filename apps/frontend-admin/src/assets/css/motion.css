@@ -437,6 +437,10 @@ html.vt-page .wiz-navbar { view-transition-name: none; }
 /* Gli avvisi nell'angolo salgono sopra la barra: non coprono "Avanti" */
 /* --bottom-bar-h: altezza misurata della barra (useBottomBarOffset, ResizeObserver) */
 body:has(.wiz-navbar, .set-savebar) .toast-stack { bottom: calc(var(--bottom-bar-h, 64px) + 20px); }
+/* Scorrimento automatico (Tab, focus di un campo, cursore in un'area di testo):
+   il campo si ferma sopra i bottoni flottanti, non sotto. L'editor del corpo
+   (ProseMirror) scorre da sé: stesso margine in lib/bottom-bar.ts. */
+html:has(.wiz-navbar, .set-savebar) { scroll-padding-bottom: calc(var(--bottom-bar-h, 64px) + 16px); }
 /* Finestra aperta (ModalShell): la pila va in alto a destra, non copre i bottoni del piede */
 body:has(.mshell) .toast-stack { top: 20px; bottom: auto; }
 

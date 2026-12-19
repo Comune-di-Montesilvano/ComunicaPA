@@ -248,6 +248,60 @@ export function hasValidAttachmentPlaceholders(body: string, count: number): boo
   return true;
 }
 
+/**
+ * Regola opposta a `hasValidAttachmentPlaceholders`: un segnaposto allegati
+ * senza allegato corrispondente (`%%elenco_allegati%%` con 0 allegati,
+ * `%%allegatoK%%` con K > allegati) arriva al cittadino vuoto o letterale.
+ * Riconosce anche le varianti con maiuscole o spazi: `processTemplate` espande
+ * solo la forma minuscola esatta, le varianti arrivano comunque rotte (elenco
+ * vuoto via getVal, allegatoN letterale). Restituisce il primo orfano così
+ * come scritto, o null.
+ *
+ * Copia speculare di `findOrphanAttachmentPlaceholder` in
+ * apps/frontend-admin/src/wizard-rules.ts (blocco al Passo 4 del wizard):
+ * tenerle allineate, stessi casi di test sui due lati.
+ */
+export function findOrphanAttachmentPlaceholder(text: string, count: number): string | null {
+  for (const m of text.matchAll(/%%([^%]+?)%%/g)) {
+    const key = m[1].trim().toLowerCase();
+    if (key === 'elenco_allegati') {
+      if (count === 0) return m[0];
+      continue;
+    }
+    const single = /^allegato(\d+)$/.exec(key);
+    if (single) {
+      const k = Number(single[1]);
+      if (k < 1 || k > count) return m[0];
+    }
+  }
+  return null;
+}
+
+/**
+ * Allegati raggiungibili da `%%allegatoK%%` (K = posizione nella config,
+ * righe senza colonna comprese): fino all'ultima riga con colonna. Il wizard
+ * dalla v1.40.1 non salva più le righe senza colonna (persistedAttachments in
+ * apps/frontend-admin/src/wizard-rules.ts); qui restano solo nelle bozze
+ * salvate prima, e una riga vuota in coda non deve contare come allegato.
+ */
+export function attachmentSlotCount(entries: ReadonlyArray<{ key?: string }>): number {
+  for (let i = entries.length - 1; i >= 0; i--) if (entries[i].key) return i + 1;
+  return 0;
+}
+
+export function orphanAttachmentPlaceholderMessage(
+  placeholder: string,
+  count: number,
+  attachmentsStep: number | string,
+  what = 'Il template',
+): string {
+  if (count === 0) {
+    return `${what} contiene segnaposto degli allegati, ma la campagna non ne ha: toglili dal testo o aggiungi gli allegati al Passo ${attachmentsStep}.`;
+  }
+  const has = count === 1 ? 'ha solo 1 allegato' : `ha solo ${count} allegati`;
+  return `${what} contiene ${placeholder}, ma la campagna ${has}: toglilo dal testo o aggiungi l'allegato al Passo ${attachmentsStep}.`;
+}
+
 function htmlToMarkdown(html: string): string {
   let markdown = html;
 

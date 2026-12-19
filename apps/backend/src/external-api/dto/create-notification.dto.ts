@@ -32,7 +32,7 @@ import {
 } from '@comunicapa/shared-types';
 import type { ValidationIssue } from '../external-api.error.js';
 import { validateBody } from '../validate-body.util.js';
-import { hasValidAttachmentPlaceholders } from '../../channels/template.helper.js';
+import { findOrphanAttachmentPlaceholder, hasValidAttachmentPlaceholders } from '../../channels/template.helper.js';
 
 export const APP_IO_LIMITS = { subject: [10, 120], body: [80, 10000] } as const;
 
@@ -308,10 +308,20 @@ export function channelRuleIssues(dto: CreateNotificationDto): ValidationIssue[]
   const attachmentCount = dto.attachments?.length ?? 0;
   const placeholderHint = `deve contenere %%elenco_allegati%% oppure tutti i link %%allegato1%%...%%allegato${attachmentCount}%% per i ${attachmentCount} allegati`;
   const bodyFlagged = issues.some((i) => i.field === 'content.body');
-  if (!physical && !bodyFlagged && body !== undefined && !hasValidAttachmentPlaceholders(body, attachmentCount)) {
+  // Regola opposta: segnaposto allegati senza allegato corrispondente (vuoto
+  // o letterale per il cittadino).
+  const orphanHint = (placeholder: string) =>
+    `contiene ${placeholder} ma ${attachmentCount === 0 ? 'non ci sono allegati' : `gli allegati sono ${attachmentCount}`}`;
+  const bodyOrphan = !physical && !bodyFlagged && body !== undefined ? findOrphanAttachmentPlaceholder(body, attachmentCount) : null;
+  if (bodyOrphan) {
+    add('content.body', `body ${orphanHint(bodyOrphan)}`);
+  } else if (!physical && !bodyFlagged && body !== undefined && !hasValidAttachmentPlaceholders(body, attachmentCount)) {
     add('content.body', `body ${placeholderHint}`);
   }
-  if (dto.appIoParallel?.body !== undefined && !hasValidAttachmentPlaceholders(dto.appIoParallel.body, attachmentCount)) {
+  const parallelOrphan = dto.appIoParallel?.body !== undefined ? findOrphanAttachmentPlaceholder(dto.appIoParallel.body, attachmentCount) : null;
+  if (parallelOrphan) {
+    add('appIoParallel.body', `appIoParallel.body ${orphanHint(parallelOrphan)}`);
+  } else if (dto.appIoParallel?.body !== undefined && !hasValidAttachmentPlaceholders(dto.appIoParallel.body, attachmentCount)) {
     add('appIoParallel.body', `appIoParallel.body ${placeholderHint}`);
   }
   if (dto.payment && ch !== 'SEND' && ch !== 'APP_IO') add('payment', 'payment ammesso solo per SEND e APP_IO');

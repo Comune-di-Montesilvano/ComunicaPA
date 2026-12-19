@@ -2034,6 +2034,92 @@ describe('CampaignsService', () => {
       expect(result.message).toContain('App IO');
       expect(result.launched).toBe(0);
     });
+
+    it('blocca EMAIL senza allegati se il corpo contiene %%elenco_allegati%%', async () => {
+      const campaign = {
+        ...mockCampaign,
+        id: 'c-orfano',
+        channelType: 'EMAIL',
+        channelConfig: { attachments: [], body: '<p>Gentile %%nominativo%%</p><p>%%elenco_allegati%%</p>' },
+      };
+      mockCampaignRepo.findOneBy.mockResolvedValue(campaign);
+      mockRecipientRepo.find.mockResolvedValue([{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', extraData: {} }]);
+
+      const result = await service.launch('c-orfano', ADMIN_REQUESTER);
+      expect(result.blocked).toBe(true);
+      expect(result.launched).toBe(0);
+      expect(result.message).toBe('Impossibile avviare: il template contiene segnaposto degli allegati, ma la campagna non ne ha: toglili dal testo o aggiungi gli allegati al Passo 3.');
+    });
+
+    it('blocca EMAIL con 1 allegato se il corpo contiene %%allegato2%%', async () => {
+      const campaign = {
+        ...mockCampaign,
+        id: 'c-orfano-k',
+        channelType: 'EMAIL',
+        channelConfig: { attachments: [{ key: 'file', label: 'Avviso' }], body: '%%allegato1%% %%Allegato2%%' },
+      };
+      mockCampaignRepo.findOneBy.mockResolvedValue(campaign);
+      fs.writeFileSync(join(tmpDir, 'xxx.pdf'), '%PDF');
+      mockRecipientRepo.find.mockImplementation(({ select }: { select: { extraData?: boolean } }) => {
+        if (select.extraData) {
+          return Promise.resolve([{ id: 'r1', codiceFiscale: 'AAA1', extraData: { file: 'xxx.pdf' } }]);
+        }
+        return Promise.resolve([{ id: 'r1' }]);
+      });
+
+      const result = await service.launch('c-orfano-k', ADMIN_REQUESTER);
+      expect(result.blocked).toBe(true);
+      expect(result.message).toBe('Impossibile avviare: il template contiene %%Allegato2%%, ma la campagna ha solo 1 allegato: toglilo dal testo o aggiungi l\'allegato al Passo 3.');
+    });
+
+    it('riga allegato vuota salvata in una bozza vecchia: testo senza segnaposto → nessun blocco segnaposto', async () => {
+      const campaign = {
+        ...mockCampaign,
+        id: 'c-riga-vuota',
+        channelType: 'EMAIL',
+        channelConfig: { attachments: [{ key: '', label: '' }], body: '<p>Gentile %%nominativo%%</p>' },
+      };
+      mockCampaignRepo.findOneBy.mockResolvedValue(campaign);
+      mockRecipientRepo.find.mockResolvedValue([{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', extraData: {} }]);
+
+      const result = await service.launch('c-riga-vuota', ADMIN_REQUESTER);
+      expect(result.message ?? '').not.toContain('segnaposto');
+      expect(result.message ?? '').not.toContain('Elenco Allegati');
+    });
+
+    it('riga allegato vuota + %%elenco_allegati%% → messaggio segnaposto orfano', async () => {
+      const campaign = {
+        ...mockCampaign,
+        id: 'c-riga-vuota-elenco',
+        channelType: 'EMAIL',
+        channelConfig: { attachments: [{ key: '', label: '' }], body: '<p>%%elenco_allegati%%</p>' },
+      };
+      mockCampaignRepo.findOneBy.mockResolvedValue(campaign);
+      mockRecipientRepo.find.mockResolvedValue([{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', extraData: {} }]);
+
+      const result = await service.launch('c-riga-vuota-elenco', ADMIN_REQUESTER);
+      expect(result.blocked).toBe(true);
+      expect(result.message).toBe('Impossibile avviare: il template contiene segnaposto degli allegati, ma la campagna non ne ha: toglili dal testo o aggiungi gli allegati al Passo 3.');
+    });
+
+    it('blocca il testo App IO differenziato senza allegati se contiene %%elenco_allegati%%', async () => {
+      const campaign = {
+        ...mockCampaign,
+        id: 'c-orfano-io',
+        channelType: 'EMAIL',
+        channelConfig: {
+          body: 'Gentile %%nominativo%%',
+          wizSingleMode: true,
+          secondaryChannels: [{ channel: 'APP_IO', mode: 'parallel', bodyOverride: 'Testo App IO %%elenco_allegati%%' }],
+        },
+      };
+      mockCampaignRepo.findOneBy.mockResolvedValue(campaign);
+      mockRecipientRepo.find.mockResolvedValue([{ id: 'r1', codiceFiscale: 'RSSMRA80A01H501U', extraData: {} }]);
+
+      const result = await service.launch('c-orfano-io', ADMIN_REQUESTER);
+      expect(result.blocked).toBe(true);
+      expect(result.message).toBe('Impossibile avviare: il testo App IO differenziato contiene segnaposto degli allegati, ma la campagna non ne ha: toglili dal testo o aggiungi gli allegati al Passo 1.');
+    });
   });
 
   describe('launch — check INAD extract-loop (sotto soglia)', () => {

@@ -13,6 +13,7 @@ import { StepTemplate } from './StepTemplate';
 import { StepAttachments } from './StepAttachments';
 import { StepSummary } from './StepSummary';
 import { StepTestSend } from './StepTestSend';
+import { wizSkipsAttachmentsStep } from '../../wizard-rules';
 
 export function WizardView(): React.JSX.Element {
   const { navigate, route, wizard } = useApp();
@@ -20,8 +21,10 @@ export function WizardView(): React.JSX.Element {
     handleWizManualSubmit, setWizCampaignId, setWizStep, setWizSubject,
     syncAndGoToStep, wizCampaignId, wizCsvHeaders, wizLastSyncedHeaders,
     wizLastSyncedMapping, wizMapping, wizMaxReachedStep, wizSingleMode, wizSingleNeedsTemplateStep,
-    wizLoadingDraft, wizStep, wizTestSendAllowed,
+    wizLoadingDraft, wizStep, wizTestSendAllowed, wizAttachmentCount,
   } = wizard;
+  // Massivo senza allegati (Passo 3): nessun passo 5 da mostrare, Anteprima diventa il quinto.
+  const skipAttachmentsStep = wizSkipsAttachmentsStep(wizSingleMode, wizAttachmentCount);
   const draftRouteId = route.view === 'invio-massivo-wizard' && route.draftId ? route.draftId : null;
   const subjectInputRef = useRef<HTMLInputElement>(null);
 
@@ -85,8 +88,12 @@ export function WizardView(): React.JSX.Element {
               { n: 2, label: '2. Caricamento File' },
               { n: 3, label: '3. Mappatura & Validazione' },
               { n: 4, label: '4. Template & Anteprima' },
-              { n: 5, label: '5. Upload Allegati' },
-              { n: 6, label: '6. Anteprima e Invio' },
+              ...(skipAttachmentsStep
+                ? [{ n: 6, label: '5. Anteprima e Invio' }]
+                : [
+                    { n: 5, label: '5. Upload Allegati' },
+                    { n: 6, label: '6. Anteprima e Invio' },
+                  ]),
             ]
         ).map(({ n, label }) => {
           const isBackward = n < wizStep;

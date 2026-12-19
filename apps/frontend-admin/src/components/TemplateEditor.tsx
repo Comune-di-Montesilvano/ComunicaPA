@@ -3,6 +3,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import { useState, useEffect } from 'react';
 import { fillSample } from '../lib/template-sample';
+import { currentBottomBarHeight, scrollToClearBottomBar } from '../lib/bottom-bar';
 import { Keyboard, FileSpreadsheet, Bold, Italic, List, Link as LinkIcon, Monitor, Smartphone } from 'lucide-react';
 
 interface TemplateEditorProps {
@@ -32,6 +33,20 @@ export function TemplateEditor({
     content: value,
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
     onFocus: () => onFocusEditor?.(),
+    editorProps: {
+      // Scrivendo in fondo il cursore non finisce sotto i bottoni flottanti
+      // (wizard): prima si porta la riga sopra la barra, poi lo scorrimento
+      // normale dell'editor (che a quel punto non ha più nulla da fare).
+      handleScrollToSelection: (view) => {
+        const delta = scrollToClearBottomBar(
+          view.coordsAtPos(view.state.selection.head).bottom,
+          window.innerHeight,
+          currentBottomBarHeight(),
+        );
+        if (delta > 0) window.scrollBy({ top: delta, behavior: 'instant' });
+        return false;
+      },
+    },
   });
 
   // Sincronizza il valore esterno con il contenuto di Tiptap (es. quando si carica un template nel wizard)

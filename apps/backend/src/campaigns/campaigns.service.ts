@@ -12,7 +12,7 @@ import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfiguration } from '../config/configuration.js';
 import { AppSettingsService } from '../settings/app-settings.service.js';
-import { processTemplate, processSubjectTemplate, wrapInHtmlLayout, hasValidAttachmentPlaceholders, resolveCitizenPortalUrl, buildParallelChannelNotice, formatAppIoMarkdown } from '../channels/template.helper.js';
+import { processTemplate, processSubjectTemplate, wrapInHtmlLayout, hasValidAttachmentPlaceholders, attachmentSlotCount, findOrphanAttachmentPlaceholder, orphanAttachmentPlaceholderMessage, resolveCitizenPortalUrl, buildParallelChannelNotice, formatAppIoMarkdown } from '../channels/template.helper.js';
 import { getEffectiveRetentionDays } from './retention.util.js';
 import { sendSubjectTooLong } from '../channels/send/send-limits.js';
 import { DUPLICATE_ATTACHMENT_WINDOW_DAYS, duplicateSendsMessage, findDuplicateSends, hashFile, uniqueHashes, type PreviousSend } from './attachment-hashes.util.js';
@@ -764,7 +764,7 @@ export class CampaignsService {
     // documento notificato — non un caso d'uso reale, blocca a monte.
     if (
       (campaign.channelType === 'SEND' || campaign.channelType === 'POSTAL') &&
-      resolveAttachmentsConfig(campaign.channelConfig).length === 0
+      attachmentSlotCount(resolveAttachmentsConfig(campaign.channelConfig)) === 0
     ) {
       // Il passo del wizard dove si configurano gli allegati differisce fra
       // invio massivo (Passo 3, mappatura CSV) e invio singolo (Passo 1,
@@ -803,7 +803,34 @@ export class CampaignsService {
       };
     }
 
-    const attachmentCount = resolveAttachmentsConfig(campaign.channelConfig).length;
+    // Righe allegato senza colonna in coda (bozze salvate prima della v1.40.1)
+    // non contano: stesso conteggio per segnaposto mancanti e orfani, altrimenti
+    // una riga vuota rendeva il lancio impossibile (chiedeva %%allegato1%% per
+    // un allegato inesistente e vietava %%elenco_allegati%%).
+    const attachmentCount = attachmentSlotCount(resolveAttachmentsConfig(campaign.channelConfig));
+
+    // Segnaposto allegati senza allegato corrispondente (es. template con
+    // %%elenco_allegati%% su una campagna senza allegati): il cittadino
+    // riceverebbe un punto vuoto. Stesso blocco del Passo 4 del wizard, qui
+    // per bozze vecchie e chiamate API. Righe allegato senza colonna in coda non contano.
+    const attachmentsStep = campaign.channelConfig?.['wizSingleMode'] ? '1' : '3';
+    const primaryOrphan = ['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType)
+      ? findOrphanAttachmentPlaceholder((campaign.channelConfig?.['body'] as string) || '', attachmentCount)
+      : null;
+    if (primaryOrphan) {
+      return {
+        blocked: true,
+        message: `Impossibile avviare: ${orphanAttachmentPlaceholderMessage(primaryOrphan, attachmentCount, attachmentsStep, 'il template')}`,
+      };
+    }
+    const appIoOverride = (resolveSecondaryAppIoConfig(campaign.channelConfig) as { bodyOverride?: string } | undefined)?.bodyOverride;
+    const appIoOrphan = appIoOverride ? findOrphanAttachmentPlaceholder(appIoOverride, attachmentCount) : null;
+    if (appIoOrphan) {
+      return {
+        blocked: true,
+        message: `Impossibile avviare: ${orphanAttachmentPlaceholderMessage(appIoOrphan, attachmentCount, attachmentsStep, 'il testo App IO differenziato')}`,
+      };
+    }
 
     if (
       ['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) &&
