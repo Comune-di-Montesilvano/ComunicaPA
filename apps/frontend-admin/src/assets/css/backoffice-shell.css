@@ -697,7 +697,7 @@ body.bo-shell-guest .bo-footer {
 }
 
 .bo-content-inner .btn-outline-primary:hover,
-.bo-content-inner .btn-outline-primary:focus {
+.bo-content-inner .btn-outline-primary:focus-visible {
   color: #fff;
   background-color: var(--bo-accent);
   border-color: var(--bo-accent);
