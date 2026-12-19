@@ -1,8 +1,16 @@
-import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { announce } from '../../lib/announce';
 import { actionClasses, useActionRunner, type ActionPhase } from './use-action-runner';
 
-/** Spinner e spunta (disegnata con mo-draw) sovrapposti all'etichetta, più l'annuncio dell'esito per gli screen reader. */
-export function ActionIndicators({ phase }: { phase: ActionPhase }) {
+/**
+ * Spinner e spunta (disegnata con mo-draw) sovrapposti all'etichetta. L'esito positivo
+ * va agli screen reader con announce() (regione unica fuori dal bottone), salvo quando
+ * c'è già un avviso di successo (`quiet`), che si annuncia da sé.
+ */
+export function ActionIndicators({ phase, quiet = false }: { phase: ActionPhase; quiet?: boolean }) {
+  useEffect(() => {
+    if (phase === 'done' && !quiet) announce('Operazione completata');
+  }, [phase, quiet]);
   return (
     <>
       {phase === 'busy' && <span className="act-spin" aria-hidden="true" />}
@@ -11,10 +19,6 @@ export function ActionIndicators({ phase }: { phase: ActionPhase }) {
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
       )}
-      {/* Regione sempre presente (le live region annunciano solo i cambi di testo): l'esito arriva agli screen reader */}
-      <span className="visually-hidden" role="status">
-        {phase === 'done' ? 'Operazione completata' : ''}
-      </span>
     </>
   );
 }
@@ -48,7 +52,7 @@ export function ActionButton({ onAction, className, disabled, title, style, succ
       }}
     >
       <span className="act-lbl">{children}</span>
-      <ActionIndicators phase={phase} />
+      <ActionIndicators phase={phase} quiet={!!successToast} />
     </button>
   );
 }

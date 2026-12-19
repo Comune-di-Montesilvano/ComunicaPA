@@ -159,7 +159,7 @@ export function ConfirmButton({
         <span className="act-lbl" key={armed ? 'confirm' : 'label'}>
           {armed ? confirmLabel : children}
         </span>
-        <ActionIndicators phase={phase} />
+        <ActionIndicators phase={phase} quiet={!!successToast} />
       </button>
       {armed &&
         createPortal(
