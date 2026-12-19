@@ -15,6 +15,8 @@ export interface NotifyOptions {
 }
 
 export const TOAST_AUTO_DISMISS_MS = 5000;
+/** Errori: restano di più, ma non per sempre (chiusi prima anche al cambio vista). */
+export const TOAST_ERROR_DISMISS_MS = 10_000;
 export const TOAST_MAX_VISIBLE = 4;
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -45,10 +47,10 @@ export function createToastStore(deps: ToastStoreDeps = {}) {
 
   const arm = (t: Toast) => {
     clearFor(t.id);
-    // Gli errori (e gli avvisi sticky) restano finché l'operatore non li chiude
-    // o (solo gli errori) finché non cambia vista: dismissErrors
-    if (t.kind === 'error' || t.sticky) return;
-    timers.set(t.id, setTimer(() => dismiss(t.id), TOAST_AUTO_DISMISS_MS));
+    // Gli sticky restano finché l'operatore non li chiude; gli errori si chiudono dopo
+    // 10 s, o prima al cambio vista (dismissErrors)
+    if (t.sticky) return;
+    timers.set(t.id, setTimer(() => dismiss(t.id), t.kind === 'error' ? TOAST_ERROR_DISMISS_MS : TOAST_AUTO_DISMISS_MS));
   };
 
   function dismiss(id: number): void {
@@ -96,12 +98,19 @@ export function createToastStore(deps: ToastStoreDeps = {}) {
     emit();
   }
 
+  // Il problema che l'errore segnalava è risolto (es. campo compilato): via subito.
+  function dismissMessage(message: string): void {
+    const t = list.find((x) => x.message === message);
+    if (t) dismiss(t.id);
+  }
+
   return {
     error: (message: string) => push('error', message),
     info: (message: string, opts?: NotifyOptions) => push('info', message, opts),
     success: (message: string, opts?: NotifyOptions) => push('success', message, opts),
     dismiss,
     dismissErrors,
+    dismissMessage,
     subscribe(fn: (list: Toast[]) => void): () => void {
       listeners.add(fn);
       fn(list);

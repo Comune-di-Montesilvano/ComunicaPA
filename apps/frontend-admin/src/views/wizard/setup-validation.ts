@@ -37,6 +37,9 @@ export const SETUP_FIELD_MESSAGE: Record<SetupField, string> = {
   taxonomy: 'Scegli la tassonomia SEND.',
 };
 
+/** Avviso di "Salva bozza" senza nome: sparisce appena il nome viene scritto (StepSetup). */
+export const DRAFT_NAME_REQUIRED = 'Inserisci almeno il nome della campagna prima di salvare la bozza.';
+
 /** Campi mancanti nell'ordine in cui compaiono nella pagina. */
 export function missingSetupFields(s: SetupState): MissingField[] {
   const isMail = s.channel === 'EMAIL' || s.channel === 'PEC';

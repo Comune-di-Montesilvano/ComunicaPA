@@ -26,6 +26,7 @@ import type { Route } from '../routes';
 import type { AppConfig } from './app-config';
 import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, SUBJECT_ATTACHMENT_PLACEHOLDER_RE, hasValidAttachmentPlaceholders, isAutoSingleName, manualRowEffectiveChannel, wizPlainTextLength } from '../wizard-rules';
 import type { WizardCore, WizardStoreDeps } from './wizard';
+import { DRAFT_NAME_REQUIRED } from '../views/wizard/setup-validation';
 
 export interface WizardFlowDeps extends WizardStoreDeps {
   token: string | null;
@@ -1314,7 +1315,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     channelOverride?: 'PEC' | 'EMAIL' | 'APP_IO' | 'SEND' | 'POSTAL',
   ): Promise<string | null> => {
     if (!wizName) {
-      throw new ActionError('Inserisci almeno il nome della campagna prima di salvare la bozza.');
+      throw new ActionError(DRAFT_NAME_REQUIRED);
     }
     const epoch = navEpoch.current;
     setWizDraftSaving(true);

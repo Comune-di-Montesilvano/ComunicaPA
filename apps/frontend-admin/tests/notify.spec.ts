@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOAST_AUTO_DISMISS_MS, TOAST_MAX_VISIBLE, createToastStore, type Toast } from '../src/notify';
+import { TOAST_AUTO_DISMISS_MS, TOAST_ERROR_DISMISS_MS, TOAST_MAX_VISIBLE, createToastStore, type Toast } from '../src/notify';
 
 // Timer finto: avanza solo con advance(), senza orologio reale.
 function fakeClock() {
@@ -39,11 +39,34 @@ function setup() {
 }
 
 describe('notify store', () => {
-  it('errore: mai auto-chiuso', () => {
+  it('errore: si chiude da solo a 10000 ms', () => {
     const s = setup();
     s.store.error('Errore ROSSI MARIO');
-    s.clock.advance(60_000);
+    s.clock.advance(TOAST_ERROR_DISMISS_MS - 1);
     expect(s.list.map((t) => t.message)).toEqual(['Errore ROSSI MARIO']);
+    s.clock.advance(1);
+    expect(s.list).toHaveLength(0);
+  });
+
+  it('errore ripetuto: riparte da 10000 ms', () => {
+    const s = setup();
+    s.store.error('boom');
+    s.clock.advance(6000);
+    s.store.error('boom');
+    s.clock.advance(TOAST_ERROR_DISMISS_MS - 1);
+    expect(s.list).toHaveLength(1);
+    s.clock.advance(1);
+    expect(s.list).toHaveLength(0);
+  });
+
+  it('dismissMessage: chiude solo l\'avviso con quel testo', () => {
+    const s = setup();
+    s.store.error('Inserisci il nome');
+    s.store.error('Errore ANPR');
+    s.store.dismissMessage('Inserisci il nome');
+    expect(s.list.map((t) => t.message)).toEqual(['Errore ANPR']);
+    s.store.dismissMessage('non c\'è');
+    expect(s.list).toHaveLength(1);
   });
 
   it('info e successo spariscono a 5000 ms', () => {

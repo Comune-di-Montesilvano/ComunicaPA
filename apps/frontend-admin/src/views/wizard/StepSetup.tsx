@@ -11,7 +11,8 @@ import { FieldFeedback } from '../../components/ui/FieldFeedback';
 import { useFieldErrors } from '../../components/ui/use-field-errors';
 import { useTimedHint } from '../../components/ui/use-timed-hint';
 import { WizardNavBar } from './WizardNavBar';
-import { SETUP_FIELD_MESSAGE, missingSetupFields, type SetupField } from './setup-validation';
+import { DRAFT_NAME_REQUIRED, SETUP_FIELD_MESSAGE, missingSetupFields, type SetupField } from './setup-validation';
+import { notify } from '../../notify';
 
 export function StepSetup(): React.JSX.Element {
   const { canSelectPostal, config, wizard } = useApp();
@@ -43,6 +44,9 @@ export function StepSetup(): React.JSX.Element {
   // Campo mancante: sempre in risalto (bordo rosso), il messaggio sotto arriva dopo blur o tentativo.
   const missingText = missing.length > 0 ? `Manca: ${missing.map(m => m.label).join(', ')}` : '';
   const missingHint = useTimedHint(missingText);
+  // Nome scritto: l'avviso "Salva bozza senza nome" non ha più motivo di restare
+  const hasName = !missing.some(m => m.field === 'name');
+  React.useEffect(() => { if (hasName) notify.dismissMessage(DRAFT_NAME_REQUIRED); }, [hasName]);
   const fieldClass = (f: SetupField, base: string): string => (missing.some(m => m.field === f) ? `${base} is-invalid` : base);
   return (
     <>
