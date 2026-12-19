@@ -18,7 +18,7 @@
 - Nessun lampo: `public/theme-init.js` caricato in modo sincrono in `index.html` prima di `/src/main.tsx`; nessuno script inline.
 - Selettore: `role="radiogroup"` `aria-label="Tema"`, tre `role="radio"` con `aria-checked`, icone lucide `Monitor`/`Sun`/`Moon`, etichette "Automatico (come il computer)", "Chiaro", "Scuro"; frecce sinistra/destra cambiano scelta. In topbar a sinistra dell'avatar e nella pagina di login in alto a destra.
 - Palette scura = tabella dello spec, valori esatti (`#0e1621`, `#16212e`, `#1b2836`, `#111b27`, `#e6edf5`/`#b8c4d3`/`#8a9ab0`, `#263445`/`#34465b`, `#4f8fd9`/`#0b1420`, `#7fb2ee`, sidebar `#0a111a`/`#c9d3df`/`#7d8ea5`/`#17263a`, pericolo `#ef5a70`/`#3a1d24`, successo `#4cc07a`/`#173323`, avviso `#3a3012`/`#f0cd6e`, hover `#1c2a3b`, ombra `0 4px 18px rgba(0,0,0,.45)`).
-- Tema chiaro: valori dei token = colori di oggi, nessuna differenza visibile.
+- Tema chiaro: valori dei token = colori di oggi, nessuna differenza visibile — **tranne** i colori sotto AA, che si scuriscono il minimo necessario per arrivare a 4.5:1 (testo) / 3:1 (bordi campi), restando nella stessa tinta (decisione utente).
 - Anteprime del cittadino (corpo email/PEC, anteprima template, PDF/allegati, contenuto notifica) sempre chiare: contenitore `bo-citizen-preview` con `data-theme="light"` locale. Logo SEND su fondino chiaro `#fff8d9`.
 - MDEditor: `data-color-mode` = tema effettivo, `light` fisso dentro `bo-citizen-preview`.
 - Contrasto WCAG AA: 4.5:1 testo, 3:1 bordi dei campi/componenti, in entrambi i temi.
@@ -79,10 +79,10 @@
   - `tests/hardcoded-colors.spec.ts` esporta nulla; contiene `PENDING_FILES` (elenco di file non ancora migrati) che Task 3–5 svuotano.
 
 - [ ] **Step 1: Test che falliscono:**
-  - `theme-tokens.spec.ts`: legge `theme.css`, estrae i due blocchi; per le coppie testo/fondo (`ink-1|2` su `bg`, `surface`, `surface-soft`; `ink-3` su `surface`; `link` su `surface`; `on-accent` su `accent`; `on-*-soft` su `*-soft`; `danger` su `surface`; `sidebar-text` su `sidebar-bg`) rapporto ≥ 4.5 in light e dark; `border-strong` su `input` ≥ 3 in entrambi. Valori scuri dello spec presenti esattamente (`--bo-bg: #0e1621` ecc.). Valori chiari = quelli di oggi (`--bo-surface: #ffffff`, `--bo-ink-1: #0f1b2d`, `--bo-border: #e2e7ee`, …: elenca quelli già presenti in `backoffice-shell.css` `:root`).
+  - `theme-tokens.spec.ts`: legge `theme.css`, estrae i due blocchi; per le coppie testo/fondo (`ink-1|2` su `bg`, `surface`, `surface-soft`; `ink-3` su `surface`; `link` su `surface`; `on-accent` su `accent`; `on-*-soft` su `*-soft`; `danger` su `surface`; `sidebar-text` su `sidebar-bg`) rapporto ≥ 4.5 in light e dark; `border-strong` su `input` ≥ 3 in entrambi. Valori scuri dello spec presenti esattamente (`--bo-bg: #0e1621` ecc.). Valori chiari = quelli di oggi (`--bo-surface: #ffffff`, `--bo-ink-1: #0f1b2d`, `--bo-border: #e2e7ee`, …: elenca quelli già presenti in `backoffice-shell.css` `:root`), salvo quelli scuriti per AA.
   - `hardcoded-colors.spec.ts`: scansiona `src/**/*.css` e `src/**/*.tsx`; fuori da `theme.css` e `tokens.css` nessun `#rgb/#rrggbb/#rrggbbaa`, `rgb(`/`rgba(` con canali letterali, nomi `white`/`black` come colore; eccezioni ammesse solo con commento `/* theme-ok: <motivo> */` sulla stessa riga (loghi, fondino SEND, stemma, colori di serie dei grafici). I file in `PENDING_FILES` sono saltati. In questo task `PENDING_FILES` = tutti i file con colori fissi trovati oggi.
 - [ ] **Step 2:** vitest → FAIL (theme.css mancante).
-- [ ] **Step 3:** crea `theme.css`, importalo per primo; i `--bo-*` di `backoffice-shell.css` puntano ai ruoli; i colori del rapporto di contrasto che non passano in chiaro vanno segnalati nel report, non corretti (tema chiaro invariato): il test chiaro usa una lista `KNOWN_LIGHT_BELOW_AA` vuota se possibile.
+- [ ] **Step 3:** crea `theme.css`, importalo per primo; i `--bo-*` di `backoffice-shell.css` puntano ai ruoli; i colori che non passano AA in chiaro si scuriscono il minimo necessario (stessa tinta) e si elencano nel report con valore vecchio → nuovo; nessuna lista di eccezioni.
 - [ ] **Step 4:** vitest nei due fusi → PASS; screenshot dev Dashboard e Lista Campagne in chiaro identici a prima (confronto visivo).
 - [ ] **Step 5: Commit** `feat(admin): token di colore per ruolo con valori chiari e scuri`
 

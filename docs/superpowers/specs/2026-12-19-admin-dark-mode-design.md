@@ -93,7 +93,7 @@ Riferimento visivo: anteprima approvata `docs/superpowers/specs/assets/2026-12-1
 
 ## Obiettivi / non obiettivi / anti-obiettivi
 
-- Obiettivi: tutto il backoffice (login compreso) leggibile e coerente in scuro; tema chiaro **visivamente invariato** rispetto a oggi.
+- Obiettivi: tutto il backoffice (login compreso) leggibile e coerente in scuro; tema chiaro **visivamente invariato** rispetto a oggi, salvo i colori oggi sotto WCAG AA che si scuriscono il minimo necessario (decisione utente).
 - Non obiettivi: portale cittadini; temi personalizzabili; preferenza salvata sul server.
 - Anti-obiettivi: lampo bianco all'apertura; testo illeggibile o bianco su bianco in qualche angolo (badge, alert, tabelle, finestre, toast, menu a tendina, tooltip); anteprime del cittadino in scuro; regressioni del tema chiaro.
 
