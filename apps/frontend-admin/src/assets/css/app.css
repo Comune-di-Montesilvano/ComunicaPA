@@ -362,3 +362,12 @@ body:not(.bo-shell) {
   color: var(--ms-purple-700);
   font-weight: 600;
 }
+/* Anteprima template con "Dati di esempio": segnaposto senza valore di esempio */
+mark.tpl-unresolved {
+  padding: 0 .15em;
+  border-radius: 3px;
+  background: #fff3cd;
+  color: #664d03;
+  border-bottom: 1px dashed #c69500;
+  cursor: help;
+}

@@ -35,11 +35,23 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Sostituisce %%chiave%% e {{chiave}} noti con valori di esempio (escapati); gli altri restano invariati. */
+/** Fumetto dei segnaposto senza valore di esempio (testo semplice, niente virgolette doppie). */
+export const UNRESOLVED_TITLE = "Nessun valore di esempio: nell'invio reale prende il dato del destinatario, o resta vuoto";
+
+// Chiave "pulita": un %%...%% che attraversa tag o entità HTML non si evidenzia (il mark
+// spezzerebbe l'HTML), resta com'è.
+const PLAIN_KEY = /^[\p{L}\p{N}_ .-]+$/u;
+
+/**
+ * Sostituisce %%chiave%% e {{chiave}} noti con valori di esempio (escapati); quelli senza
+ * valore di esempio restano visibili, evidenziati come non risolti (mark.tpl-unresolved).
+ */
 export function fillSample(html: string, values: Record<string, string> = SAMPLE_VALUES): string {
   const lookup = (full: string, key: string): string => {
     const k = key.toLowerCase().trim();
-    return Object.prototype.hasOwnProperty.call(values, k) ? escapeHtml(values[k]) : full;
+    if (Object.prototype.hasOwnProperty.call(values, k)) return escapeHtml(values[k]);
+    if (!PLAIN_KEY.test(key)) return full;
+    return `<mark class="tpl-unresolved" title="${UNRESOLVED_TITLE}">${escapeHtml(full)}</mark>`;
   };
   return html
     .replace(/%%([^%]+?)%%/g, (m, key: string) => lookup(m, key))
