@@ -1483,8 +1483,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       `ATTENZIONE: ${invalidRecipientsText(status.invalidCount, status.totalRows)}.\n\n` +
       (files ? `${files}\n\n` : '') +
       `Per il canale SEND tutti gli allegati sono notificati al cittadino come documenti dell'atto: senza una firma digitale valida (o con firma non riconducibile a una CA della lista di fiducia AgID) non è garantita l'integrità né la provenienza del documento. La notifica rischia di NON avere piena validità legale/probatoria — possibili contestazioni su autenticità dell'atto o decorrenza dei termini.\n\n` +
-      `Premi Esc o clicca altrove (consigliato) per tornare indietro e caricare un allegato correttamente firmato.\n` +
-      `Conferma solo se vuoi procedere comunque, sotto la tua responsabilità.`
+      `Premi Esc o clicca altrove (consigliato) per non avviare e caricare un allegato correttamente firmato.\n` +
+      `Premi di nuovo il bottone («Confermi il lancio?») solo se vuoi procedere comunque, sotto la tua responsabilità.`
     );
   };
   // Il lancio chiede conferma solo per SEND massivo con allegati non firmati

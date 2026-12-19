@@ -298,6 +298,13 @@ Ogni pagina del portale ha il suo indirizzo (ad esempio `/campagne`, `/statistic
 - **Link da mandare ai colleghi**: copia l'indirizzo dalla barra del browser. Chi lo apre vede solo ciò che il suo profilo consente: un operatore che apre una pagina riservata agli amministratori (ad esempio Impostazioni) torna alla Dashboard, e se non può accedere a una campagna compare il consueto messaggio e si torna a **Lista Campagne**. Chi non ha ancora fatto l'accesso, dopo il login arriva direttamente alla pagina richiesta.
 - **Nuova scheda**: **Ctrl+clic** (o clic con la rotella) su una voce del menu o sui link a una campagna (ad esempio in Ricerca Notifiche o nel Registro Attività) la apre in una nuova scheda.
 
+### Conferme, esiti e finestre
+
+- **Azioni irreversibili** (eliminare, annullare, avviare una campagna SEND con allegati non firmati, revocare una chiave…): il primo clic non esegue nulla. Il bottone cambia scritta in una domanda (ad esempio «Confermi l'eliminazione?») e sotto compare un avviso con le conseguenze. Dopo una breve pausa (circa mezzo secondo) premi **di nuovo lo stesso bottone** per confermare. Per lasciar perdere premi **Esc**, clicca altrove o aspetta qualche secondo: il bottone torna com'era. Un doppio clic veloce non conferma mai.
+- **Esito delle azioni**: quando l'azione riesce compare una spunta sul bottone stesso; se fallisce il bottone vibra. I messaggi compaiono in basso a destra: quelli informativi spariscono da soli dopo qualche secondo, gli **errori restano finché non li chiudi** con la ×, così non li perdi anche se cambi pagina.
+- **Finestre** (ad esempio il dettaglio di una notifica): si aprono dal punto in cui hai cliccato e si chiudono con **Esc**, con la **×** o cliccando fuori. Mentre un'operazione è in corso (ad esempio la scrittura degli OCR o la firma con Aruba) la finestra non si chiude finché non ha finito. Se dentro una finestra c'è un bottone in attesa di conferma, il primo Esc annulla solo la conferma, il secondo chiude la finestra.
+- **Bottoni sempre a portata**: nel wizard **Indietro**, **Salva bozza** e **Avanti** stanno nella barra fissa in fondo; in Impostazioni lo stesso vale per **Salva Impostazioni**.
+
 ## Regole e riferimenti
 
 ### Quale canale scegliere
@@ -597,7 +604,7 @@ Rimessi in coda, i loro vecchi errori escono dai **job falliti** dei motori di i
 
 **Causa:** per le campagne SEND massive ComunicaPA verifica la firma digitale di ogni allegato. Il messaggio compare quando uno o più PDF non hanno una firma digitale valida (per esempio documenti con firma autografa a stampa). Il numero indica i destinatari con almeno un allegato da firmare; l'elenco sotto il messaggio dice quali file e perché.
 
-**Soluzione:** firma gli allegati dal riquadro (vedi [Firmare gli allegati SEND](#firmare-gli-allegati-send)). Se devi inviare comunque, premi **Conferma ed Avvia Campagna** e conferma l'avviso: l'invio parte sotto la tua responsabilità e la forzatura resta registrata nel registro attività. Senza firma valida la notifica può essere contestata. Con la firma obbligatoria attiva (Impostazioni → SEND) l'avvio forzato non è possibile: l'unica strada è firmare gli allegati.
+**Soluzione:** firma gli allegati dal riquadro (vedi [Firmare gli allegati SEND](#firmare-gli-allegati-send)). Se devi inviare comunque, premi **Conferma ed Avvia Campagna**, leggi l'avviso e, dopo un attimo, premi di nuovo lo stesso bottone («Confermi il lancio?»): l'invio parte sotto la tua responsabilità e la forzatura resta registrata nel registro attività. Senza firma valida la notifica può essere contestata. Con la firma obbligatoria attiva (Impostazioni → SEND) l'avvio forzato non è possibile: l'unica strada è firmare gli allegati.
 
 **Apri un ticket se:** il messaggio «Verifica firma digitale allegati in corso…» resta visibile per più di qualche minuto.
 
@@ -684,6 +691,14 @@ Rimessi in coda, i loro vecchi errori escono dai **job falliti** dei motori di i
 **Soluzione:** chiedi a un amministratore di configurarlo in **Impostazioni**.
 
 **Apri un ticket se:** non c'è un amministratore disponibile o il servizio risulta già configurato.
+
+### Un bottone non esegue l'azione al primo clic
+
+**Causa:** è un'azione irreversibile (eliminare, annullare, avviare con allegati non firmati…): il primo clic chiede conferma e cambia la scritta del bottone in una domanda, per esempio «Confermi l'eliminazione?». Per circa mezzo secondo i clic vengono ignorati, così un doppio clic non conferma per sbaglio; se non confermi entro qualche secondo, il bottone torna com'era.
+
+**Soluzione:** leggi l'avviso sotto il bottone e premi di nuovo lo stesso bottone. Se lo hai premuto per sbaglio premi **Esc** o clicca altrove.
+
+**Apri un ticket se:** dopo il secondo clic non compare né la spunta né un messaggio di errore in basso a destra.
 
 ### Non riesco ad accedere
 
