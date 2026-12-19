@@ -12,7 +12,7 @@ import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfiguration } from '../config/configuration.js';
 import { AppSettingsService } from '../settings/app-settings.service.js';
-import { processTemplate, processSubjectTemplate, wrapInHtmlLayout, hasValidAttachmentPlaceholders, resolveCitizenPortalUrl, buildParallelChannelNotice, formatAppIoMarkdown } from '../channels/template.helper.js';
+import { processTemplate, processSubjectTemplate, wrapInHtmlLayout, hasValidAttachmentPlaceholders, attachmentSlotCount, findOrphanAttachmentPlaceholder, orphanAttachmentPlaceholderMessage, resolveCitizenPortalUrl, buildParallelChannelNotice, formatAppIoMarkdown } from '../channels/template.helper.js';
 import { getEffectiveRetentionDays } from './retention.util.js';
 import { sendSubjectTooLong } from '../channels/send/send-limits.js';
 import { DUPLICATE_ATTACHMENT_WINDOW_DAYS, duplicateSendsMessage, findDuplicateSends, hashFile, uniqueHashes, type PreviousSend } from './attachment-hashes.util.js';
@@ -804,6 +804,30 @@ export class CampaignsService {
     }
 
     const attachmentCount = resolveAttachmentsConfig(campaign.channelConfig).length;
+
+    // Segnaposto allegati senza allegato corrispondente (es. template con
+    // %%elenco_allegati%% su una campagna senza allegati): il cittadino
+    // riceverebbe un punto vuoto. Stesso blocco del Passo 4 del wizard, qui
+    // per bozze vecchie e chiamate API. Righe allegato senza colonna in coda non contano.
+    const keyedAttachmentCount = attachmentSlotCount(resolveAttachmentsConfig(campaign.channelConfig));
+    const attachmentsStep = campaign.channelConfig?.['wizSingleMode'] ? '1' : '3';
+    const primaryOrphan = ['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType)
+      ? findOrphanAttachmentPlaceholder((campaign.channelConfig?.['body'] as string) || '', keyedAttachmentCount)
+      : null;
+    if (primaryOrphan) {
+      return {
+        blocked: true,
+        message: `Impossibile avviare: ${orphanAttachmentPlaceholderMessage(primaryOrphan, keyedAttachmentCount, attachmentsStep, 'il template')}`,
+      };
+    }
+    const appIoOverride = (resolveSecondaryAppIoConfig(campaign.channelConfig) as { bodyOverride?: string } | undefined)?.bodyOverride;
+    const appIoOrphan = appIoOverride ? findOrphanAttachmentPlaceholder(appIoOverride, keyedAttachmentCount) : null;
+    if (appIoOrphan) {
+      return {
+        blocked: true,
+        message: `Impossibile avviare: ${orphanAttachmentPlaceholderMessage(appIoOrphan, keyedAttachmentCount, attachmentsStep, 'il testo App IO differenziato')}`,
+      };
+    }
 
     if (
       ['EMAIL', 'PEC', 'APP_IO'].includes(campaign.channelType) &&

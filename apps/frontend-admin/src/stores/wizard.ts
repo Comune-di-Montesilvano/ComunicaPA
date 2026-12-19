@@ -13,6 +13,7 @@ import type { NavigateOpts } from '../app-context';
 import type { SignatureJobStatus } from '../components/signature/types';
 import { isChannelAlwaysLegalValue } from '../format';
 import { wizStepDirection } from '../lib/page-transition';
+import { wizResumeStep } from '../wizard-rules';
 import { withViewTransition } from '../lib/view-transition';
 import { notify } from '../notify';
 import type { Route } from '../routes';
@@ -625,7 +626,11 @@ function useWizardCore(deps: WizardStoreDeps) {
     setWizAttachmentSearch('');
     setWizAttachmentFilter('all');
 
-    const initialStep = opts.isDuplicate ? 1 : (source.channelConfig?.wizStep || 1);
+    // Bozza salvata sul passo 5 senza allegati: il passo è nascosto, si riprende dal 6.
+    const resumeAttachmentCount = ((source.channelConfig?.attachments || []) as Array<{ key?: string }>).filter(a => a.key).length;
+    const initialStep = opts.isDuplicate
+      ? 1
+      : wizResumeStep(source.channelConfig?.wizStep || 1, !!source.channelConfig?.wizSingleMode, resumeAttachmentCount);
     setWizMaxReachedStep(initialStep);
 
     // Il CSV (già scaricato da loadDraft) viene riapplicato se stiamo

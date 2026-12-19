@@ -1,4 +1,4 @@
-import { processTemplate, processSubjectTemplate, wrapInHtmlLayout, hasValidAttachmentPlaceholders, buildParallelChannelNotice, appendAppIoPortalFooter, formatAppIoMarkdown } from './template.helper.js';
+import { processTemplate, processSubjectTemplate, wrapInHtmlLayout, hasValidAttachmentPlaceholders, attachmentSlotCount, findOrphanAttachmentPlaceholder, orphanAttachmentPlaceholderMessage, buildParallelChannelNotice, appendAppIoPortalFooter, formatAppIoMarkdown } from './template.helper.js';
 import type { Recipient } from '../entities/recipient.entity.js';
 
 const baseRecipient = {
@@ -322,6 +322,60 @@ describe('hasValidAttachmentPlaceholders', () => {
 
   it('non è valido se il body non contiene né elenco né singoli', () => {
     expect(hasValidAttachmentPlaceholders('Gentile %%nominativo%%, saluti.', 1)).toBe(false);
+  });
+});
+
+// Copia speculare di apps/frontend-admin/tests/wizard-attachments.spec.ts:
+// stessi casi, stesse attese (regola duplicata front/back).
+describe('findOrphanAttachmentPlaceholder', () => {
+  it('nessun allegato: %%elenco_allegati%% e %%allegato1%% sono orfani', () => {
+    expect(findOrphanAttachmentPlaceholder('<p>Gentile ROSSI MARIO</p><p>%%elenco_allegati%%</p>', 0)).toBe('%%elenco_allegati%%');
+    expect(findOrphanAttachmentPlaceholder('Scarica: %%allegato1%%', 0)).toBe('%%allegato1%%');
+  });
+
+  it('con allegati: elenco e link fino a N vanno bene', () => {
+    expect(findOrphanAttachmentPlaceholder('%%elenco_allegati%% %%allegato1%% %%allegato2%%', 2)).toBeNull();
+  });
+
+  it('%%allegatoK%% con K > N (o K = 0) è orfano', () => {
+    expect(findOrphanAttachmentPlaceholder('%%allegato1%% e %%allegato3%%', 2)).toBe('%%allegato3%%');
+    expect(findOrphanAttachmentPlaceholder('%%allegato0%%', 2)).toBe('%%allegato0%%');
+  });
+
+  it('riconosce maiuscole e spazi come processTemplate', () => {
+    expect(findOrphanAttachmentPlaceholder('%%ELENCO_ALLEGATI%%', 0)).toBe('%%ELENCO_ALLEGATI%%');
+    expect(findOrphanAttachmentPlaceholder('%% Elenco_Allegati %%', 0)).toBe('%% Elenco_Allegati %%');
+    expect(findOrphanAttachmentPlaceholder('%%Allegato2%%', 1)).toBe('%%Allegato2%%');
+  });
+
+  it('altri segnaposto e percentuali non contano', () => {
+    expect(findOrphanAttachmentPlaceholder('Gentile %%nominativo%%, il 60% per cento %%codice_fiscale%%', 0)).toBeNull();
+    expect(findOrphanAttachmentPlaceholder('', 0)).toBeNull();
+    expect(findOrphanAttachmentPlaceholder('%%elenco_allegati_extra%% %%allegato%%', 0)).toBeNull();
+  });
+});
+
+describe('attachmentSlotCount', () => {
+  it('conta fino all\'ultima riga con colonna (righe vuote in coda escluse)', () => {
+    expect(attachmentSlotCount([])).toBe(0);
+    expect(attachmentSlotCount([{ key: '' }])).toBe(0);
+    expect(attachmentSlotCount([{ key: 'file1' }, { key: '' }])).toBe(1);
+    expect(attachmentSlotCount([{ key: '' }, { key: 'file2' }])).toBe(2);
+  });
+});
+
+describe('orphanAttachmentPlaceholderMessage', () => {
+  it('nessun allegato: messaggio generico', () => {
+    expect(orphanAttachmentPlaceholderMessage('%%elenco_allegati%%', 0, 3)).toBe(
+      'Il template contiene segnaposto degli allegati, ma la campagna non ne ha: toglili dal testo o aggiungi gli allegati al Passo 3.',
+    );
+  });
+
+  it('K > N: nomina il segnaposto', () => {
+    expect(orphanAttachmentPlaceholderMessage('%%allegato3%%', 2, 3)).toBe(
+      'Il template contiene %%allegato3%%, ma la campagna ha solo 2 allegati: toglilo dal testo o aggiungi l\'allegato al Passo 3.',
+    );
+    expect(orphanAttachmentPlaceholderMessage('%%allegato2%%', 1, 1)).toContain('ha solo 1 allegato:');
   });
 });
 

@@ -24,7 +24,7 @@ import { coDeliveryModeWithServices, pickRememberedIoServiceId, pickRememberedOn
 import { browserStorage, readWizardDefaults, saveWizardDefaults, type WizardDefaults } from '../lib/local-memory';
 import type { Route } from '../routes';
 import type { AppConfig } from './app-config';
-import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, SUBJECT_ATTACHMENT_PLACEHOLDER_RE, hasValidAttachmentPlaceholders, isAutoSingleName, manualRowEffectiveChannel, wizPlainTextLength } from '../wizard-rules';
+import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, SUBJECT_ATTACHMENT_PLACEHOLDER_RE, attachmentSlotCount, findOrphanAttachmentPlaceholder, hasValidAttachmentPlaceholders, isAutoSingleName, wizStepAfterTemplate, manualRowEffectiveChannel, wizPlainTextLength } from '../wizard-rules';
 import type { WizardCore, WizardStoreDeps } from './wizard';
 import { DRAFT_NAME_REQUIRED } from '../views/wizard/setup-validation';
 
@@ -267,6 +267,19 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   const wizAppIoBodyMissingAttachmentPlaceholder =
     wizAppIoMode !== 'none' && wizAppIoDifferentiate &&
     !hasValidAttachmentPlaceholders(wizAppIoBodyOverride, wizAttachmentCount);
+  // Regola opposta: segnaposto allegati senza allegato corrispondente
+  // (%%elenco_allegati%% senza allegati, %%allegatoK%% oltre il numero
+  // configurato) — il cittadino riceverebbe un punto vuoto. Stessi canali e
+  // stesso testo App IO dei controlli sopra; il server ripete il blocco al lancio.
+  const wizAttachmentSlotCount = attachmentSlotCount(wizAttachments);
+  const wizPrimaryBodyOrphanPlaceholder =
+    (wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO')
+      ? findOrphanAttachmentPlaceholder(wizBody, wizAttachmentSlotCount)
+      : null;
+  const wizAppIoBodyOrphanPlaceholder =
+    wizAppIoMode !== 'none' && wizAppIoDifferentiate
+      ? findOrphanAttachmentPlaceholder(wizAppIoBodyOverride, wizAttachmentSlotCount)
+      : null;
 
   // Passo 1 wizard: mittente predefinito anche quando EMAIL/PEC è già il canale
   // all'apertura (non solo al cambio canale) e mai un mittente dell'altro tipo
@@ -1452,7 +1465,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     // In modalità singola lo Step 5 (Upload Allegati) non esiste nella step-bar
     // ([1,4,6], vedi "Steps Progress Header") — gli allegati sono già raccolti
     // allo Step 1 dell'invio singolo. Saltare direttamente allo Step 6.
-    await syncAndGoToStep(wizSingleMode ? 6 : 5);
+    // Lo stesso vale per il massivo senza allegati: nulla da caricare.
+    await syncAndGoToStep(wizStepAfterTemplate(wizSingleMode, wizAttachmentCount));
   };
 
   // Core condiviso di upload allegati (chunked, stesso pattern usato in precedenza da
@@ -2067,7 +2081,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     wizAppIoBodyLenInvalid, wizAppIoSubjectText, wizAppIoSubjectLen, wizAppIoSubjectLenInvalid,
     wizSubjectHasAttachmentPlaceholder, wizSendSubjectLenInvalid, wizSendSubjectColumnTooLong,
     wizAttachmentCount, wizPrimaryBodyMissingAttachmentPlaceholder,
-    wizAppIoBodyMissingAttachmentPlaceholder, wizPostalTestAppIo, wizPostalTestInad,
+    wizAppIoBodyMissingAttachmentPlaceholder, wizAttachmentSlotCount, wizPrimaryBodyOrphanPlaceholder,
+    wizAppIoBodyOrphanPlaceholder, wizPostalTestAppIo, wizPostalTestInad,
     wizTestSendAllowed, parseCsvFile, handleWizCsvChange, handleWizMappingChange, runWizAnprCheck,
     needsWizSinglePhysicalAddress, buildManualRowFromForm, clearManualRowForm, isManualCfDuplicate,
     groupForcesLegalValue, groupForcesProtocol, isFirstRowOfChannel, captureManualChannelConfig,

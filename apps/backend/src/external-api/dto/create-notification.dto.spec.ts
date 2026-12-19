@@ -163,6 +163,13 @@ describe('validateCreateNotification — regole per canale', () => {
     expect(await fields(email({ attachments: att, content: { subject: 'Avviso', body: '<p>%%allegato1%% %%allegato2%%</p>' } }))).toEqual([]);
   });
 
+  it('segnaposto allegati senza allegato corrispondente → errore sul campo (stessa regola del lancio)', async () => {
+    expect(await fields(email({ content: { subject: 'Avviso', body: '<p>%%elenco_allegati%%</p>' } }))).toEqual(['content.body']);
+    expect(await fields(email({ attachments: [{ token: TOKEN }], content: { subject: 'Avviso', body: '<p>%%allegato1%% %%allegato2%%</p>' } }))).toEqual(['content.body']);
+    const parallel = (body: string) => postal({ appIoParallel: { subject: 'Hai una nuova comunicazione', body } });
+    expect(await fields(parallel('<p>' + 'Ti abbiamo inviato una raccomandata con un avviso importante. '.repeat(2) + '%%elenco_allegati%% %%allegato2%%</p>'))).toEqual(['appIoParallel.body']);
+  });
+
   it('POSTAL + appIoParallel: appIoParallel.body deve contenere il placeholder allegati', async () => {
     const parallel = (body: string) => postal({ appIoParallel: { subject: 'Hai una nuova comunicazione', body } });
     expect(await fields(parallel('<p>' + 'Ti abbiamo inviato una raccomandata con un avviso importante. '.repeat(2) + '</p>'))).toEqual(['appIoParallel.body']);
