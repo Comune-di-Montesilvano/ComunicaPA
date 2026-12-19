@@ -3,7 +3,7 @@
 // Scuro. Il tema effettivo va su <html> come data-theme + color-scheme.
 // Prima del primo paint lo applica public/theme-init.js, che duplica a mano
 // readThemeMode/resolveTheme: se cambi la logica qui, cambiala anche lì.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { withViewTransition } from './view-transition';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
@@ -66,30 +66,37 @@ function darkQuery(): MediaQueryList | null {
   }
 }
 
-/** Preferenza, tema effettivo e cambio di preferenza (con transizione). In Automatico segue il sistema dal vivo. */
+/**
+ * Preferenza, tema effettivo e cambio di preferenza. Il selettore si aggiorna subito;
+ * solo i colori della pagina cambiano dentro la transizione. In Automatico segue il
+ * sistema dal vivo. Il tema su <html> lo applicano solo il cambio di preferenza e il
+ * cambio del sistema (non un effetto sul render: arriverebbe prima della transizione).
+ */
 export function useTheme(): { mode: ThemeMode; theme: EffectiveTheme; setMode: (m: ThemeMode) => void } {
   const [mode, setModeState] = useState<ThemeMode>(() => readThemeMode());
   const [systemDark, setSystemDark] = useState<boolean>(() => darkQuery()?.matches ?? false);
+  const modeRef = useRef(mode);
 
   useEffect(() => {
     const mq = darkQuery();
+    applyTheme(resolveTheme(modeRef.current, mq?.matches ?? false));
     if (!mq) return;
-    const onChange = (e: MediaQueryListEvent): void => setSystemDark(e.matches);
+    const onChange = (e: MediaQueryListEvent): void => {
+      setSystemDark(e.matches);
+      if (modeRef.current === 'auto') applyTheme(resolveTheme('auto', e.matches));
+    };
     setSystemDark(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const theme = resolveTheme(mode, systemDark);
-  useEffect(() => { applyTheme(theme); }, [theme]);
-
   const setMode = useCallback((m: ThemeMode): void => {
+    modeRef.current = m;
     saveThemeMode(m);
-    withViewTransition(() => {
-      setModeState(m);
-      applyTheme(resolveTheme(m, darkQuery()?.matches ?? false));
-    });
+    setModeState(m);
+    const next = resolveTheme(m, darkQuery()?.matches ?? false);
+    withViewTransition(() => applyTheme(next));
   }, []);
 
-  return { mode, theme, setMode };
+  return { mode, theme: resolveTheme(mode, systemDark), setMode };
 }

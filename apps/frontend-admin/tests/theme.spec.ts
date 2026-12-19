@@ -115,6 +115,13 @@ describe('public/theme-init.js (prima del primo paint)', () => {
     expect(root.dataset.theme).toBe('dark');
   });
 
+  it('matchMedia che lancia → light, senza eccezioni', async () => {
+    const throwingMatchMedia = (): { matches: boolean } => { throw new Error('boom'); };
+    const root = await runInit({ storage: memoryStorage(), matchMedia: throwingMatchMedia });
+    expect(root.dataset.theme).toBe('light');
+    expect(root.style.colorScheme).toBe('light');
+  });
+
   it('senza matchMedia → light', async () => {
     const root = await runInit({ storage: memoryStorage() });
     expect(root.dataset.theme).toBe('light');
