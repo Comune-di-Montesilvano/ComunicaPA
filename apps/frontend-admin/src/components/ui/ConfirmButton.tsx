@@ -113,9 +113,17 @@ export function ConfirmButton({
     place();
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
+    // L'avviso può cambiare misura dopo l'armo (es. conteggio asincrono) e il
+    // bottone può spostarsi: si riposiziona, sempre dentro il viewport.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    if (ro) {
+      if (warnRef.current) ro.observe(warnRef.current);
+      if (ref.current) ro.observe(ref.current);
+    }
     return () => {
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
+      ro?.disconnect();
     };
   }, [armed]);
   const classes = actionClasses(className, phase, armed ? (arm === 'ready' ? 'is-armed is-ready' : 'is-armed') : '');

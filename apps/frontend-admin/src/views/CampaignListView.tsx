@@ -18,6 +18,10 @@ import { ChannelBadge, StatusBadge } from '../ui/badges';
 
 const CAMPAIGN_PAGE_SIZE = 20;
 
+// Riga → campagna da eliminare, fissata quando il bottone Elimina si arma
+// (mappa di modulo, non ref: l'avviso è una funzione passata in render).
+const deleteTargetAtArm = new Map<string, string>();
+
 // Chiave stabile "tipo campagna" per il filtro Lista Campagne — per POSTAL
 // distingue Ordinaria/Raccomandata senza AR (nessun tracciamento Poste
 // possibile, stesso bucket "NonTracciato" lato backend) da Raccomandata AR e
@@ -541,16 +545,19 @@ export function CampaignListView() {
                                 title={campaignDeleteLocked(c.groupActionMember ?? c) ? 'Campagna a valore legale: non eliminabile dopo l\'avvio' : 'Elimina campagna definitivamente'}
                                 confirmLabel="Confermi l'eliminazione?"
                                 warning={() => {
+                                  // Campagna fissata all'armo: il polling può cambiare groupActionMember nei 5 s
                                   const target = c.groupActionMember ?? c;
+                                  deleteTargetAtArm.set(c.id, target.id);
                                   return deleteCampaignPrompt(
                                     c.groupActionMember ? `${target.name} (solo canale ${getChannelMeta(target.channelType).label})` : target.name,
                                     target.status,
                                   );
                                 }}
-                                onConfirm={() => handleDeleteCampaign(
-                                  { apiFetch, fetchCampaigns, navigate, selectedCampaignId },
-                                  (c.groupActionMember ?? c).id,
-                                )}
+                                onConfirm={() => {
+                                  const targetId = deleteTargetAtArm.get(c.id) ?? (c.groupActionMember ?? c).id;
+                                  deleteTargetAtArm.delete(c.id);
+                                  return handleDeleteCampaign({ apiFetch, fetchCampaigns, navigate, selectedCampaignId }, targetId);
+                                }}
                               >
                                 <Trash2 /> Elimina
                               </ConfirmButton>
