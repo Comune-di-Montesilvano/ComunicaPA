@@ -12,7 +12,8 @@ const ICONS = { error: AlertTriangle, success: CheckCircle2, info: Info } as con
 
 /**
  * Pila di avvisi in basso a destra. Lo store rimuove subito; qui si tiene una copia "in uscita"
- * per ~220 ms così l'avviso scivola via invece di sparire di colpo.
+ * per ~220 ms così l'avviso scivola via invece di sparire di colpo. Con il puntatore o il
+ * focus sopra un avviso il suo conto alla chiusura si ferma e riprende dal residuo.
  */
 export function ToastHost(): React.JSX.Element {
   const [shown, setShown] = useState<Shown[]>([]);
@@ -55,6 +56,17 @@ export function ToastHost(): React.JSX.Element {
             key={t.id}
             className={`toast-item toast-${t.kind}${t.leaving ? ' is-leaving' : ''}`}
             role={t.kind === 'error' ? 'alert' : 'status'}
+            // Pausa al primo movimento sopra l'avviso, non all'ingresso: un avviso comparso sotto
+            // un puntatore fermo non deve restare in pausa senza che l'operatore lo sappia
+            onPointerMove={() => notify.pause(t.id)}
+            onPointerLeave={(e) => {
+              if (!e.currentTarget.contains(document.activeElement)) notify.resume(t.id);
+            }}
+            onFocus={() => notify.pause(t.id)}
+            onBlur={(e) => {
+              const el = e.currentTarget;
+              if (!el.contains(e.relatedTarget as Node | null) && !el.matches(':hover')) notify.resume(t.id);
+            }}
           >
             <Icon size={18} className="toast-icon" aria-hidden="true" />
             <span className="toast-text">{t.message}</span>

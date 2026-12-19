@@ -6,6 +6,9 @@ import { failAction } from '../../action-error';
 import { type MailConfigItem } from '../../stores/app-config';
 import { useApp } from '../../app-context';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
+import { FieldFeedback } from '../../components/ui/FieldFeedback';
+import { fieldA11y, useFieldErrors } from '../../components/ui/use-field-errors';
+import { missingMailConfigFields, problemOf, type MailConfigField } from './settings-validation';
 
 const EMPTY_MAIL_CONFIG: Omit<MailConfigItem, 'id' | 'testedAt' | 'active'> = {
   type: 'EMAIL', name: '', host: '', port: 587, secure: false,
@@ -23,9 +26,19 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
     setMailConfigBusyId, mailConfigMsg, setMailConfigMsg,
   } = settings;
 
+  // Campi obbligatori: messaggio sotto il campo (dopo il blur o il primo salvataggio)
+  const fieldErrors = useFieldErrors<MailConfigField>();
+  const problems = editingMailConfig ? missingMailConfigFields(editingMailConfig) : [];
+  const fieldError = (f: MailConfigField): string | undefined => (fieldErrors.shown(f) ? problemOf(problems, f) : undefined);
+  const openEditor = (c: typeof editingMailConfig): void => { setEditingMailConfig(c); fieldErrors.reset(); };
+
   const handleSaveMailConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingMailConfig || !token) return;
+    if (problems.length > 0) {
+      fieldErrors.attempt();
+      return;
+    }
     setMailConfigBusyId(editingMailConfig.id || 'new');
     setMailConfigMsg(null);
 
@@ -206,7 +219,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
             <button
               type="button"
               className="btn btn-sm btn-primary px-3 d-flex align-items-center gap-1"
-              onClick={() => setEditingMailConfig({ ...EMPTY_MAIL_CONFIG, type })}
+              onClick={() => openEditor({ ...EMPTY_MAIL_CONFIG, type })}
             >
               <Plus /> Nuovo Server {label}
             </button>
@@ -283,7 +296,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-primary px-2"
-                            onClick={() => setEditingMailConfig(c)}
+                            onClick={() => openEditor(c)}
                             title="Modifica"
                           >
                             <Pencil className="me-1" size={14} />Modifica
@@ -336,7 +349,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
 
 
       {editing && (
-        <form onSubmit={handleSaveMailConfig} className="border rounded bg-white p-4 shadow-sm">
+        <form onSubmit={handleSaveMailConfig} noValidate className="border rounded bg-white p-4 shadow-sm">
           <h5 className="text-dark fw-bold mb-4">
             {editing.id ? `Modifica Server ${label}` : `Nuovo Server ${label}`}
           </h5>
@@ -346,47 +359,57 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
               <label className="form-label small fw-bold">Nome Configurazione</label>
               <input
                 type="text"
-                className="form-control form-control-sm"
+                {...fieldA11y('form-control form-control-sm', 'mailcfg-name-err', fieldError('name'))}
                 required
                 placeholder="Es. SMTP Istituzionale"
                 value={editing.name || ''}
                 onChange={(e) => setEditingMailConfig({ ...editing, name: e.target.value })}
+                onBlur={() => fieldErrors.touch('name')}
               />
+              <FieldFeedback id="mailcfg-name-err" text={fieldError('name')} />
             </div>
 
             <div className="col-md-6">
               <label className="form-label small fw-bold">Mittente (From Address)</label>
               <input
                 type="email"
-                className="form-control form-control-sm"
+                {...fieldA11y('form-control form-control-sm', 'mailcfg-fromAddress-err', fieldError('fromAddress'))}
                 required
                 placeholder="noreply@ente.it"
                 value={editing.fromAddress || ''}
                 onChange={(e) => setEditingMailConfig({ ...editing, fromAddress: e.target.value })}
+                onBlur={() => fieldErrors.touch('fromAddress')}
               />
+              <FieldFeedback id="mailcfg-fromAddress-err" text={fieldError('fromAddress')} />
             </div>
 
             <div className="col-md-8">
               <label className="form-label small fw-bold">Host Server</label>
               <input
                 type="text"
-                className="form-control form-control-sm"
+                {...fieldA11y('form-control form-control-sm', 'mailcfg-host-err', fieldError('host'))}
                 required
                 placeholder="smtp.ente.it"
                 value={editing.host || ''}
                 onChange={(e) => setEditingMailConfig({ ...editing, host: e.target.value })}
+                onBlur={() => fieldErrors.touch('host')}
               />
+              <FieldFeedback id="mailcfg-host-err" text={fieldError('host')} />
             </div>
 
             <div className="col-md-4">
               <label className="form-label small fw-bold">Porta</label>
               <input
                 type="number"
-                className="form-control form-control-sm"
+                {...fieldA11y('form-control form-control-sm', 'mailcfg-port-err', fieldError('port'))}
                 required
-                value={editing.port || 587}
+                min={1}
+                max={65535}
+                value={editing.port || ''}
                 onChange={(e) => setEditingMailConfig({ ...editing, port: Number(e.target.value) })}
+                onBlur={() => fieldErrors.touch('port')}
               />
+              <FieldFeedback id="mailcfg-port-err" text={fieldError('port')} />
             </div>
 
             <div className="col-md-6">
@@ -463,23 +486,27 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
                   <label className="form-label small">Dimensione Batch (Max Messaggi)</label>
                   <input
                     type="number"
-                    className="form-control form-control-sm"
+                    {...fieldA11y('form-control form-control-sm', 'mailcfg-batchSize-err', fieldError('batchSize'))}
                     required
                     min={1}
-                    value={editing.batchSize || 100}
+                    value={editing.batchSize || ''}
                     onChange={(e) => setEditingMailConfig({ ...editing, batchSize: Number(e.target.value) })}
+                    onBlur={() => fieldErrors.touch('batchSize')}
                   />
+                  <FieldFeedback id="mailcfg-batchSize-err" text={fieldError('batchSize')} />
                 </div>
                 <div className="col-md-6">
                   <label className="form-label small">Finestra Temporale (Secondi)</label>
                   <input
                     type="number"
-                    className="form-control form-control-sm"
+                    {...fieldA11y('form-control form-control-sm', 'mailcfg-batchIntervalSeconds-err', fieldError('batchIntervalSeconds'))}
                     required
                     min={1}
-                    value={editing.batchIntervalSeconds || 60}
+                    value={editing.batchIntervalSeconds || ''}
                     onChange={(e) => setEditingMailConfig({ ...editing, batchIntervalSeconds: Number(e.target.value) })}
+                    onBlur={() => fieldErrors.touch('batchIntervalSeconds')}
                   />
+                  <FieldFeedback id="mailcfg-batchIntervalSeconds-err" text={fieldError('batchIntervalSeconds')} />
                 </div>
               </div>
             </div>
@@ -488,7 +515,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
               <button
                 type="button"
                 className="btn btn-sm btn-outline-secondary px-3"
-                onClick={() => setEditingMailConfig(null)}
+                onClick={() => openEditor(null)}
                 disabled={mailConfigBusyId !== null}
               >
                 Annulla

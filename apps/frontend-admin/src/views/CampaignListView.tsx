@@ -15,6 +15,7 @@ import { channelLabel, getChannelMeta } from '../data/channels';
 import { STATUS_META, postalBadgeExtra } from '../format';
 import { rowStagger, useRowsAnimation } from '../lib/use-rows-animation';
 import { useSkeletonHandoff } from '../lib/use-skeleton-handoff';
+import { foldText } from '../lib/text-fold';
 import { sendTaxonomyLabel } from '../send-taxonomy';
 import type { Campaign } from '../stores/campaigns';
 import { ChannelBadge, StatusBadge } from '../ui/badges';
@@ -139,11 +140,12 @@ export function CampaignListView() {
     let result = aggregateCampaignGroups(campaigns);
 
     if (campaignSearch.trim()) {
-      const q = campaignSearch.trim().toLowerCase();
+      // Accenti e maiuscole non contano ("citta" trova "Città").
+      const q = foldText(campaignSearch.trim());
       result = result.filter(c =>
-        c.name.toLowerCase().includes(q) ||
-        (c.description || '').toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q)
+        foldText(c.name).includes(q) ||
+        foldText(c.description || '').includes(q) ||
+        foldText(c.id).includes(q)
       );
     }
 
@@ -570,6 +572,7 @@ export function CampaignListView() {
                                   deleteTargetAtArm.delete(c.id);
                                   return handleDeleteCampaign({ apiFetch, fetchCampaigns, navigate, selectedCampaignId }, targetId);
                                 }}
+                                onDisarm={() => deleteTargetAtArm.delete(c.id)}
                               >
                                 <Trash2 /> Elimina
                               </ConfirmButton>

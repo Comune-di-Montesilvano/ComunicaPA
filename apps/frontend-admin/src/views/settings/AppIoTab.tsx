@@ -5,8 +5,11 @@ import { ApiAuthError } from '../../api';
 import { useApp } from '../../app-context';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
-import { ActionError } from '../../action-error';
+import { ActionCancelled, ActionError } from '../../action-error';
 import { notify } from '../../notify';
+import { fieldA11y, useFieldErrors } from '../../components/ui/use-field-errors';
+import { FieldFeedback } from '../../components/ui/FieldFeedback';
+import { missingIoServiceFields, problemOf, type IoServiceField } from './settings-validation';
 
 /** Scheda App IO: servizi configurati, creazione/modifica e messaggio di prova. */
 export function AppIoTab() {
@@ -21,12 +24,22 @@ export function AppIoTab() {
     editingIoService, setEditingIoService,
   } = settings;
 
+  // Campi obbligatori: messaggio sotto il campo (dopo il blur o il primo salvataggio)
+  const newErrors = useFieldErrors<IoServiceField>();
+  const editErrors = useFieldErrors<IoServiceField>();
+  const newProblems = missingIoServiceFields({ nome: newSvcNome, idService: newSvcIdService, apiKeyPrimaria: newSvcApiKeyPrimaria });
+  const editProblems = editingIoService ? missingIoServiceFields(editingIoService) : [];
+  const fieldError = (problems: typeof newProblems, errs: typeof newErrors, f: IoServiceField): string | undefined =>
+    errs.shown(f) ? problemOf(problems, f) : undefined;
+
   // App IO Service Management handlers — persistiti lato server (IoServiceConfig)
   // Bottone "Crea Servizio": validazione ed errori fanno tremare il bottone, il
   // successo chiude il riquadro (il bottone sparisce → avviso "creato con successo").
   const handleAddIoService = async () => {
-    if (!newSvcNome || !newSvcIdService || !newSvcApiKeyPrimaria) {
-      throw new ActionError('I campi contrassegnati con asterisco sono obbligatori.');
+    if (newProblems.length > 0) {
+      // Messaggi già sotto i campi: il bottone torna fermo, senza avviso
+      newErrors.attempt();
+      throw new ActionCancelled();
     }
     try {
       const res = await apiFetch('/io-services', {
@@ -57,6 +70,7 @@ export function AppIoTab() {
       setNewSvcCodiceCatalogo('');
       setNewSvcIsDefault(false);
       setShowNewSvcForm(false);
+      newErrors.reset();
     } catch (err) {
       if (err instanceof ApiAuthError) throw err;
       throw new ActionError(errorMessage(err, 'Errore durante la creazione del servizio App IO.'));
@@ -66,8 +80,8 @@ export function AppIoTab() {
   const handleUpdateIoService = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingIoService) return;
-    if (!editingIoService.nome || !editingIoService.idService || !editingIoService.apiKeyPrimaria) {
-      notify.error('I campi contrassegnati con asterisco sono obbligatori.');
+    if (editProblems.length > 0) {
+      editErrors.attempt();
       return;
     }
     try {
@@ -89,6 +103,7 @@ export function AppIoTab() {
       }
       await fetchIoServices();
       setEditingIoService(null);
+      editErrors.reset();
       // Form con invio nativo: esiti negli avvisi (il riquadro di modifica si chiude)
       notify.success('Servizio modificato con successo!');
     } catch (err) {
@@ -161,8 +176,8 @@ export function AppIoTab() {
           <h4 className="h6 mb-0 fw-bold text-dark"><List className="me-1 text-primary" />Servizi App IO Configurati</h4>
           <button
             type="button"
-            className="btn btn-sm btn-primary"
-            onClick={() => setShowNewSvcForm(!showNewSvcForm)}
+            className={`btn btn-sm ${showNewSvcForm || editingIoService ? 'btn-outline-primary' : 'btn-primary'}`}
+            onClick={() => { setShowNewSvcForm(!showNewSvcForm); newErrors.reset(); }}
           >
             {showNewSvcForm ? <Minus className="me-1" /> : <Plus className="me-1" />} Nuovo Servizio
           </button>
@@ -176,23 +191,27 @@ export function AppIoTab() {
                 <label className="form-label small fw-bold text-dark">Nome Servizio *</label>
                 <input
                   type="text"
-                  className="form-control form-control-sm"
+                  {...fieldA11y('form-control form-control-sm', 'appio-new-nome-err', fieldError(newProblems, newErrors, 'nome'))}
                   placeholder="Es. Servizio TARI"
                   value={newSvcNome}
                   onChange={(e) => setNewSvcNome(e.target.value)}
+                  onBlur={() => newErrors.touch('nome')}
                   required
                 />
+                <FieldFeedback id="appio-new-nome-err" text={fieldError(newProblems, newErrors, 'nome')} />
               </div>
               <div className="col-md-6">
                 <label className="form-label small fw-bold text-dark">ID Servizio App IO (IO) *</label>
                 <input
                   type="text"
-                  className="form-control form-control-sm"
+                  {...fieldA11y('form-control form-control-sm', 'appio-new-idService-err', fieldError(newProblems, newErrors, 'idService'))}
                   placeholder="Es. 01ARZ3NDEKTSN4FFFSUQFW0C5"
                   value={newSvcIdService}
                   onChange={(e) => setNewSvcIdService(e.target.value)}
+                  onBlur={() => newErrors.touch('idService')}
                   required
                 />
+                <FieldFeedback id="appio-new-idService-err" text={fieldError(newProblems, newErrors, 'idService')} />
               </div>
               <div className="col-12">
                 <label className="form-label small text-muted">Descrizione Servizio</label>
@@ -208,12 +227,14 @@ export function AppIoTab() {
                 <label className="form-label small fw-bold text-dark">API Key Primaria *</label>
                 <input
                   type="password"
-                  className="form-control form-control-sm"
+                  {...fieldA11y('form-control form-control-sm', 'appio-new-apiKeyPrimaria-err', fieldError(newProblems, newErrors, 'apiKeyPrimaria'))}
                   placeholder="API Key principale"
                   value={newSvcApiKeyPrimaria}
                   onChange={(e) => setNewSvcApiKeyPrimaria(e.target.value)}
+                  onBlur={() => newErrors.touch('apiKeyPrimaria')}
                   required
                 />
+                <FieldFeedback id="appio-new-apiKeyPrimaria-err" text={fieldError(newProblems, newErrors, 'apiKeyPrimaria')} />
               </div>
               <div className="col-md-6">
                 <label className="form-label small text-muted">API Key Secondaria</label>
@@ -257,29 +278,33 @@ export function AppIoTab() {
         {editingIoService && (
           <div className="card card-body border-0 shadow-sm p-3 mb-4 bg-white">
             <h5 className="small fw-bold text-dark border-bottom pb-2 mb-3">Modifica Servizio App IO: {editingIoService.nome}</h5>
-            <form onSubmit={handleUpdateIoService}>
+            <form onSubmit={handleUpdateIoService} noValidate>
               <div className="row g-3">
                 <div className="col-md-6">
                   <label className="form-label small fw-bold text-dark">Nome Servizio *</label>
                   <input
                     type="text"
-                    className="form-control form-control-sm"
+                    {...fieldA11y('form-control form-control-sm', 'appio-edit-nome-err', fieldError(editProblems, editErrors, 'nome'))}
                     placeholder="Es. Servizio TARI"
                     value={editingIoService.nome}
                     onChange={(e) => setEditingIoService({ ...editingIoService, nome: e.target.value })}
+                    onBlur={() => editErrors.touch('nome')}
                     required
                   />
+                  <FieldFeedback id="appio-edit-nome-err" text={fieldError(editProblems, editErrors, 'nome')} />
                 </div>
                 <div className="col-md-6">
                   <label className="form-label small fw-bold text-dark">ID Servizio App IO (IO) *</label>
                   <input
                     type="text"
-                    className="form-control form-control-sm"
+                    {...fieldA11y('form-control form-control-sm', 'appio-edit-idService-err', fieldError(editProblems, editErrors, 'idService'))}
                     placeholder="Es. 01ARZ3NDEKTSN4FFFSUQFW0C5"
                     value={editingIoService.idService}
                     onChange={(e) => setEditingIoService({ ...editingIoService, idService: e.target.value })}
+                    onBlur={() => editErrors.touch('idService')}
                     required
                   />
+                  <FieldFeedback id="appio-edit-idService-err" text={fieldError(editProblems, editErrors, 'idService')} />
                 </div>
                 <div className="col-12">
                   <label className="form-label small text-muted">Descrizione Servizio</label>
@@ -295,12 +320,14 @@ export function AppIoTab() {
                   <label className="form-label small fw-bold text-dark">API Key Primaria *</label>
                   <input
                     type="password"
-                    className="form-control form-control-sm"
+                    {...fieldA11y('form-control form-control-sm', 'appio-edit-apiKeyPrimaria-err', fieldError(editProblems, editErrors, 'apiKeyPrimaria'))}
                     placeholder="API Key principale (lascia mascherata per non modificarla)"
                     value={editingIoService.apiKeyPrimaria}
                     onChange={(e) => setEditingIoService({ ...editingIoService, apiKeyPrimaria: e.target.value })}
+                    onBlur={() => editErrors.touch('apiKeyPrimaria')}
                     required
                   />
+                  <FieldFeedback id="appio-edit-apiKeyPrimaria-err" text={fieldError(editProblems, editErrors, 'apiKeyPrimaria')} />
                 </div>
                 <div className="col-md-6">
                   <label className="form-label small text-muted">API Key Secondaria</label>
@@ -323,7 +350,7 @@ export function AppIoTab() {
                   />
                 </div>
                 <div className="col-12 text-end border-top pt-2 d-flex justify-content-end gap-2">
-                  <button type="button" className="btn btn-sm btn-outline-secondary px-3" onClick={() => setEditingIoService(null)}>Annulla</button>
+                  <button type="button" className="btn btn-sm btn-outline-secondary px-3" onClick={() => { setEditingIoService(null); editErrors.reset(); }}>Annulla</button>
                   <button type="submit" className="btn btn-sm btn-success px-3">Salva Modifiche</button>
                 </div>
               </div>
@@ -369,7 +396,7 @@ export function AppIoTab() {
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-secondary border-0"
-                            onClick={() => { setEditingIoService(s); setShowNewSvcForm(false); }}
+                            onClick={() => { setEditingIoService(s); setShowNewSvcForm(false); editErrors.reset(); }}
                             title="Modifica"
                           >
                             <Pencil />

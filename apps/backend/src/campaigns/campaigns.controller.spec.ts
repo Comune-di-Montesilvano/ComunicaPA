@@ -16,6 +16,7 @@ describe('CampaignsController', () => {
     remove: jest.fn().mockResolvedValue({ deleted: true }),
     getNeverDownloadedRecipients: jest.fn(),
     getCostAnalytics: jest.fn(),
+    getCostEstimate: jest.fn(),
     getFailuresByReason: jest.fn(),
     getDownloadReportRows: jest.fn(),
     getSendStatusBreakdown: jest.fn(),
@@ -242,6 +243,59 @@ describe('CampaignsController', () => {
       await controller.getCostAnalytics({ user: { username: 'mario', role: 'user' } } as any, undefined, undefined, '010201p');
       expect(mockService.getCostAnalytics).toHaveBeenCalledWith({ username: 'mario', role: 'user' }, undefined, undefined, '010201P');
       expect(() => controller.getCostAnalytics({ user: { username: 'mario', role: 'user' } } as any, undefined, undefined, 'TARI')).toThrow(BadRequestException);
+    });
+  });
+
+  describe('getCostEstimate', () => {
+    const req = { user: { username: 'mario', role: 'user' } } as any;
+
+    it('passa richiedente, canale, prodotto e conteggi (assenti = 0) al service', async () => {
+      mockService.getCostEstimate.mockResolvedValueOnce({ estimate: null, reason: 'few-samples' });
+      await controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '12', undefined);
+      expect(mockService.getCostEstimate).toHaveBeenCalledWith(
+        { username: 'mario', role: 'user' },
+        { channel: 'POSTAL', product: 'Raccomandata', domestic: 12, foreign: 0, postal: { returnReceipt: false, color: false, duplex: true } },
+      );
+      await controller.getCostEstimate(req, 'SEND', 'AR_REGISTERED_LETTER', '', '3');
+      expect(mockService.getCostEstimate).toHaveBeenLastCalledWith(
+        { username: 'mario', role: 'user' },
+        { channel: 'SEND', product: 'AR_REGISTERED_LETTER', domestic: 0, foreign: 3 },
+      );
+    });
+
+    it('POSTAL: opzioni di stampa ar/color/duplex (1/0, true/false), default come postal.strategy', async () => {
+      await controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '1', '0', '1', 'true', '0');
+      expect(mockService.getCostEstimate).toHaveBeenLastCalledWith(
+        { username: 'mario', role: 'user' },
+        { channel: 'POSTAL', product: 'Raccomandata', domestic: 1, foreign: 0, postal: { returnReceipt: true, color: true, duplex: false } },
+      );
+      for (const bad of ['si', '2', 'TRUE ']) {
+        expect(() => controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '1', '0', bad)).toThrow(BadRequestException);
+        expect(() => controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '1', '0', undefined, bad)).toThrow(BadRequestException);
+        expect(() => controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '1', '0', undefined, undefined, bad)).toThrow(BadRequestException);
+      }
+    });
+
+    it('canale diverso da POSTAL/SEND → 400', () => {
+      for (const channel of [undefined, '', 'EMAIL', 'postal']) {
+        expect(() => controller.getCostEstimate(req, channel, 'Raccomandata', '1', '0')).toThrow(BadRequestException);
+      }
+      expect(mockService.getCostEstimate).not.toHaveBeenCalled();
+    });
+
+    it('prodotto assente, vuoto o oltre 64 caratteri → 400', () => {
+      for (const product of [undefined, '', 'x'.repeat(65)]) {
+        expect(() => controller.getCostEstimate(req, 'POSTAL', product, '1', '0')).toThrow(BadRequestException);
+      }
+      expect(mockService.getCostEstimate).not.toHaveBeenCalled();
+    });
+
+    it('conteggi non interi ≥ 0 (negativi, decimali, testo, oltre 9 cifre) → 400', () => {
+      for (const bad of ['-1', '1.5', 'abc', '1e3', ' 1', '1234567890']) {
+        expect(() => controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', bad, '0')).toThrow(BadRequestException);
+        expect(() => controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '0', bad)).toThrow(BadRequestException);
+      }
+      expect(mockService.getCostEstimate).not.toHaveBeenCalled();
     });
   });
 

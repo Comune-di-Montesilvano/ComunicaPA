@@ -81,8 +81,10 @@ html {
     color: #fff !important;
 }
 
+/* 100% e non 100vw: con la barra di scorrimento verticale 100vw è più largo della
+   finestra e compare una barra orizzontale che copre i bottoni fissi in fondo */
 body:not(.bo-shell) {
-  width: 100vw;
+  width: 100%;
   overflow-x: hidden;
 }
 
@@ -359,4 +361,13 @@ body:not(.bo-shell) {
   font-size: 0.75rem;
   color: var(--ms-purple-700);
   font-weight: 600;
+}
+/* Anteprima template con "Dati di esempio": segnaposto senza valore di esempio */
+mark.tpl-unresolved {
+  padding: 0 .15em;
+  border-radius: 3px;
+  background: #fff3cd;
+  color: #664d03;
+  border-bottom: 1px dashed #c69500;
+  cursor: help;
 }

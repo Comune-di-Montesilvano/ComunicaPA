@@ -96,6 +96,28 @@ describe('withViewTransition', () => {
     expect(cls.has('vt-tab-forward')).toBe(false);
   });
 
+  it('rootClass: la fine della transizione precedente non toglie la classe a quella nuova', async () => {
+    const cls = new Set<string>();
+    const root = { classList: { add: (c: string) => { cls.add(c); }, remove: (c: string) => { cls.delete(c); } } };
+    const finishers: (() => void)[] = [];
+    const start = (cb: () => void) => {
+      cb();
+      const finished = new Promise<void>((r) => { finishers.push(r); });
+      return { finished };
+    };
+    withViewTransition(() => {}, { rootClass: 'vt-page' }, env({ root, startViewTransition: start }));
+    withViewTransition(() => {}, { rootClass: 'vt-page' }, env({ root, startViewTransition: start }));
+    // La prima (interrotta dalla seconda) finisce: la classe serve ancora alla seconda
+    finishers[0]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cls.has('vt-page')).toBe(true);
+    finishers[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cls.has('vt-page')).toBe(false);
+  });
+
   it('rootClass: tolta anche se startViewTransition lancia', () => {
     const cls = new Set<string>();
     const root = { classList: { add: (c: string) => { cls.add(c); }, remove: (c: string) => { cls.delete(c); } } };
@@ -117,5 +139,23 @@ describe('withViewTransition', () => {
     withViewTransition(u, { el: null, name: 'x' }, env({ startViewTransition: start }));
     expect(start).toHaveBeenCalledTimes(1);
     expect(u).toHaveBeenCalledTimes(1);
+  });
+
+  it('transizione saltata da una piu recente: ready rifiutato non resta senza gestore', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    // Ambiente node dei test; i tipi node non sono nel tsconfig dei test frontend.
+    type Listener = (reason: unknown) => void;
+    const proc = (globalThis as unknown as { process: { on(e: string, f: Listener): void; off(e: string, f: Listener): void } }).process;
+    proc.on('unhandledRejection', onUnhandled);
+    try {
+      const skipped = () => Promise.reject(new DOMException('Transition was skipped', 'AbortError'));
+      withViewTransition(() => {}, undefined,
+        env({ startViewTransition: (cb) => { cb(); return { finished: Promise.resolve(), ready: skipped(), updateCallbackDone: Promise.resolve() }; } }));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(unhandled).toEqual([]);
+    } finally {
+      proc.off('unhandledRejection', onUnhandled);
+    }
   });
 });

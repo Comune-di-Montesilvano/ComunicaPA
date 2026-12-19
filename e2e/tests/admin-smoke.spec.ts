@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { Api, runSuffix } from '../fixtures/api';
+import { Api, ApiError, runSuffix } from '../fixtures/api';
 import { ADMIN_URL, DEFAULT_MAIL_CONFIG_NAME } from '../fixtures/env';
 import { loginAdmin, sidebarLink } from '../fixtures/ui';
 
@@ -193,11 +193,18 @@ test('Elimina: il doppio clic arma soltanto, il clic dopo la pausa conferma', as
 
   // Dopo la pausa (600 ms) il clic sullo stesso bottone conferma
   await page.waitForTimeout(700);
+  await expect(armed).toBeVisible();
   expect(await api.campaignStatus(campaign.id)).toBe('draft');
   await armed.click();
   await expect(row).toHaveCount(0);
+  // Eliminata = 404 esplicito; qualunque altro errore (rete, 5xx, 401) resta visibile nel messaggio.
   await expect
-    .poll(() => api.campaignStatus(campaign.id).then(() => 'presente', () => 'eliminata'))
+    .poll(() =>
+      api.campaignStatus(campaign.id).then(
+        (status) => `presente (${status})`,
+        (err: unknown) => (err instanceof ApiError && err.status === 404 ? 'eliminata' : `errore: ${String(err)}`),
+      ),
+    )
     .toBe('eliminata');
   expect(errors).toEqual([]);
 });

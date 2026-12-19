@@ -38,10 +38,12 @@ export interface CampaignDetailStoreDeps {
   fetchCampaigns(): Promise<void>;
   /** Aggiorna nella lista la riga della campagna appena riletta. */
   patchCampaign(c: Partial<Campaign> & { id: string }): void;
+  /** Campagna non più accessibile (404/403): la si toglie da "Aperte di recente". */
+  onCampaignNotAccessible?(id: string): void;
 }
 
 export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
-  const { apiFetch, token, navigate, navEpoch, fetchCampaigns, patchCampaign } = deps;
+  const { apiFetch, token, navigate, navEpoch, fetchCampaigns, patchCampaign, onCampaignNotAccessible } = deps;
 
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   // Campagna aperta, aggiornata in modo sincrono da loadCampaignDetail: i
@@ -170,6 +172,7 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
     setDetailError(null);
     try {
       const res = await apiFetch(`/campaigns/${id}`);
+      if (res.status === 404 || res.status === 403) onCampaignNotAccessible?.(id);
       if (res.status === 404) {
         // Bozza di un altro operatore (o campagna eliminata): torna all'elenco,
         // solo se l'operatore è ancora dove ha chiesto il dettaglio (epoca).

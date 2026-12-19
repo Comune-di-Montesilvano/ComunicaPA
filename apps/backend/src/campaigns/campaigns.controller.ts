@@ -702,6 +702,43 @@ export class CampaignsController {
     return this.campaignsService.getCostAnalytics(req.user, dateFrom, dateTo, requireTaxonomyFilter(taxonomyCode));
   }
 
+  /**
+   * Stima costo prima del lancio (riepilogo wizard). Due segmenti: uno solo
+   * sarebbe catturato da @Get(':id').
+   */
+  @Get('estimates/cost')
+  getCostEstimate(
+    @Req() req: Request & { user: JwtOperatorPayload },
+    @Query('channel') channel?: string,
+    @Query('product') product?: string,
+    @Query('domestic') domestic?: string,
+    @Query('foreign') foreign?: string,
+    @Query('ar') ar?: string,
+    @Query('color') color?: string,
+    @Query('duplex') duplex?: string,
+  ) {
+    if (channel !== 'POSTAL' && channel !== 'SEND') throw new BadRequestException('channel deve essere POSTAL o SEND');
+    if (typeof product !== 'string' || product.length === 0 || product.length > 64) {
+      throw new BadRequestException('product obbligatorio (max 64 caratteri)');
+    }
+    const counts = {
+      domestic: parseRecipientCount(domestic, 'domestic'),
+      foreign: parseRecipientCount(foreign, 'foreign'),
+    };
+    if (channel === 'SEND') return this.campaignsService.getCostEstimate(req.user, { channel, product, ...counts });
+    // Opzioni di stampa POSTAL: assenti = default di postal.strategy.ts.
+    return this.campaignsService.getCostEstimate(req.user, {
+      channel,
+      product,
+      ...counts,
+      postal: {
+        returnReceipt: parseFlag(ar, 'ar', false),
+        color: parseFlag(color, 'color', false),
+        duplex: parseFlag(duplex, 'duplex', true),
+      },
+    });
+  }
+
   @Get('stats/send-taxonomy')
   getSendTaxonomyStats(
     @Req() req: Request & { user: JwtOperatorPayload },
@@ -1073,6 +1110,21 @@ export class CampaignsController {
     });
     return result;
   }
+}
+
+/** Conteggio destinatari della stima: intero ≥ 0 (assente = 0). Array (?x=1&x=2) → 400. */
+function parseRecipientCount(raw: string | undefined, name: string): number {
+  if (raw === undefined || raw === '') return 0;
+  if (typeof raw !== 'string' || !/^\d{1,9}$/.test(raw)) throw new BadRequestException(`${name} deve essere un intero ≥ 0`);
+  return Number(raw);
+}
+
+/** Flag da query string: 1/true, 0/false; assente o vuoto → default; altro → 400. */
+function parseFlag(raw: string | undefined, name: string, fallback: boolean): boolean {
+  if (raw === undefined || raw === '') return fallback;
+  if (raw === '1' || raw === 'true') return true;
+  if (raw === '0' || raw === 'false') return false;
+  throw new BadRequestException(`${name} deve essere 1/0 o true/false`);
 }
 
 /** `taxonomyCode` da query string: assente → nessun filtro, formato errato → 400. */

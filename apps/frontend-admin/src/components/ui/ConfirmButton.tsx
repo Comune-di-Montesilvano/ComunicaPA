@@ -1,6 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ARM_DELAY_MS, ARM_TIMEOUT_MS, createConfirmArming, type ArmState, type ConfirmArming } from '../../confirm-arming';
+import {
+  ARM_DELAY_MS,
+  ARM_TIMEOUT_MS,
+  createConfirmArming,
+  isStrayClick,
+  labelShift,
+  type ArmState,
+  type ConfirmArming,
+} from '../../confirm-arming';
 import { ActionIndicators } from './ActionButton';
 import { actionClasses, useActionRunner } from './use-action-runner';
 
@@ -8,6 +16,8 @@ export interface ConfirmButtonProps {
   confirmLabel: string;
   warning: ReactNode | (() => ReactNode);
   onConfirm: () => Promise<unknown> | void;
+  /** Disarmato senza conferma (Esc, clic fuori, scadenza, smontaggio): per ripulire lo stato preso all'armo. */
+  onDisarm?: () => void;
   /** Se restituisce false l'azione parte subito, senza armare. */
   when?: () => boolean;
   className?: string;
@@ -23,12 +33,14 @@ export interface ConfirmButtonProps {
 /**
  * Conferma a due clic con pausa (vedi confirm-arming.ts): 1° clic arma e mostra
  * l'avvertimento, per 600 ms i clic sono ignorati, poi 5 s per confermare.
- * Esc, clic fuori o perdita del focus disarmano.
+ * Esc, clic fuori o perdita del focus disarmano. Con il puntatore sopra o il focus da
+ * tastiera sul bottone armato il conto dei 5 s si ferma e riprende dal residuo.
  */
 export function ConfirmButton({
   confirmLabel,
   warning,
   onConfirm,
+  onDisarm,
   when,
   className,
   disabled,
@@ -44,25 +56,68 @@ export function ConfirmButton({
   const armingRef = useRef<ConfirmArming | null>(null);
   // Avviso valutato una volta sola, al momento dell'armo (decisione 1 della spec)
   const [snapshot, setSnapshot] = useState<ReactNode>(null);
-  const latest = useRef({ onConfirm, run });
+  // Larghezza del bottone a riposo: da armato resta quella (gli altri bottoni non si
+  // spostano) e la scritta di conferma si allarga sopra, centrata e dentro lo schermo.
+  const [rest, setRest] = useState<{ w: number; h: number } | null>(null);
+  const lblRef = useRef<HTMLSpanElement>(null);
+  const latest = useRef({ onConfirm, onDisarm, run });
   useEffect(() => {
-    latest.current = { onConfirm, run };
+    latest.current = { onConfirm, onDisarm, run };
   });
+  // Il passaggio a idle per conferma non è un disarmo (onDisarm solo senza conferma)
+  const confirmedRef = useRef(false);
 
   useEffect(() => {
     const a = createConfirmArming({
       armDelayMs: ARM_DELAY_MS,
       timeoutMs: ARM_TIMEOUT_MS,
       onChange: setArm,
-      onConfirm: () => void latest.current.run(latest.current.onConfirm),
+      onConfirm: () => {
+        confirmedRef.current = true;
+        void latest.current.run(latest.current.onConfirm);
+      },
     });
     armingRef.current = a;
-    return () => a.dispose();
+    return () => {
+      const wasArmed = a.state !== 'idle';
+      a.dispose();
+      if (wasArmed) latest.current.onDisarm?.();
+    };
   }, []);
+
+  const prevArm = useRef<ArmState>('idle');
+  useEffect(() => {
+    const was = prevArm.current;
+    prevArm.current = arm;
+    if (arm !== 'idle' || was === 'idle') return;
+    if (!confirmedRef.current) latest.current.onDisarm?.();
+    confirmedRef.current = false;
+  }, [arm]);
+
+  // Puntatore sopra o focus da tastiera: la finestra di conferma è in pausa (WCAG 2.2.1).
+  // Il focus dato dal clic del mouse non conta, altrimenti il conto non scadrebbe mai.
+  const holdRef = useRef({ hover: false, focus: false });
+  const syncHold = () => {
+    const a = armingRef.current;
+    if (!a) return;
+    if (holdRef.current.hover || holdRef.current.focus) a.pause();
+    else a.resume();
+  };
+  // Diventato 'ready' con il puntatore già sopra (il caso del primo clic): parte in pausa
+  useEffect(() => {
+    // Tornato a riposo: il prossimo armo non eredita un puntatore ormai altrove
+    if (arm === 'idle') holdRef.current.hover = false;
+    if (arm !== 'ready') return;
+    const { hover, focus } = holdRef.current;
+    if (hover || focus) armingRef.current?.pause();
+  }, [arm]);
 
   // Disabilitato mentre è armato: disarma
   useEffect(() => {
-    if (disabled) armingRef.current?.cancel();
+    if (!disabled) return;
+    // Un bottone spento non riceve pointerleave: il passaggio del puntatore va dimenticato
+    holdRef.current.hover = false;
+    armingRef.current?.cancel();
   }, [disabled]);
 
   // Esc e clic fuori attivi solo mentre è armato
@@ -128,13 +183,44 @@ export function ConfirmButton({
   }, [armed]);
   const classes = actionClasses(className, phase, armed ? (arm === 'ready' ? 'is-armed is-ready' : 'is-armed') : '');
 
-  const handleClick = () => {
+  useLayoutEffect(() => {
+    const lbl = lblRef.current;
+    if (!armed || !lbl) return;
+    lbl.style.marginLeft = '';
+    const r = lbl.getBoundingClientRect();
+    const pad = 8;
+    // Limiti: la finestra, ristretta al primo contenitore che taglia (es. .table-responsive)
+    let minX = pad;
+    let maxX = window.innerWidth - pad;
+    for (let p = lbl.parentElement?.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+        const c = p.getBoundingClientRect();
+        minX = Math.max(minX, c.left + 2);
+        maxX = Math.min(maxX, c.right - 2);
+        break;
+      }
+    }
+    const shift = labelShift(r.left, r.right, minX, maxX);
+    if (shift) lbl.style.marginLeft = `${Math.round(shift)}px`;
+  }, [armed, confirmLabel]);
+
+  const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     if (phase !== 'idle') return;
+    // Armato, clic sulla parte della scritta rossa che sporge sopra i bottoni vicini:
+    // l'operatore mirava a un altro bottone, quindi si annulla e non si conferma.
+    if (arm !== 'idle' && isStrayClick(e, e.currentTarget.getBoundingClientRect())) {
+      armingRef.current?.cancel();
+      return;
+    }
     if (arm === 'idle' && when && !when()) {
       void run(onConfirm);
       return;
     }
-    if (arm === 'idle') setSnapshot(typeof warning === 'function' ? (warning as () => ReactNode)() : warning);
+    if (arm === 'idle') {
+      setSnapshot(typeof warning === 'function' ? (warning as () => ReactNode)() : warning);
+      setRest(ref.current ? { w: ref.current.offsetWidth, h: ref.current.offsetHeight } : null);
+    }
     armingRef.current?.click();
   };
 
@@ -144,7 +230,7 @@ export function ConfirmButton({
         ref={ref}
         type="button"
         className={classes}
-        style={minWidth ? { minWidth } : undefined}
+        style={armed && rest ? { width: rest.w, minWidth: rest.w, height: rest.h } : minWidth ? { minWidth } : undefined}
         disabled={disabled}
         title={title}
         aria-label={armed ? confirmLabel : ariaLabel}
@@ -154,9 +240,24 @@ export function ConfirmButton({
           // Invio tenuto: Chrome genera un clic a ogni ripetizione e confermerebbe dopo la pausa
           if (e.key === 'Enter' && e.repeat) e.preventDefault();
         }}
-        onBlur={() => armingRef.current?.cancel()}
+        onPointerEnter={() => {
+          holdRef.current.hover = true;
+          syncHold();
+        }}
+        onPointerLeave={() => {
+          holdRef.current.hover = false;
+          syncHold();
+        }}
+        onFocus={(e) => {
+          holdRef.current.focus = e.currentTarget.matches(':focus-visible');
+          syncHold();
+        }}
+        onBlur={() => {
+          holdRef.current.focus = false;
+          armingRef.current?.cancel();
+        }}
       >
-        <span className="act-lbl" key={armed ? 'confirm' : 'label'}>
+        <span className="act-lbl" key={armed ? 'confirm' : 'label'} ref={armed ? lblRef : undefined}>
           {armed ? confirmLabel : children}
         </span>
         <ActionIndicators phase={phase} quiet={!!successToast} />

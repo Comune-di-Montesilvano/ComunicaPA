@@ -5,11 +5,18 @@ type ClassTarget = { classList: { add: (c: string) => void; remove: (c: string) 
 
 /** Dipendenze dal browser, iniettabili per i test (ambiente node, niente DOM). */
 export interface TransitionEnv {
-  startViewTransition?: (cb: () => void) => { finished?: Promise<unknown> } | void;
+  startViewTransition?: (cb: () => void) => TransitionHandle | void;
   prefersReducedMotion: boolean;
   flushSync: (fn: () => void) => void;
   /** <html>: riceve `rootClass` per la durata della transizione. */
   root?: ClassTarget;
+}
+
+/** Le promesse di una ViewTransition che il chiamante osserva. */
+export interface TransitionHandle {
+  finished?: Promise<unknown>;
+  ready?: Promise<unknown>;
+  updateCallbackDone?: Promise<unknown>;
 }
 
 export interface TransitionOptions {
@@ -23,13 +30,18 @@ export interface TransitionOptions {
   rootClass?: string;
 }
 
+// Ultima transizione che ha messo ogni classe su ogni root: una transizione interrotta da una
+// più recente con la stessa classe non deve togliergliela alla sua fine.
+const rootClassOwner = new WeakMap<ClassTarget, Map<string, number>>();
+let transitionSeq = 0;
+
 export function browserTransitionEnv(): TransitionEnv {
   if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return { prefersReducedMotion: true, flushSync: (fn) => fn() };
   }
   return {
     startViewTransition: typeof document.startViewTransition === 'function'
-      ? (cb) => document.startViewTransition(cb) as { finished: Promise<unknown> }
+      ? (cb) => document.startViewTransition(cb)
       : undefined,
     prefersReducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     flushSync: (fn) => flushSync(fn),
@@ -56,6 +68,9 @@ export function withViewTransition(
   const { el = null, name, rootClass } = opts;
   let done = false;
   let target: Named | null = null;
+  const seq = ++transitionSeq;
+  const owners = env.root ? rootClassOwner.get(env.root) ?? new Map<string, number>() : null;
+  if (env.root && owners) rootClassOwner.set(env.root, owners);
   const run = (): void => {
     if (done) return;
     done = true;
@@ -66,12 +81,21 @@ export function withViewTransition(
   };
   const cleanup = (): void => {
     if (target) target.style.viewTransitionName = '';
-    if (rootClass) env.root?.classList.remove(rootClass);
+    if (!rootClass || !owners || owners.get(rootClass) !== seq) return;
+    owners.delete(rootClass);
+    env.root?.classList.remove(rootClass);
   };
   if (el && name) el.style.viewTransitionName = name;
-  if (rootClass) env.root?.classList.add(rootClass);
+  if (rootClass && env.root && owners) {
+    owners.set(rootClass, seq);
+    env.root.classList.add(rootClass);
+  }
   try {
     const t = env.startViewTransition(run);
+    // Una transizione saltata (ne parte un'altra, es. Indietro e subito un clic sul menu)
+    // rifiuta `ready` con AbortError: senza gestore diventa un errore di pagina non gestito.
+    t?.ready?.catch(() => {});
+    t?.updateCallbackDone?.catch(() => {});
     const finished = t ? t.finished : undefined;
     if (finished) finished.then(cleanup, cleanup);
     else cleanup();

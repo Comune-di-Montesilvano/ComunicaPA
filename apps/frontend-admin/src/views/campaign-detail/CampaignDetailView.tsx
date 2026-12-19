@@ -32,6 +32,7 @@ import { useApp, useNotificationDetail } from '../../app-context';
 import { campaignAllFailed, campaignDeleteLocked, campaignIsLegalValue, deleteCampaignPrompt, handleDeleteCampaign } from '../../campaign-actions';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
+import { browserStorage, pushRecent } from '../../lib/local-memory';
 
 // Sentinella filtro "Stato Consegna" per attempt SUCCESS senza send_status/postal_status
 // ancora sincronizzato — stringa concordata a mano col backend (campaigns.service.ts),
@@ -142,7 +143,8 @@ function PostalLegalOutcomeBadge({ outcome, reason, postalStatus }: { outcome?: 
 const RECIPIENT_DATE_HEADER_TITLE = "Data da cui decorrono i termini del destinatario (pagamento, ricorso, adempimento) — POSTAL: consegna o compiuta giacenza (solo esito Consegnato); SEND: perfezionamento, la prima tra presa visione e decorrenza termini (art. 26, c. 9 lett. b, D.L. 76/2020)";
 const SEND_ENTITY_DATE_HEADER_TITLE = "Data che conta per il Comune: messa a disposizione su SEND (art. 26, c. 9 lett. a e c. 10, D.L. 76/2020), salva da decadenze e interrompe la prescrizione. Non usarla per contare i termini del destinatario";
 // Avviso del bottone «Rimanda a questi N»: l'elenco destinatari si calcola
-// all'armo e lo stesso elenco viene agito alla conferma (chiave campagna:categoria).
+// all'armo e lo stesso elenco viene agito alla conferma (chiave campagna:categoria);
+// la voce si toglie alla conferma o al disarmo senza conferma (onDisarm).
 const resendOutcomePending = new Map<string, Promise<string[]>>();
 function ResendOutcomeWarning({ ids }: { ids: Promise<string[]> }): React.JSX.Element {
   const [n, setN] = useState<number | 'error' | null>(null);
@@ -454,6 +456,14 @@ export function CampaignDetailView(): React.JSX.Element {
     fetchDownloadCombinationStats, launching, setLaunching, cancelling, setCancelling, resendingOutcome,
     setResendingOutcome, resendStarting, setResendStarting, setOcrImportOpen,
   } = detail;
+  // Apertura riuscita: la campagna va in testa a "Aperte di recente" della
+  // dashboard (memoria locale per operatore, solo id e nome).
+  const openedCampaignName = campaign && campaign.id === selectedCampaignId ? campaign.name : null;
+  useEffect(() => {
+    if (!selectedCampaignId || openedCampaignName === null || !username) return;
+    const st = browserStorage();
+    if (st) pushRecent(st, username, { id: selectedCampaignId, name: openedCampaignName }, new Date());
+  }, [selectedCampaignId, openedCampaignName, username]);
   const [postalErrorsResetting, setPostalErrorsResetting] = useState(false);
   const [pecReviewResolving, setPecReviewResolving] = useState<string | null>(null);
   const [recipientsTagsMenuOpen, setRecipientsTagsMenuOpen] = useState(false);
@@ -1304,7 +1314,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                 Mantieni PEC su file
                               </ActionButton>
                               <ActionButton
-                                className="btn btn-sm btn-primary"
+                                className="btn btn-sm btn-outline-primary"
                                 disabled={pecReviewResolving === r.recipientId}
                                 onAction={() => handleResolvePecReview(campaign.id, r.recipientId, true)}
                               >
@@ -2794,6 +2804,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                   disabled={resendingOutcome === 'both'}
                                   confirmLabel="Confermi il reinvio?"
                                   warning={() => resendOutcomeWarning(campaign.id, 'both')}
+                                  onDisarm={() => resendOutcomePending.delete(`${campaign.id}:both`)}
                                   onConfirm={() => handleResendByOutcome(campaign.id, 'both', channelBreakdown.both)}>
                                   {resendingOutcome === 'both' ? 'Invio...' : `Rimanda a questi ${channelBreakdown.both}`}
                                 </ConfirmButton>
@@ -2829,6 +2840,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                   disabled={resendingOutcome === 'inadDiverted'}
                                   confirmLabel="Confermi il reinvio?"
                                   warning={() => resendOutcomeWarning(campaign.id, 'inadDiverted')}
+                                  onDisarm={() => resendOutcomePending.delete(`${campaign.id}:inadDiverted`)}
                                   onConfirm={() => handleResendByOutcome(campaign.id, 'inadDiverted', channelBreakdown.inadDiverted)}>
                                   {resendingOutcome === 'inadDiverted' ? 'Invio...' : `Rimanda a questi ${channelBreakdown.inadDiverted}`}
                                 </ConfirmButton>

@@ -2,6 +2,7 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import { useState, useEffect } from 'react';
+import { fillSample } from '../lib/template-sample';
 import { Keyboard, FileSpreadsheet, Bold, Italic, List, Link as LinkIcon, Monitor, Smartphone } from 'lucide-react';
 
 interface TemplateEditorProps {
@@ -24,6 +25,7 @@ export function TemplateEditor({
   onFocusEditor,
 }: TemplateEditorProps) {
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [showSample, setShowSample] = useState(false);
 
   const editor = useEditor({
     extensions: [StarterKit, Link.configure({ openOnClick: false })],
@@ -139,10 +141,23 @@ export function TemplateEditor({
           <Smartphone size={14} /> Mobile
         </button>
       </div>
+      <div className="form-check form-switch mb-2">
+        <input
+          className="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="template-sample-switch"
+          checked={showSample}
+          onChange={(e) => setShowSample(e.target.checked)}
+        />
+        <label className="form-check-label small" htmlFor="template-sample-switch">
+          Dati di esempio
+        </label>
+      </div>
       <div
         className="border rounded mx-auto bg-white"
         style={{ maxWidth: viewport === 'mobile' ? '375px' : '100%', transition: 'max-width 0.2s' }}
-        dangerouslySetInnerHTML={{ __html: editor.getHTML() }}
+        dangerouslySetInnerHTML={{ __html: showSample ? fillSample(editor.getHTML()) : editor.getHTML() }}
       />
     </div>
   );

@@ -11,6 +11,7 @@ import { flattenZipEntryName } from '../campaigns/zip-extract.util.js';
 import { SEND_TIMELINE_STRIPPED_KEYS, stripSendPii } from '../channels/send/send-status-history.util.js';
 import type { Recipient } from '../entities/recipient.entity.js';
 import { safeAttachmentPath } from '../remote-sign/attachment-writer.util.js';
+import { containsPattern } from './text-search.js';
 
 /**
  * Fuzzing (property-based, fast-check) delle funzioni che ricevono input non
@@ -86,6 +87,41 @@ describe('fuzz: escapeCsvField', () => {
         const cell = inner.replace(/""/g, '"');
         expect(cell).not.toMatch(/^[=+\-@]/);
         expect([value, `'${value}`]).toContain(cell);
+      }),
+      RUNS,
+    );
+  });
+});
+
+describe('fuzz: containsPattern (pattern LIKE della ricerca)', () => {
+  // Frammenti LIKE (jolly ed escape) mescolati a lettere accentate e spazi.
+  const likeInput = fc.oneof(
+    fc.string({ unit: 'binary' }),
+    fc
+      .array(fc.constantFrom('%', '_', '\\', '\\%', ' ', 'a', 'È', "'", '\n'), { maxLength: 20 })
+      .map((parts) => parts.join('')),
+  );
+
+  it("nessun jolly dell'input resta attivo e togliendo gli escape torna il testo digitato", () => {
+    fc.assert(
+      fc.property(likeInput, (value) => {
+        const out = containsPattern(value);
+        expect(out.startsWith('%') && out.endsWith('%') && out.length >= 2).toBe(true);
+        const inner = out.slice(1, -1);
+        let unescaped = '';
+        for (let i = 0; i < inner.length; i++) {
+          const ch = inner[i];
+          if (ch === '\\') {
+            const next = inner[i + 1];
+            expect(['\\', '%', '_']).toContain(next);
+            unescaped += next;
+            i++;
+          } else {
+            expect(['%', '_']).not.toContain(ch);
+            unescaped += ch;
+          }
+        }
+        expect(unescaped).toBe(value.trim());
       }),
       RUNS,
     );

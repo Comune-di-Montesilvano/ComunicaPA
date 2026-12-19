@@ -195,7 +195,6 @@ export function useSettingsStore(apiFetch: ApiFetch, token: string | null, role:
   const [engineJobs, setEngineJobs] = useState<Array<{ jobId: string; campaignId: string; campaignName: string | null; recipientId: string; failedReason?: string; attemptsMade: number; timestamp: number; finishedOn?: number }>>([]);
   const [expandedJobLogs, setExpandedJobLogs] = useState<{ jobId: string; logs: string[] } | null>(null);
   const [loadingJobLogs, setLoadingJobLogs] = useState(false);
-  const [settingsSavedMessage, setSettingsSavedMessage] = useState<{ text: string; error: boolean } | null>(null);
 
   // Carica le impostazioni persistite dal backend — al login e a ogni
   // riconnessione backend (vedi checkBackend in App): senza refetch al
@@ -457,7 +456,7 @@ export function useSettingsStore(apiFetch: ApiFetch, token: string | null, role:
     setPostalQueueHealth, loadingEngines, setLoadingEngines, enginesError, setEnginesError,
     engineJobsChannel, setEngineJobsChannel, engineJobsStatus, setEngineJobsStatus, engineJobs,
     setEngineJobs, expandedJobLogs, setExpandedJobLogs, loadingJobLogs, setLoadingJobLogs,
-    settingsSavedMessage, setSettingsSavedMessage, fetchSettings, buildSettingsPayload, fetchEngines,
+    fetchSettings, buildSettingsPayload, fetchEngines,
     fetchPostalAuthorizedUsers,
   };
 }

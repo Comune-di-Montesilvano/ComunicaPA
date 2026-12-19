@@ -60,6 +60,9 @@
 
 /* ---------- ActionButton / ConfirmButton ---------- */
 .act-btn { position: relative; overflow: hidden; }
+/* Icona e testo dell'etichetta su una riga, allineati come nei bottoni normali
+   (d-flex gap-1 del bottone non arriva dentro lo span) */
+.act-btn .act-lbl { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .act-lbl { display: inline-block; }
 .act-btn.is-busy .act-lbl,
 .act-btn.is-done .act-lbl { opacity: 0; }
@@ -105,8 +108,28 @@
   border-color: var(--ms-danger, #D9364F) !important;
   color: #fff !important;
 }
-.act-btn.is-armed .act-lbl { animation: mo-fade-up var(--motion-base) var(--ease-out); }
-.act-btn.is-armed::after {
+/* Il bottone armato tiene la sua larghezza (gli altri non si spostano): la scritta di
+   conferma è un'etichetta rossa che si allarga sopra il bottone, centrata (ConfirmButton
+   la sposta con margin-left se uscirebbe dallo schermo). Barre di attesa sull'etichetta. */
+.act-btn.is-armed { overflow: visible; z-index: 5; }
+.act-btn.is-armed .act-lbl {
+  position: absolute;
+  top: -1px; bottom: -1px;
+  left: 50%;
+  translate: -50% 0;
+  min-width: calc(100% + 2px);
+  width: max-content;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 .9rem;
+  border-radius: inherit;
+  background: var(--ms-danger, #D9364F);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(217, 54, 79, .28);
+  overflow: hidden;
+  white-space: nowrap;
+  animation: mo-fade-up var(--motion-base) var(--ease-out);
+}
+.act-btn.is-armed .act-lbl::after {
   content: "";
   position: absolute; left: 0; top: 0;
   width: 100%; height: 100%;
@@ -118,7 +141,7 @@
 .act-btn.is-armed:not(.is-ready) { cursor: wait; }
 /* Pronto: piccolo "pop", poi una barra sottile che si svuota in --arm-timeout */
 .act-btn.is-armed.is-ready { animation: mo-ready-pop var(--motion-enter) var(--ease-spring); }
-.act-btn.is-armed.is-ready::after {
+.act-btn.is-armed.is-ready .act-lbl::after {
   top: auto; bottom: 0; height: 3px;
   background: rgba(0, 0, 0, .18);
   animation: mo-arm-drain var(--arm-timeout) linear forwards;
@@ -347,9 +370,75 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
 }
 html.vt-page .wiz-navbar { view-transition-name: none; }
 .wiz-navbar-group { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* "Manca: …" accanto ad Avanti: etichetta flottante come i bottoni, niente barra */
+/* Fumetto sopra "Avanti", allineato al suo bordo destro, con la punta verso il bottone */
+.wiz-missing {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + .6rem);
+  width: max-content;
+  max-width: min(22rem, 80vw);
+  text-align: right;
+  pointer-events: none;
+  padding: .3rem .7rem;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--danger);
+  font-size: .8125rem;
+  box-shadow: 0 6px 18px rgba(23, 50, 77, .18), 0 1px 3px rgba(23, 50, 77, .12);
+}
+.wiz-missing::after {
+  content: "";
+  position: absolute;
+  right: 1.25rem;
+  top: 100%;
+  border: 6px solid transparent;
+  border-top-color: #fff;
+  filter: drop-shadow(0 2px 1px rgba(23, 50, 77, .12));
+}
+.wiz-missing:empty::after { content: none; }
+/* Vuota: fuori vista ma ancora nell'albero di accessibilità (live region pronta ad annunciare) */
+.wiz-missing:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  box-shadow: none;
+}
+/* Avanti spento: il clic passa al contenitore, che mostra gli errori sotto i campi */
+.wiz-navbar .wiz-next-wrap { position: relative; display: inline-flex; pointer-events: auto; }
+.wiz-navbar .wiz-next-wrap .btn:disabled,
+.wiz-navbar .wiz-next-wrap .btn[aria-disabled="true"] { pointer-events: none; }
 /* Gli avvisi nell'angolo salgono sopra la barra: non coprono "Avanti" */
 /* --bottom-bar-h: altezza misurata della barra (useBottomBarOffset, ResizeObserver) */
 body:has(.wiz-navbar, .set-savebar) .toast-stack { bottom: calc(var(--bottom-bar-h, 64px) + 20px); }
+/* Finestra aperta (ModalShell): la pila va in alto a destra, non copre i bottoni del piede */
+body:has(.mshell) .toast-stack { top: 20px; bottom: auto; }
+
+/* ---------- Wizard posta: opzioni di stampa affiancate con icona ---------- */
+.wiz-postal-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .5rem; }
+.wiz-postal-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--bo-border, #e2e7ee);
+  border-radius: var(--bo-radius-sm, .375rem);
+  background: #fff;
+  font-size: .875rem;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
+}
+.wiz-postal-opt .form-check-input { margin: 0; }
+.wiz-postal-opt > svg { color: var(--brand-primary, #0066cc); flex: none; }
+.wiz-postal-opt > span { display: flex; flex-direction: column; line-height: 1.2; }
+.wiz-postal-opt small { color: var(--bs-secondary-color, #64748b); font-size: .75rem; }
+.wiz-postal-opt:has(input:checked) { border-color: var(--brand-primary, #0066cc); background: #f3f8fe; }
+.wiz-postal-opt.is-static { cursor: default; background: #f8fafc; }
 
 /* ---------- Pagina: un solo rimbalzo ---------- */
 /* Il rimbalzo elastico è di use-rubber-band: quello nativo (touch, Safari) si spegne,
@@ -571,7 +660,9 @@ input.list-search:focus-within { transform: scale(1.012); }
   box-shadow: 0 2px 8px rgba(23, 50, 77, .10);
 }
 
-/* Solo i bottoni ricevono il clic e fluttuano: ombra e fondo pieno anche per gli outline */
+/* Solo i bottoni ricevono il clic (anche spenti: il clic non deve finire sul contenuto
+   sotto, e il title resta visibile) e fluttuano. Avanti spento passa il clic a .wiz-next-wrap
+   (regola sopra, più specifica). Ombra e fondo pieno anche per gli outline. */
 .wiz-navbar .btn,
 .set-savebar .btn {
   pointer-events: auto;
@@ -579,8 +670,8 @@ input.list-search:focus-within { transform: scale(1.012); }
 }
 /* Non negli stati di esito/conferma: lì comandano i colori di .act-btn (spunta bianca su verde) */
 /* Solo a riposo: al passaggio del mouse resta il colore di hover della variante */
-.wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active),
-.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active) { background-color: #fff; }
+.wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active):not(:focus-visible),
+.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active):not(:focus-visible) { background-color: #fff; }
 
 /* ---------- Caselle di spunta (non gli interruttori) ---------- */
 /* Quadrato arrotondato nei colori del Comune; spuntata: fondo pieno e segno bianco che
@@ -654,6 +745,18 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
   select:not([multiple]):not([size]),
   select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
   select:not([multiple]):not([size]) { display: flex !important; align-items: center; }
+  /* Il testo scelto resta su una riga (troncato con …), come le select native: il nome
+     completo si legge nell'elenco aperto */
+  select:not([multiple]):not([size]) selectedcontent,
+  select:not([multiple]):not([size]) > button {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  select:not([multiple]):not([size]) { white-space: nowrap; overflow: clip; overflow-clip-margin: content-box; }
+  select:not([multiple]):not([size])::picker(select) { white-space: normal; }
   select:not([multiple]):not([size])::picker-icon { display: none; }
   select:not([multiple]):not([size])::picker(select) {
     border: 1px solid var(--bo-border, #e2e7ee);
@@ -731,8 +834,8 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
   /* Conferma: niente pop né scossa; barra di riempimento e di svuotamento mantengono la
      durata reale (la pausa anti doppio clic e la finestra di 5 s non si accorciano) */
   .act-btn.is-armed.is-ready, .act-btn.is-error { animation: none !important; }
-  .act-btn.is-armed::after { animation-duration: var(--arm-delay) !important; }
-  .act-btn.is-armed.is-ready::after { animation-duration: var(--arm-timeout) !important; }
+  .act-btn.is-armed .act-lbl::after { animation-duration: var(--arm-delay) !important; }
+  .act-btn.is-armed.is-ready .act-lbl::after { animation-duration: var(--arm-timeout) !important; }
   .act-spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
   /* Finestre: solo dissolvenza breve (ModalShell smonta dopo 120 ms) */
   .mshell::before,

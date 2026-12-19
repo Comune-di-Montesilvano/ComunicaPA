@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOAST_AUTO_DISMISS_MS, TOAST_MAX_VISIBLE, createToastStore, type Toast } from '../src/notify';
+import { TOAST_AUTO_DISMISS_MS, TOAST_ERROR_DISMISS_MS, TOAST_MAX_VISIBLE, createToastStore, type Toast } from '../src/notify';
 
 // Timer finto: avanza solo con advance(), senza orologio reale.
 function fakeClock() {
@@ -39,11 +39,34 @@ function setup() {
 }
 
 describe('notify store', () => {
-  it('errore: mai auto-chiuso', () => {
+  it('errore: si chiude da solo a 10000 ms', () => {
     const s = setup();
     s.store.error('Errore ROSSI MARIO');
-    s.clock.advance(60_000);
+    s.clock.advance(TOAST_ERROR_DISMISS_MS - 1);
     expect(s.list.map((t) => t.message)).toEqual(['Errore ROSSI MARIO']);
+    s.clock.advance(1);
+    expect(s.list).toHaveLength(0);
+  });
+
+  it('errore ripetuto: riparte da 10000 ms', () => {
+    const s = setup();
+    s.store.error('boom');
+    s.clock.advance(6000);
+    s.store.error('boom');
+    s.clock.advance(TOAST_ERROR_DISMISS_MS - 1);
+    expect(s.list).toHaveLength(1);
+    s.clock.advance(1);
+    expect(s.list).toHaveLength(0);
+  });
+
+  it('dismissMessage: chiude solo l\'avviso con quel testo', () => {
+    const s = setup();
+    s.store.error('Inserisci il nome');
+    s.store.error('Errore ANPR');
+    s.store.dismissMessage('Inserisci il nome');
+    expect(s.list.map((t) => t.message)).toEqual(['Errore ANPR']);
+    s.store.dismissMessage('non c\'è');
+    expect(s.list).toHaveLength(1);
   });
 
   it('info e successo spariscono a 5000 ms', () => {
@@ -169,5 +192,67 @@ describe('notify store', () => {
     off();
     store.error('b');
     expect(seen).toEqual([1]);
+  });
+
+  it('pause: info in pausa non si chiude, ripreso si chiude dopo il residuo', () => {
+    const s = setup();
+    s.store.info('Nota');
+    s.clock.advance(2000);
+    const id = s.list[0].id;
+    s.store.pause(id);
+    s.clock.advance(60_000);
+    expect(s.list).toHaveLength(1);
+    s.store.resume(id);
+    s.clock.advance(TOAST_AUTO_DISMISS_MS - 2000 - 1);
+    expect(s.list).toHaveLength(1);
+    s.clock.advance(1);
+    expect(s.list).toHaveLength(0);
+  });
+
+  it('pause/resume ripetuti: nessun accumulo, nessun azzeramento (anche errori)', () => {
+    const s = setup();
+    s.store.error('boom');
+    const id = s.list[0].id;
+    for (let i = 0; i < 3; i++) {
+      s.clock.advance(2000);
+      s.store.pause(id);
+      s.store.pause(id);
+      s.clock.advance(5000);
+      s.store.resume(id);
+      s.store.resume(id);
+    }
+    // 6000 ms consumati sui 10000
+    s.clock.advance(TOAST_ERROR_DISMISS_MS - 6000 - 1);
+    expect(s.list).toHaveLength(1);
+    s.clock.advance(1);
+    expect(s.list).toHaveLength(0);
+  });
+
+  it('doppione mentre in pausa: resta in pausa e il conto riparte pieno alla ripresa', () => {
+    const s = setup();
+    s.store.success('Salvato');
+    s.clock.advance(3000);
+    const id = s.list[0].id;
+    s.store.pause(id);
+    s.store.success('Salvato');
+    s.clock.advance(60_000);
+    expect(s.list).toHaveLength(1);
+    s.store.resume(id);
+    s.clock.advance(TOAST_AUTO_DISMISS_MS - 1);
+    expect(s.list).toHaveLength(1);
+    s.clock.advance(1);
+    expect(s.list).toHaveLength(0);
+  });
+
+  it('pause/resume su sticky o id sconosciuto: nessun effetto', () => {
+    const s = setup();
+    s.store.info('Fisso', { sticky: true });
+    const id = s.list[0].id;
+    s.store.pause(id);
+    s.store.resume(id);
+    s.store.pause(999);
+    s.store.resume(999);
+    s.clock.advance(60_000);
+    expect(s.list).toHaveLength(1);
   });
 });

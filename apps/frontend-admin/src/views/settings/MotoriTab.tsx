@@ -229,7 +229,7 @@ export function MotoriTab() {
                             <span className="badge bg-warning text-dark mb-1"><Pause className="me-1" />In Pausa</span>
                             <button
                               type="button"
-                              className="btn btn-sm btn-success d-flex align-items-center gap-1"
+                              className="btn btn-sm btn-outline-success d-flex align-items-center gap-1"
                               onClick={() => handleEngineAction(eng.channel, 'resume')}
                               disabled={loadingEngines}
                             >

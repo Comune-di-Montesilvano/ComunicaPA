@@ -2,13 +2,15 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import {
   Plus, Search, BarChart3, Users, Send, XCircle, Download, Euro, AlertTriangle, ChevronRight,
-  Network, History, RefreshCw, Loader2, CalendarDays, PieChart as PieChartIcon,
+  Network, History, RefreshCw, Loader2, CalendarDays, PieChart as PieChartIcon, Clock,
 } from 'lucide-react';
 import { getChannelMeta, ENGINE_LABELS } from '../data/channels';
 import { CHART, channelColor, channelRank, fmt, pct, plural, iso, formatDay } from './stats-utils';
 import { Kpi, BarRow, ChartTooltip, Sparkline } from './stats-ui';
 import '../assets/css/statistics.css';
 import { LegalAttentionCard } from './legal-attention/LegalAttentionCard';
+import type { RecentCampaign as OpenedCampaign } from '../lib/local-memory';
+import { isPlainClick, routeToPath } from '../routes';
 
 interface EngineInfo {
   channel: string;
@@ -25,6 +27,7 @@ const recentFailed = (e: EngineInfo) => e.failedRecent ?? e.counts?.failed ?? 0;
 interface CampaignLite {
   id: string;
   name: string;
+  status?: string;
   isTest?: boolean;
   createdAt: string;
   totalRecipients: number;
@@ -68,6 +71,8 @@ interface Props {
   recent: RecentCampaign[];
   recentLoading: boolean;
   recentError: string | null;
+  /** Ultime campagne aperte da questo operatore (memoria locale del browser). */
+  openedRecently: OpenedCampaign[];
   onRefreshRecent: () => void;
   onNewCampaign: () => void;
   onSearch: () => void;
@@ -435,7 +440,44 @@ export function DashboardView(props: Props) {
           )}
         </div>
 
-        <div className="stx-card stx-span-4">
+        <div className="stx-span-4" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: 0 }}>
+        <div className="stx-card">
+          <div className="stx-card-head">
+            <h3 className="stx-card-title"><Clock size={16} />Aperte di recente<span className="stx-card-hint" style={{ fontWeight: 400 }}>· da te, su questo browser</span></h3>
+          </div>
+          {props.openedRecently.length === 0 ? (
+            <div className="stx-card-body"><div className="stx-empty">Le campagne che apri compaiono qui.</div></div>
+          ) : (
+            <table className="stx-table">
+              <tbody>
+                {props.openedRecently.map((r) => {
+                  const live = props.campaigns.find((c) => c.id === r.id);
+                  const status = live?.status ? (CAMPAIGN_STATUS[live.status] ?? { label: live.status, tone: 'is-idle' }) : null;
+                  const name = live?.name ?? r.name;
+                  return (
+                    <tr key={r.id}>
+                      <td style={{ maxWidth: 0, width: '100%' }}>
+                        <a
+                          href={routeToPath({ view: 'campaign-detail', campaignId: r.id })}
+                          onClick={(e) => { if (!isPlainClick(e)) return; e.preventDefault(); props.onOpenCampaign(r.id); }}
+                          title={`Apri ${name}`}
+                          style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}
+                        >
+                          {name}
+                        </a>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                        {status && <span className={`stx-status ${status.tone}`}>{status.label}</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="stx-card">
           <div className="stx-card-head">
             <h3 className="stx-card-title"><PieChartIcon size={16} />Canali · 30 gg</h3>
             <span className="stx-card-hint">inviati</span>
@@ -450,6 +492,7 @@ export function DashboardView(props: Props) {
               </div>
             )}
           </div>
+        </div>
         </div>
       </div>
     </div>

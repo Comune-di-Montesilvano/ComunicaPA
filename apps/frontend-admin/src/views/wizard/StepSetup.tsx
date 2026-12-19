@@ -1,13 +1,20 @@
 // Wizard massivo, passo 1: dettagli della campagna e canale principale.
 
-import { AlertCircle, ArrowRight, Info, Smartphone } from 'lucide-react';
+import { AlertCircle, ArrowRight, BookOpen, Info, MailCheck, Palette, Smartphone } from 'lucide-react';
 import React from 'react';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { channelLabel, getChannelMeta } from '../../data/channels';
 import { POSTAL_SERVICE_TYPE_META, isChannelAlwaysLegalValue, postalServiceTypeLabel, resolvePostalContract } from '../../format';
 import type { AppIoCoDeliveryMode, Campaign } from '../../stores/campaigns';
 import { useApp } from '../../app-context';
+import { FieldFeedback } from '../../components/ui/FieldFeedback';
+import { fieldA11y, useFieldErrors } from '../../components/ui/use-field-errors';
+import { useTimedHint } from '../../components/ui/use-timed-hint';
 import { WizardNavBar } from './WizardNavBar';
+import { DRAFT_NAME_REQUIRED, SETUP_FIELD_MESSAGE, missingSetupFields, type SetupField } from './setup-validation';
+import { notify } from '../../notify';
+
+const IO_CODELIVERY_MESSAGE = 'Seleziona il servizio App IO oppure imposta la co-consegna su Disabilitata per proseguire.';
 
 export function StepSetup(): React.JSX.Element {
   const { canSelectPostal, config, wizard } = useApp();
@@ -27,6 +34,28 @@ export function StepSetup(): React.JSX.Element {
     wizPostalIdCoverPage, wizPostalReturnReceipt, wizPostalServiceType, wizProtocolla,
     wizTaxonomyCode,
   } = wizard;
+  // Campi obbligatori ancora vuoti: spengono "Avanti" e danno i messaggi (una sola fonte)
+  const missing = missingSetupFields({
+    name: wizName, channel: wizChannel, mailConfigId: wizMailConfigId, appIoMode: wizAppIoMode,
+    appIoServiceId: wizAppIoServiceId, postalServiceType: wizPostalServiceType, taxonomyCode: wizTaxonomyCode,
+  });
+  const fieldErrors = useFieldErrors<SetupField>();
+  const isInvalid = (f: SetupField): boolean => fieldErrors.shown(f) && missing.some(m => m.field === f);
+  /** Messaggio da mostrare sotto il campo, se è mancante e va segnalato. */
+  const errorOf = (f: SetupField, text: string = SETUP_FIELD_MESSAGE[f]): string | undefined => (isInvalid(f) ? text : undefined);
+  // Campo mancante: sempre in risalto (bordo rosso), il messaggio sotto arriva dopo blur o tentativo.
+  const missingText = missing.length > 0 ? `Manca: ${missing.map(m => m.label).join(', ')}` : '';
+  const missingHint = useTimedHint(missingText);
+  // Nome scritto: l'avviso "Salva bozza senza nome" non ha più motivo di restare
+  const hasName = !missing.some(m => m.field === 'name');
+  React.useEffect(() => { if (hasName) notify.dismissMessage(DRAFT_NAME_REQUIRED); }, [hasName]);
+  const fieldClass = (f: SetupField, base: string): string => (missing.some(m => m.field === f) ? `${base} is-invalid` : base);
+  /** Classe (bordo rosso se manca) + ARIA: aria-describedby verso il messaggio solo quando è mostrato. */
+  const fieldProps = (f: SetupField, base: string, text?: string) => ({
+    ...fieldA11y(base, `wiz-${f}-err`, errorOf(f, text)),
+    className: fieldClass(f, base),
+    'aria-invalid': missing.some(m => m.field === f) || undefined,
+  });
   return (
     <>
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
@@ -36,12 +65,14 @@ export function StepSetup(): React.JSX.Element {
         <label className="form-label small fw-bold">Nome della Campagna *</label>
         <input
           type="text"
-          className="form-control form-control-sm"
+          {...fieldProps('name', 'form-control form-control-sm')}
           placeholder="Es: Avviso TARI 2026"
           value={wizName}
           onChange={e => setWizName(e.target.value)}
+          onBlur={() => fieldErrors.touch('name')}
           required
         />
+        <FieldFeedback id="wiz-name-err" text={errorOf('name')} />
       </div>
       <div className="mb-3">
         <label className="form-label small fw-semibold text-muted">Descrizione / Note Interne</label>
@@ -138,10 +169,10 @@ export function StepSetup(): React.JSX.Element {
 
       {wizChannel === 'SEND' && (
         <>
-          <div className="mb-3">
+          <div className="mb-3" onBlur={() => fieldErrors.touch('taxonomy')}>
             <label className="form-label small fw-bold">Tassonomia SEND *</label>
             <SearchableSelect
-              className="form-select form-select-sm"
+              {...fieldProps('taxonomy', 'form-select form-select-sm')}
               value={wizTaxonomyCode}
               onChange={setWizTaxonomyCode}
               placeholder="-- Seleziona tassonomia --"
@@ -149,6 +180,7 @@ export function StepSetup(): React.JSX.Element {
                 .filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N'))
                 .map(t => ({ value: t.code, label: `${t.label} - ${t.code}`, isDefault: t.isDefault }))}
             />
+            <FieldFeedback id="wiz-taxonomy-err" text={errorOf('taxonomy')} />
             {config.sendTaxonomies.filter(t => t.code.endsWith(wizPaymentEnabled ? 'P' : 'N')).length === 0 && (
               <div className="form-text text-danger small">
                 Nessuna tassonomia {wizPaymentEnabled ? 'con pagamento (P)' : 'senza pagamento (N)'} abilitata. Configurale in Impostazioni → SEND.
@@ -191,7 +223,9 @@ export function StepSetup(): React.JSX.Element {
           )}
           <div className="col-md-6">
             <label className="form-label small fw-bold">Tipo di invio *</label>
-            <select className="form-select" value={wizPostalServiceType} required disabled={enabledTypes.length === 0}
+            <select {...fieldProps('postalServiceType', 'form-select')} value={wizPostalServiceType} required disabled={enabledTypes.length === 0}
+              onBlur={() => fieldErrors.touch('postalServiceType')}
+              aria-invalid={missing.some(m => m.field === 'postalServiceType') || undefined}
               onChange={(e) => {
                 const st = e.target.value;
                 setWizPostalServiceType(st);
@@ -201,6 +235,7 @@ export function StepSetup(): React.JSX.Element {
               <option value="">Seleziona…</option>
               {enabledTypes.map((st) => <option key={st} value={st}>{postalServiceTypeLabel(st)}</option>)}
             </select>
+            <FieldFeedback id="wiz-postalServiceType-err" text={errorOf('postalServiceType')} />
             {activeProvider && enabledTypes.length === 0 && (
               <div className="form-text small text-warning">Nessuna tipologia abilitata — esegui il Test del provider in Impostazioni.</div>
             )}
@@ -208,36 +243,8 @@ export function StepSetup(): React.JSX.Element {
               <div className="form-text small text-muted">{POSTAL_SERVICE_TYPE_META[wizPostalServiceType].description}</div>
             )}
           </div>
-          {wizPostalServiceType.startsWith('Raccomandata') && (
-            <div className="col-md-4 d-flex align-items-end">
-              <div className="form-check">
-                <input className="form-check-input" type="checkbox" id="wizPostalAR"
-                  checked={wizPostalReturnReceipt} onChange={(e) => setWizPostalReturnReceipt(e.target.checked)} />
-                <label className="form-check-label small" htmlFor="wizPostalAR">Ricevuta di ritorno (AR)</label>
-              </div>
-            </div>
-          )}
-          {wizPostalServiceType.startsWith('Agol') && (
-            <div className="col-md-4 d-flex align-items-end">
-              <div className="form-text small text-muted mb-0">AR sempre inclusa per Atto Giudiziario (obbligatoria per legge).</div>
-            </div>
-          )}
-          <div className="col-md-4 d-flex align-items-end">
-            <div className="form-check">
-              <input className="form-check-input" type="checkbox" id="wizPostalColor"
-                checked={wizPostalColorPrint} onChange={(e) => setWizPostalColorPrint(e.target.checked)} />
-              <label className="form-check-label small" htmlFor="wizPostalColor">Stampa a colori</label>
-            </div>
-          </div>
-          <div className="col-md-4 d-flex align-items-end">
-            <div className="form-check">
-              <input className="form-check-input" type="checkbox" id="wizPostalDuplex"
-                checked={wizPostalDuplex} onChange={(e) => setWizPostalDuplex(e.target.checked)} />
-              <label className="form-check-label small" htmlFor="wizPostalDuplex">Fronte-retro</label>
-            </div>
-          </div>
           {contrattiPerTipo.length > 0 && (
-            <div className="col-md-4">
+            <div className="col-md-6">
               <label className="form-label small fw-bold">Contratto {contrattiPerTipo.length > 1 ? '*' : ''}</label>
               <select className="form-select" value={wizPostalCodiceContratto} required={contrattiPerTipo.length > 1}
                 onChange={(e) => setWizPostalCodiceContratto(e.target.value)}>
@@ -248,6 +255,37 @@ export function StepSetup(): React.JSX.Element {
               </select>
             </div>
           )}
+          {/* Opzioni di stampa affiancate, ognuna con un'icona che dice cosa fa */}
+          <div className="col-12">
+            <div className="wiz-postal-opts">
+              {wizPostalServiceType.startsWith('Raccomandata') && (
+                <label className="wiz-postal-opt" htmlFor="wizPostalAR" title="Il destinatario firma una cartolina che torna al Comune come prova della consegna">
+                  <input className="form-check-input" type="checkbox" id="wizPostalAR"
+                    checked={wizPostalReturnReceipt} onChange={(e) => setWizPostalReturnReceipt(e.target.checked)} />
+                  <MailCheck size={18} aria-hidden="true" />
+                  <span>Ricevuta di ritorno (AR)<small>prova di consegna firmata</small></span>
+                </label>
+              )}
+              {wizPostalServiceType.startsWith('Agol') && (
+                <div className="wiz-postal-opt is-static">
+                  <MailCheck size={18} aria-hidden="true" />
+                  <span>Ricevuta di ritorno sempre inclusa<small>obbligatoria per l'Atto Giudiziario</small></span>
+                </div>
+              )}
+              <label className="wiz-postal-opt" htmlFor="wizPostalColor" title="Stampa a colori invece che in bianco e nero">
+                <input className="form-check-input" type="checkbox" id="wizPostalColor"
+                  checked={wizPostalColorPrint} onChange={(e) => setWizPostalColorPrint(e.target.checked)} />
+                <Palette size={18} aria-hidden="true" />
+                <span>Stampa a colori<small>invece del bianco e nero</small></span>
+              </label>
+              <label className="wiz-postal-opt" htmlFor="wizPostalDuplex" title="Stampa su entrambi i lati del foglio: meno pagine">
+                <input className="form-check-input" type="checkbox" id="wizPostalDuplex"
+                  checked={wizPostalDuplex} onChange={(e) => setWizPostalDuplex(e.target.checked)} />
+                <BookOpen size={18} aria-hidden="true" />
+                <span>Fronte-retro<small>sui due lati, meno fogli</small></span>
+              </label>
+            </div>
+          </div>
           {wizPostalServiceType && resolvedContract === 'none' && (
             <div className="col-12">
               <div className="alert alert-warning py-2 small mt-2 mb-0">
@@ -311,10 +349,10 @@ export function StepSetup(): React.JSX.Element {
       })()}
 
       {(wizChannel === 'EMAIL' || wizChannel === 'PEC') && (
-        <div className="mb-3">
+        <div className="mb-3" onBlur={() => fieldErrors.touch('mailConfig')}>
           <label className="form-label small fw-bold">Server di Invio / Mittente *</label>
           <SearchableSelect
-            className="form-select form-select-sm"
+            {...fieldProps('mailConfig', 'form-select form-select-sm')}
             value={wizMailConfigId}
             onChange={setWizMailConfigId}
             placeholder="-- Seleziona Configurazione Mittente --"
@@ -322,6 +360,7 @@ export function StepSetup(): React.JSX.Element {
               .filter(c => c.type === wizChannel && c.active)
               .map(c => ({ value: c.id, label: `${c.name} (${c.fromAddress})`, isDefault: c.isDefault }))}
           />
+          <FieldFeedback id="wiz-mailConfig-err" text={errorOf('mailConfig')} />
           {mailConfigs.filter(c => c.type === wizChannel && c.active).length === 0 && (
             <div className="form-text text-danger small">
               Attenzione: non ci sono configurazioni attive per il canale {wizChannel}. Creane una nelle impostazioni.
@@ -368,18 +407,16 @@ export function StepSetup(): React.JSX.Element {
               )}
             </div>
             {wizAppIoMode !== 'none' && (
-              <div className="mb-0">
+              <div className="mb-0" onBlur={() => fieldErrors.touch('ioService')}>
                 <label className="form-label small fw-bold">Servizio App IO *</label>
                 <SearchableSelect
-                  className="form-select form-select-sm"
+                  {...fieldProps('ioService', 'form-select form-select-sm', IO_CODELIVERY_MESSAGE)}
                   value={wizAppIoServiceId}
                   onChange={setWizAppIoServiceId}
                   placeholder="-- Seleziona Servizio App IO --"
                   options={ioServices.map(s => ({ value: s.id, label: s.nome, isDefault: s.isDefault }))}
                 />
-                {!wizAppIoServiceId && (
-                  <div className="form-text small text-danger">Seleziona il servizio App IO oppure imposta la co-consegna su Disabilitata per proseguire.</div>
-                )}
+                <FieldFeedback id="wiz-ioService-err" text={errorOf('ioService', IO_CODELIVERY_MESSAGE)} />
               </div>
             )}
           </div>
@@ -387,33 +424,38 @@ export function StepSetup(): React.JSX.Element {
       )}
 
       {wizChannel === 'APP_IO' && (
-        <div className="mb-4">
+        <div className="mb-4" onBlur={() => fieldErrors.touch('ioService')}>
           <label className="form-label small fw-bold text-dark">Servizio App IO Associato *</label>
           <SearchableSelect
-            className="form-select form-select-sm"
+            {...fieldProps('ioService', 'form-select form-select-sm')}
             value={wizAppIoServiceId}
             onChange={setWizAppIoServiceId}
             placeholder="-- Seleziona Servizio App IO --"
             options={ioServices.map(s => ({ value: s.id, label: s.nome, isDefault: s.isDefault }))}
           />
+          <FieldFeedback id="wiz-ioService-err" text={errorOf('ioService')} />
         </div>
       )}
     </div>
     <WizardNavBar>
-      <button
-        className="btn btn-primary"
-        onClick={() => setWizStep(2)}
-        disabled={
-          !wizName ||
-          ((wizChannel === 'EMAIL' || wizChannel === 'PEC') && !wizMailConfigId) ||
-          ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none' && !wizAppIoServiceId) ||
-          (wizChannel === 'APP_IO' && !wizAppIoServiceId) ||
-          (wizChannel === 'POSTAL' && !wizPostalServiceType) ||
-          (wizChannel === 'SEND' && !wizTaxonomyCode)
-        }
-      >
-        Avanti <ArrowRight className="ms-1" />
-      </button>
+      {/* Con campi mancanti "Avanti" è spento solo in apparenza (aria-disabled, niente `disabled`):
+          resta raggiungibile con Tab. Il clic del mouse (pointer-events: none) e Invio/Spazio
+          arrivano al contenitore, che mostra gli errori sotto i campi e il fumetto */}
+      <span className="wiz-next-wrap" onClick={() => { if (missing.length > 0) { fieldErrors.attempt(); missingHint.show(); } }}>
+        {/* Il motivo per cui "Avanti" è spento: fumetto sopra il bottone, sparisce dopo 10 s
+            o appena non manca più niente; torna se cambia cosa manca o con un clic su Avanti */}
+        <span className="wiz-missing" role="status">
+          {missingHint.visible ? missingText : ''}
+        </span>
+        <button
+          type="button"
+          className={missing.length > 0 ? 'btn btn-primary disabled' : 'btn btn-primary'}
+          onClick={() => { if (missing.length === 0) setWizStep(2); }}
+          aria-disabled={missing.length > 0 || undefined}
+        >
+          Avanti <ArrowRight className="ms-1" />
+        </button>
+      </span>
     </WizardNavBar>
     </>
   );
