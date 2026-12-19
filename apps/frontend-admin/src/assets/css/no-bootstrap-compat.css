@@ -252,8 +252,8 @@
 .text-muted { color: var(--text-muted) !important; }
 .text-white { color: var(--bo-on-fill, var(--bo-on-accent)) !important; }
 .text-dark { color: var(--bo-ink-dark) !important; }
-.text-danger { color: var(--danger) !important; }
-.text-primary { color: var(--primary) !important; }
+.text-danger { color: var(--bo-danger-text) !important; } /* testo: AA su ogni livello (in chiaro = --danger) */
+.text-primary { color: var(--bo-link) !important; } /* testo: AA anche su hover e finestre (in chiaro = --primary) */
 .text-warning { color: var(--warning) !important; }
 .text-success { color: var(--success) !important; }
 .text-info { color: var(--info) !important; }
