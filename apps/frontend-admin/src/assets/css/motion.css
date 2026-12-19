@@ -348,8 +348,15 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
 html.vt-page .wiz-navbar { view-transition-name: none; }
 .wiz-navbar-group { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 /* "Manca: …" accanto ad Avanti: etichetta flottante come i bottoni, niente barra */
+/* Fumetto sopra "Avanti", allineato al suo bordo destro, con la punta verso il bottone */
 .wiz-missing {
-  align-self: center;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + .6rem);
+  width: max-content;
+  max-width: min(22rem, 80vw);
+  text-align: right;
+  pointer-events: none;
   padding: .3rem .7rem;
   border-radius: 999px;
   background: #fff;
@@ -357,6 +364,16 @@ html.vt-page .wiz-navbar { view-transition-name: none; }
   font-size: .8125rem;
   box-shadow: 0 6px 18px rgba(23, 50, 77, .18), 0 1px 3px rgba(23, 50, 77, .12);
 }
+.wiz-missing::after {
+  content: "";
+  position: absolute;
+  right: 1.25rem;
+  top: 100%;
+  border: 6px solid transparent;
+  border-top-color: #fff;
+  filter: drop-shadow(0 2px 1px rgba(23, 50, 77, .12));
+}
+.wiz-missing:empty::after { content: none; }
 /* Vuota: fuori vista ma ancora nell'albero di accessibilità (live region pronta ad annunciare) */
 .wiz-missing:empty {
   position: absolute;
@@ -370,7 +387,7 @@ html.vt-page .wiz-navbar { view-transition-name: none; }
   box-shadow: none;
 }
 /* Avanti spento: il clic passa al contenitore, che mostra gli errori sotto i campi */
-.wiz-navbar .wiz-next-wrap { display: inline-flex; pointer-events: auto; }
+.wiz-navbar .wiz-next-wrap { position: relative; display: inline-flex; pointer-events: auto; }
 .wiz-navbar .wiz-next-wrap .btn:disabled { pointer-events: none; }
 /* Gli avvisi nell'angolo salgono sopra la barra: non coprono "Avanti" */
 /* --bottom-bar-h: altezza misurata della barra (useBottomBarOffset, ResizeObserver) */

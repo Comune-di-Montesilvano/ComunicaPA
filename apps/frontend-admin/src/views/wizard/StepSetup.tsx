@@ -419,12 +419,12 @@ export function StepSetup(): React.JSX.Element {
       )}
     </div>
     <WizardNavBar>
-      {/* Il motivo per cui "Avanti" è spento, sempre visibile accanto ai bottoni */}
-      <span className="wiz-missing" role="status">
-        {missing.length > 0 ? `Manca: ${missing.map(m => m.label).join(', ')}` : ''}
-      </span>
       {/* Il bottone spento non riceve clic: li raccoglie il contenitore e mostra gli errori sotto i campi */}
       <span className="wiz-next-wrap" onClick={() => { if (missing.length > 0) fieldErrors.attempt(); }}>
+        {/* Il motivo per cui "Avanti" è spento, sempre visibile sopra il bottone */}
+        <span className="wiz-missing" role="status">
+          {missing.length > 0 ? `Manca: ${missing.map(m => m.label).join(', ')}` : ''}
+        </span>
         <button
           className="btn btn-primary"
           onClick={() => setWizStep(2)}
