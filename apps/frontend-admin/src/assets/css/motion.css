@@ -310,6 +310,32 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
 .wiz-steps-item.is-done::after,
 .wiz-steps-item.is-current::after { transform: scaleX(1); }
 
+/* Barra di navigazione del wizard: sempre visibile in fondo alla finestra mentre
+   si scorre lo step (sticky), a tutta larghezza della card (margini negativi = p-4). */
+.wiz-navbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20; /* sopra il contenuto dello step, sotto topbar (1030) e finestre (2000) */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 1.5rem -1.5rem -1.5rem;
+  padding: .75rem 1.5rem;
+  background: #fff;
+  border-top: 1px solid var(--bo-border, #e2e7ee);
+  border-radius: 0 0 var(--bs-border-radius, .375rem) var(--bs-border-radius, .375rem);
+  box-shadow: 0 -6px 16px rgba(23, 50, 77, .08);
+  animation: mo-fade-up var(--motion-base) var(--ease-out);
+  /* Nome proprio: nei cambi di step resta ferma (dissolvenza), non scorre col corpo */
+  view-transition-name: bo-wiz-nav;
+}
+html.vt-page .wiz-navbar { view-transition-name: none; }
+.wiz-navbar-group { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* Gli avvisi nell'angolo salgono sopra la barra: non coprono "Avanti" */
+body:has(.wiz-navbar) .toast-stack { bottom: 84px; }
+
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -343,6 +369,6 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
   }
   /* Nessun nome di transizione: aggiornamento diretto (withViewTransition salta già) */
   .bo-content-inner, .bo-topbar, .bo-sidebar, .toast-stack, .bo-nav-pill,
-  .wiz-step-body { view-transition-name: none; }
+  .wiz-step-body, .wiz-navbar { view-transition-name: none; }
   .wiz-steps-item::after { transition: none !important; }
 }

@@ -1,8 +1,9 @@
 // Wizard, passo 3: mappatura delle colonne del CSV e validazione delle righe.
 
-import { AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, CheckCheck, CheckCircle2, CreditCard, Download, Info, MapPin, Plus, Shield, Tag, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, CheckCheck, CheckCircle2, CreditCard, Download, Info, MapPin, Plus, Shield, Tag, X } from 'lucide-react';
 import { channelLabel } from '../../data/channels';
 import { useApp } from '../../app-context';
+import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 
 export function StepMapping(): React.JSX.Element {
   const { wizard } = useApp();
@@ -21,27 +22,9 @@ export function StepMapping(): React.JSX.Element {
     wizValidationWarnings,
   } = wizard;
   return (
+    <>
     <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
       <h4 className="h6 fw-bold text-dark mb-3">Passo 3: Associazione Colonne CSV & Validazione Formale</h4>
-
-      <div className="mb-4 pb-3 border-bottom d-flex justify-content-between">
-        <button className="btn btn-outline-secondary" onClick={() => setWizStep(2)}>
-          <ArrowLeft className="me-1" /> Indietro
-        </button>
-        <button
-          className="btn btn-primary"
-          onClick={async () => {
-            await syncAndGoToStep(4);
-          }}
-          disabled={
-            wizValidRows.length === 0
-            || ((wizChannel === 'POSTAL' || wizChannel === 'SEND') && (!wizPostalAddressColumn || !wizPostalMunicipalityColumn))
-            || ((wizChannel === 'SEND' || wizChannel === 'POSTAL') && wizAttachments.filter(a => a.key).length === 0)
-          }
-        >
-          Procedi a Template <ArrowRight className="ms-1" />
-        </button>
-      </div>
 
       <div className="border border-primary rounded-3 p-3 mb-4" style={{ background: '#eef6ff', borderWidth: '2px' }}>
         <label className="form-label fw-bold text-primary d-flex align-items-center gap-2 mb-1">
@@ -538,24 +521,22 @@ export function StepMapping(): React.JSX.Element {
         )}
       </div>
 
-      <div className="mt-4 pt-3 border-top d-flex justify-content-between">
-        <button className="btn btn-outline-secondary" onClick={() => setWizStep(2)}>
-          <ArrowLeft className="me-1" size={16} /> Indietro
-        </button>
-        <button
-          className="btn btn-primary"
-          onClick={async () => {
-            await syncAndGoToStep(4);
-          }}
-          disabled={
-            wizValidRows.length === 0
-            || ((wizChannel === 'POSTAL' || wizChannel === 'SEND') && (!wizPostalAddressColumn || !wizPostalMunicipalityColumn))
-            || ((wizChannel === 'SEND' || wizChannel === 'POSTAL') && wizAttachments.filter(a => a.key).length === 0)
-          }
-        >
-          Procedi a Template <ArrowRight className="ms-1" size={16} />
-        </button>
-      </div>
     </div>
+    <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(2)} />}>
+      <button
+        className="btn btn-primary"
+        onClick={async () => {
+          await syncAndGoToStep(4);
+        }}
+        disabled={
+          wizValidRows.length === 0
+          || ((wizChannel === 'POSTAL' || wizChannel === 'SEND') && (!wizPostalAddressColumn || !wizPostalMunicipalityColumn))
+          || ((wizChannel === 'SEND' || wizChannel === 'POSTAL') && wizAttachments.filter(a => a.key).length === 0)
+        }
+      >
+        Procedi a Template <ArrowRight className="ms-1" size={16} />
+      </button>
+    </WizardNavBar>
+    </>
   );
 }

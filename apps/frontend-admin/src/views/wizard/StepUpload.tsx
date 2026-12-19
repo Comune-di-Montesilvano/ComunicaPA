@@ -1,7 +1,8 @@
 // Wizard massivo, passo 2: caricamento del file CSV dei destinatari.
 
-import { ArrowLeft, ArrowRight, CheckCircle2, FileSpreadsheet, Trash2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileSpreadsheet, Trash2 } from 'lucide-react';
 import { useApp } from '../../app-context';
+import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 
 export function StepUpload(): React.JSX.Element {
   const { wizard } = useApp();
@@ -11,23 +12,9 @@ export function StepUpload(): React.JSX.Element {
     wizCsvHasHeaders, wizCsvRows,
   } = wizard;
   return (
+    <>
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
       <h4 className="h6 fw-bold text-dark mb-3">Passo 2: Caricamento File Destinatari (CSV)</h4>
-
-      <div className="mb-4 pb-3 border-bottom d-flex justify-content-between">
-        <button className="btn btn-outline-secondary" onClick={() => setWizStep(1)}>
-          <ArrowLeft className="me-1" /> Indietro
-        </button>
-        <button
-          className="btn btn-primary"
-          onClick={async () => {
-            await syncAndGoToStep(3);
-          }}
-          disabled={!wizCsvFile}
-        >
-          Avanti <ArrowRight className="ms-1" />
-        </button>
-      </div>
 
       <div className="p-4 border rounded bg-light text-center mb-4">
         <FileSpreadsheet className="text-muted mb-3" size={32} />
@@ -82,23 +69,18 @@ export function StepUpload(): React.JSX.Element {
           </label>
         </div>
       </div>
-
-
-
-      <div className="mt-4 pt-3 border-top d-flex justify-content-between">
-        <button className="btn btn-outline-secondary" onClick={() => setWizStep(1)}>
-          <ArrowLeft className="me-1" /> Indietro
-        </button>
-        <button
-          className="btn btn-primary"
-          onClick={async () => {
-            await syncAndGoToStep(3);
-          }}
-          disabled={!wizCsvFile}
-        >
-          Avanti <ArrowRight className="ms-1" />
-        </button>
-      </div>
     </div>
+    <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(1)} />}>
+      <button
+        className="btn btn-primary"
+        onClick={async () => {
+          await syncAndGoToStep(3);
+        }}
+        disabled={!wizCsvFile}
+      >
+        Avanti <ArrowRight className="ms-1" />
+      </button>
+    </WizardNavBar>
+    </>
   );
 }

@@ -10,6 +10,7 @@ import { POSTAL_SERVICE_TYPE_META, isChannelAlwaysLegalValue, isValidCfOrPiva, i
 import type { Campaign } from '../../stores/campaigns';
 import { isAutoSingleName, manualRowEffectiveChannel } from '../../wizard-rules';
 import { useApp } from '../../app-context';
+import { WizardNavBar } from './WizardNavBar';
 
 export function StepSingleRecipients(): React.JSX.Element {
   const { canSelectPostal, config, wizard } = useApp();
@@ -40,32 +41,12 @@ export function StepSingleRecipients(): React.JSX.Element {
     wizSingleAttachmentSlots, wizTaxonomyCode,
   } = wizard;
   return (
+    <>
     <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-      <div className="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+      <div className="mb-3 pb-2 border-bottom">
         <div>
           <h4 className="h5 fw-bold text-dark mb-1">Passo 1: Dettagli & Destinatario</h4>
           <p className="small text-muted mb-0">Configura i dati anagrafici, il canale di invio e gli allegati per questo specifico destinatario.</p>
-        </div>
-        <div className="d-flex align-items-center gap-2">
-          <button
-            className="btn btn-outline-primary px-3 fw-medium d-flex align-items-center gap-2"
-            onClick={() => commitCurrentManualRow()}
-            disabled={!singleCf.trim() || isManualRowFormInvalid}
-            title={isManualRowFormInvalid ? 'Completa correttamente i dati del destinatario' : undefined}
-          >
-            <Plus size={16} /> Aggiungi destinatario
-          </button>
-          <button
-            className="btn btn-primary px-4 fw-medium d-flex align-items-center gap-2"
-            onClick={() => handleWizManualSubmit()}
-            disabled={
-              (wizManualRows.length === 0 && (!singleCf.trim() || isManualRowFormInvalid)) ||
-              (wizManualRows.length >= 1 && !wizName.trim()) ||
-              (wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName))
-            }
-          >
-            Conferma e Invia <ArrowRight size={16} />
-          </button>
         </div>
       </div>
 
@@ -917,28 +898,28 @@ export function StepSingleRecipients(): React.JSX.Element {
           </div>
         </div>
       </div>
-
-      <div className="mt-3 pt-2 d-flex justify-content-end gap-2">
-        <button
-          className="btn btn-outline-primary px-3 fw-medium d-flex align-items-center gap-2"
-          onClick={() => commitCurrentManualRow()}
-          disabled={!singleCf.trim() || isManualRowFormInvalid}
-          title={isManualRowFormInvalid ? 'Completa correttamente i dati del destinatario' : undefined}
-        >
-          <Plus size={16} /> Aggiungi destinatario
-        </button>
-        <button
-          className="btn btn-primary px-4 fw-medium d-flex align-items-center gap-2"
-          onClick={() => handleWizManualSubmit()}
-          disabled={
-            (wizManualRows.length === 0 && (!singleCf.trim() || isManualRowFormInvalid)) ||
-            (wizManualRows.length >= 1 && !wizName.trim()) ||
-              (wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName))
-          }
-        >
-          Conferma e Invia <ArrowRight size={16} />
-        </button>
-      </div>
     </div>
+    <WizardNavBar>
+      <button
+        className="btn btn-outline-primary px-3 fw-medium d-flex align-items-center gap-2"
+        onClick={() => commitCurrentManualRow()}
+        disabled={!singleCf.trim() || isManualRowFormInvalid}
+        title={isManualRowFormInvalid ? 'Completa correttamente i dati del destinatario' : undefined}
+      >
+        <Plus size={16} /> Aggiungi destinatario
+      </button>
+      <button
+        className="btn btn-primary px-4 fw-medium d-flex align-items-center gap-2"
+        onClick={() => handleWizManualSubmit()}
+        disabled={
+          (wizManualRows.length === 0 && (!singleCf.trim() || isManualRowFormInvalid)) ||
+          (wizManualRows.length >= 1 && !wizName.trim()) ||
+            (wizManualRows.length + (singleCf.trim() ? 1 : 0) >= 2 && isAutoSingleName(wizName))
+        }
+      >
+        Conferma e Invia <ArrowRight size={16} />
+      </button>
+    </WizardNavBar>
+    </>
   );
 }

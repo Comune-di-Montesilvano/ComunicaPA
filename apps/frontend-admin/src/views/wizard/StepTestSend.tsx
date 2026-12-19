@@ -1,7 +1,8 @@
 // Wizard, invio di prova a un destinatario (Email, PEC, App IO, Postalizzazione con App IO/INAD).
 
-import { ArrowLeft, CheckCircle2, ExternalLink, Info, Loader2, Send, TestTube } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Info, Loader2, Send, TestTube } from 'lucide-react';
 import { useApp } from '../../app-context';
+import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 
 export function StepTestSend(): React.JSX.Element {
   const { navigate, wizard } = useApp();
@@ -11,6 +12,7 @@ export function StepTestSend(): React.JSX.Element {
     wizTestSubmitting,
   } = wizard;
   return (
+    <>
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
       <h4 className="h6 fw-bold text-dark mb-3"><TestTube className="text-primary me-2" size={16} />Invio di prova</h4>
       <p className="small text-muted mb-4">
@@ -69,29 +71,6 @@ export function StepTestSend(): React.JSX.Element {
         <div className="alert alert-danger py-2 small">{wizTestError}</div>
       )}
 
-      <div className="mt-4 pt-3 border-top d-flex justify-content-between">
-        <button
-          type="button"
-          className="btn btn-outline-secondary"
-          onClick={() => setWizStep(6)}
-          disabled={wizTestSubmitting}
-        >
-          <ArrowLeft className="me-1" size={16} /> Indietro
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={handleWizTestSend}
-          disabled={wizTestSubmitting || !wizTestForm.codiceFiscale.trim()}
-        >
-          {wizTestSubmitting ? (
-            <><Loader2 className="icon-spin me-1" size={16} />Invio...</>
-          ) : (
-            <><Send className="me-1" size={16} />Invia</>
-          )}
-        </button>
-      </div>
-
       {wizTestHistory.length > 0 && (
         <div className="mt-4 pt-3 border-top">
           <div className="d-flex justify-content-between align-items-center mb-2">
@@ -118,5 +97,20 @@ export function StepTestSend(): React.JSX.Element {
         </div>
       )}
     </div>
+    <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(6)} disabled={wizTestSubmitting} />}>
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={handleWizTestSend}
+        disabled={wizTestSubmitting || !wizTestForm.codiceFiscale.trim()}
+      >
+        {wizTestSubmitting ? (
+          <><Loader2 className="icon-spin me-1" size={16} />Invio...</>
+        ) : (
+          <><Send className="me-1" size={16} />Invia</>
+        )}
+      </button>
+    </WizardNavBar>
+    </>
   );
 }

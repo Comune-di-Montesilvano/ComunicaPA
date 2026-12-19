@@ -1,12 +1,13 @@
 // Wizard, passo 4: oggetto, testo (template) e anteprima per destinatario.
 
 import type React from 'react';
-import { AlertTriangle, ArrowLeft, ArrowRight, Info, Loader2, Smartphone } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Info, Loader2, Smartphone } from 'lucide-react';
 import { TemplateEditor } from '../../components/TemplateEditor';
 import { channelLabel } from '../../data/channels';
 import { WizRecipientPreviewPanel } from './WizardPreviews';
 import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, isWizBodyEmpty, wizDisplayStep } from '../../wizard-rules';
 import { useApp } from '../../app-context';
+import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 
 export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { insertTokenIntoSubject: (token: string) => void; subjectInputRef: React.RefObject<HTMLInputElement | null> }): React.JSX.Element {
   const { config, wizard } = useApp();
@@ -36,35 +37,6 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
           </div>
         </div>
       )}
-      <div className="mb-3 pb-3 border-bottom d-flex justify-content-between">
-        <button className="btn btn-outline-secondary" onClick={() => setWizStep(wizSingleMode ? 1 : 3)}>
-          <ArrowLeft className="me-1" size={16} /> Indietro
-        </button>
-        <button
-          className="btn btn-primary"
-          onClick={handleWizAdvanceToStep5}
-          disabled={
-            wizDraftSaving || (
-              wizChannel === 'POSTAL' && wizAppIoMode === 'none' && !((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)
-                ? false
-                : (
-                    !wizSubject ||
-                    ((wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode))) && isWizBodyEmpty(wizBody)) ||
-                    wizAppIoBodyLenInvalid ||
-                    wizAppIoSubjectLenInvalid ||
-                    wizSubjectHasAttachmentPlaceholder ||
-                    wizSendSubjectLenInvalid ||
-                    wizSendSubjectColumnTooLong > 0 ||
-                    wizPrimaryBodyMissingAttachmentPlaceholder ||
-                    wizAppIoBodyMissingAttachmentPlaceholder ||
-                    ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none' && wizAppIoDifferentiate && (!wizAppIoSubjectOverride || !wizAppIoBodyOverride))
-                  )
-            )
-          }
-        >
-          {wizDraftSaving ? <><Loader2 className="icon-spin me-1" size={16} /> Salvataggio...</> : <>Riepilogo <ArrowRight className="ms-1" size={16} /></>}
-        </button>
-      </div>
     <div className="row g-4">
       <div className="col-lg-6 border-end">
         <h4 className="h6 fw-bold text-dark mb-3">{wizChannel === 'SEND' ? `Passo ${wizDisplayStep(4, wizSingleMode)}: Oggetto della Comunicazione` : `Passo ${wizDisplayStep(4, wizSingleMode)}: Scrittura Template & Jolly Fields`}</h4>
@@ -273,35 +245,6 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
           </div>
         )}
 
-        <div className="mt-4 pt-3 border-top d-flex justify-content-between">
-          <button className="btn btn-outline-secondary" onClick={() => setWizStep(wizSingleMode ? 1 : 3)}>
-            <ArrowLeft className="me-1" size={16} /> Indietro
-          </button>
-          <button
-            className="btn btn-primary"
-            onClick={handleWizAdvanceToStep5}
-            disabled={
-              wizDraftSaving || (
-                wizChannel === 'POSTAL' && wizAppIoMode === 'none' && !((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)
-                  ? false
-                  : (
-                      !wizSubject ||
-                      ((wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode))) && isWizBodyEmpty(wizBody)) ||
-                      wizAppIoBodyLenInvalid ||
-                      wizAppIoSubjectLenInvalid ||
-                      wizSubjectHasAttachmentPlaceholder ||
-                      wizSendSubjectLenInvalid ||
-                      wizSendSubjectColumnTooLong > 0 ||
-                      wizPrimaryBodyMissingAttachmentPlaceholder ||
-                      wizAppIoBodyMissingAttachmentPlaceholder ||
-                      ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none' && wizAppIoDifferentiate && (!wizAppIoSubjectOverride || !wizAppIoBodyOverride))
-                    )
-              )
-            }
-          >
-            {wizDraftSaving ? <><Loader2 className="icon-spin me-1" size={16} /> Salvataggio...</> : <>Riepilogo <ArrowRight className="ms-1" size={16} /></>}
-          </button>
-        </div>
       </div>
 
       {/* Right Column: Live Preview with Paging */}
@@ -322,6 +265,32 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
         wizPdfFiles={wizPdfFiles}
       />
     </div>
+    <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(wizSingleMode ? 1 : 3)} />}>
+      <button
+        className="btn btn-primary"
+        onClick={handleWizAdvanceToStep5}
+        disabled={
+          wizDraftSaving || (
+            wizChannel === 'POSTAL' && wizAppIoMode === 'none' && !((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode)
+              ? false
+              : (
+                  !wizSubject ||
+                  ((wizChannel !== 'SEND' && (wizChannel !== 'POSTAL' || ((config.inadCheckEnabled || !!wizPecReserveMailConfigId) && !wizSingleMode))) && isWizBodyEmpty(wizBody)) ||
+                  wizAppIoBodyLenInvalid ||
+                  wizAppIoSubjectLenInvalid ||
+                  wizSubjectHasAttachmentPlaceholder ||
+                  wizSendSubjectLenInvalid ||
+                  wizSendSubjectColumnTooLong > 0 ||
+                  wizPrimaryBodyMissingAttachmentPlaceholder ||
+                  wizAppIoBodyMissingAttachmentPlaceholder ||
+                  ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none' && wizAppIoDifferentiate && (!wizAppIoSubjectOverride || !wizAppIoBodyOverride))
+                )
+          )
+        }
+      >
+        {wizDraftSaving ? <><Loader2 className="icon-spin me-1" size={16} /> Salvataggio...</> : <>Riepilogo <ArrowRight className="ms-1" size={16} /></>}
+      </button>
+    </WizardNavBar>
     </>
   );
 }

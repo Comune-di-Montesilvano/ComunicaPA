@@ -1,7 +1,8 @@
 // Wizard massivo, passo 5: upload degli allegati referenziati dal CSV.
 
-import { AlertCircle, ArrowLeft, ArrowRight, Check, FileText, List, Loader2, Paperclip, Search, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, Check, FileText, List, Loader2, Paperclip, Search, Upload, X } from 'lucide-react';
 import { useApp } from '../../app-context';
+import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 
 export function StepAttachments(): React.JSX.Element {
   const { wizard } = useApp();
@@ -28,6 +29,7 @@ export function StepAttachments(): React.JSX.Element {
   );
 
   return (
+    <>
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
       <h4 className="h6 fw-bold text-dark mb-3"><Paperclip className="text-warning me-2" size={16} />Passo 5: Upload Allegati</h4>
 
@@ -39,41 +41,6 @@ export function StepAttachments(): React.JSX.Element {
           </div>
         </div>
       )}
-
-      <div className="mb-4 pb-3 border-bottom d-flex justify-content-between">
-        <button
-          className="btn btn-outline-secondary"
-          onClick={() => setWizStep(4)}
-          disabled={wizSending}
-        >
-          <ArrowLeft className="me-1" size={16} /> Indietro
-        </button>
-        <div className="d-flex gap-2">
-          <button
-            className="btn btn-outline-warning"
-            onClick={handleWizUploadAttachments}
-            disabled={wizSending || wizPdfFiles.length === 0}
-          >
-            {wizSending ? (
-              <>
-                <Loader2 className="icon-spin me-1" size={16} />
-                {wizUploadProgress ? `${wizUploadProgress.label}...` : 'Caricamento...'}
-              </>
-            ) : (
-              <><Upload className="me-1" size={16} /> Carica Allegati</>
-            )}
-          </button>
-          <button
-            className="btn btn-primary"
-            onClick={async () => {
-              await syncAndGoToStep(6);
-            }}
-            disabled={isAvantiDisabled}
-          >
-            Avanti <ArrowRight className="ms-1" size={16} />
-          </button>
-        </div>
-      </div>
 
       <p className="small text-muted mb-3">
         Carica gli allegati configurati al Passo 3 sul server prima di procedere al riepilogo.
@@ -251,41 +218,32 @@ export function StepAttachments(): React.JSX.Element {
           </div>
         );
       })()}
-
-      <div className="mt-4 pt-3 border-top d-flex justify-content-between">
-        <button
-          className="btn btn-outline-secondary"
-          onClick={() => setWizStep(4)}
-          disabled={wizSending}
-        >
-          <ArrowLeft className="me-1" size={16} /> Indietro
-        </button>
-        <div className="d-flex gap-2">
-          <button
-            className="btn btn-outline-warning"
-            onClick={handleWizUploadAttachments}
-            disabled={wizSending || wizPdfFiles.length === 0}
-          >
-            {wizSending ? (
-              <>
-                <Loader2 className="icon-spin me-1" size={16} />
-                {wizUploadProgress ? `${wizUploadProgress.label}...` : 'Caricamento...'}
-              </>
-            ) : (
-              <><Upload className="me-1" size={16} /> Carica Allegati</>
-            )}
-          </button>
-          <button
-            className="btn btn-primary"
-            onClick={async () => {
-              await syncAndGoToStep(6);
-            }}
-            disabled={isAvantiDisabled}
-          >
-            Avanti <ArrowRight className="ms-1" size={16} />
-          </button>
-        </div>
-      </div>
     </div>
+    <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(4)} disabled={wizSending} />}>
+      <button
+        className="btn btn-outline-warning"
+        onClick={handleWizUploadAttachments}
+        disabled={wizSending || wizPdfFiles.length === 0}
+      >
+        {wizSending ? (
+          <>
+            <Loader2 className="icon-spin me-1" size={16} />
+            {wizUploadProgress ? `${wizUploadProgress.label}...` : 'Caricamento...'}
+          </>
+        ) : (
+          <><Upload className="me-1" size={16} /> Carica Allegati</>
+        )}
+      </button>
+      <button
+        className="btn btn-primary"
+        onClick={async () => {
+          await syncAndGoToStep(6);
+        }}
+        disabled={isAvantiDisabled}
+      >
+        Avanti <ArrowRight className="ms-1" size={16} />
+      </button>
+    </WizardNavBar>
+    </>
   );
 }
