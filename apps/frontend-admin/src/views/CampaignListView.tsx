@@ -145,7 +145,7 @@ export function CampaignListView() {
       result = result.filter(c =>
         foldText(c.name).includes(q) ||
         foldText(c.description || '').includes(q) ||
-        c.id.toLowerCase().includes(q)
+        foldText(c.id).includes(q)
       );
     }
 

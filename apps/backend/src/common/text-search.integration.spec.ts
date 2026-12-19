@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { DataSource } from 'typeorm';
 import { containsPattern, foldedLikeSql } from './text-search.js';
+import { AuditLog } from '../entities/audit-log.entity.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 
 /**
  * Ricerca che ignora accenti e maiuscole (estensione unaccent) su Postgres
@@ -56,6 +58,38 @@ describe.skipIf(!process.env.DATABASE_URL)('ricerca senza accenti su Postgres', 
         .andWhere(foldedLikeSql('c.name', 'q'), { q: containsPattern('CITTA') })
         .getRawMany<{ name: string }>();
       expect(campaigns.map((c) => c.name)).toEqual(['TEXT-SEARCH Città']);
+    } finally {
+      if (client.isTransactionActive) await client.rollbackTransaction();
+      await client.release();
+      await ds.destroy();
+    }
+  });
+
+  it('registro attività: AuditLogsService trova operatore e campagna ignorando accenti', async () => {
+    const ds = await new DataSource({ type: 'postgres', url: process.env.DATABASE_URL, entities: [AuditLog] }).initialize();
+    const client = ds.createQueryRunner();
+    await client.connect();
+    try {
+      await client.startTransaction();
+      const repo = client.manager.getRepository(AuditLog);
+      // Token univoco: il DB può contenere righe reali del registro.
+      await repo.save([
+        repo.create({ operator: 'txtsrch.nicolò.9f3a', action: 'TEXT_SEARCH_TEST', campaignName: 'TXTSRCH Perché 9f3a' }),
+        repo.create({ operator: 'txtsrch.altro.9f3a', action: 'TEXT_SEARCH_TEST', campaignName: 'TXTSRCH Altro 9f3a' }),
+      ]);
+      const service = new AuditLogsService(repo);
+
+      const byCampaign = await service.findAll({ search: 'txtsrch perche 9F3A' });
+      expect(byCampaign.data.map((l) => l.campaignName)).toEqual(['TXTSRCH Perché 9f3a']);
+
+      const byOperator = await service.findAll({ search: 'NICOLO.9f3a' });
+      expect(byOperator.data.map((l) => l.operator)).toEqual(['txtsrch.nicolò.9f3a']);
+
+      // Ruolo user: la ricerca filtra solo dentro le righe del proprio operatore.
+      const own = await service.findAll({ search: 'perche', operatorFilter: 'txtsrch.altro.9f3a' });
+      expect(own.total).toBe(0);
+      const ownMatch = await service.findAll({ search: '9F3A', operatorFilter: 'txtsrch.altro.9f3a' });
+      expect(ownMatch.data.map((l) => l.campaignName)).toEqual(['TXTSRCH Altro 9f3a']);
     } finally {
       if (client.isTransactionActive) await client.rollbackTransaction();
       await client.release();
