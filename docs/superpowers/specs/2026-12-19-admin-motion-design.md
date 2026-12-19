@@ -167,6 +167,14 @@ Sono mie scelte, non dell'utente:
 - tutte le finestre `ModalShell` si aprono crescendo dal punto del clic (scala .6 → 1 più dissolvenza, `--ease-spring`) e si chiudono rimpicciolendosi verso lo stesso punto;
 - se la finestra è aperta da tastiera, l'animazione parte dal centro.
 
+## Barra di navigazione del wizard (utente, 2026-12-19)
+
+"I tasti avanti devono essere flottanti, non devo tornare su o giù per trovarli." Oggi ogni step del wizard ripete Indietro/Avanti in cima e in fondo. Diventano:
+- una sola barra per step, fissata in basso alla vista (sticky bottom), sempre visibile durante lo scroll;
+- sfondo pieno con un'ombra leggera in alto, che entra con `mo-fade-up`;
+- dentro, gli stessi bottoni di oggi (Indietro, Avanti, Salva bozza, Conferma ed Avvia…) con la stessa logica `disabled`;
+- le copie in cima allo step vengono tolte.
+
 ## Lasciato a chi implementa
 
 - Come gli store espongono le conferme e gli esiti alle viste (prop, stato nello store, callback).
