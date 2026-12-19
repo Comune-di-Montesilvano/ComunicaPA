@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatEuroRange, resolveEstimateProduct, splitRecipients } from '../src/views/wizard/launch-summary';
+import { estimateFailureOutcome, formatEuroRange, isForeignCountry, resolveEstimateProduct, splitRecipients } from '../src/views/wizard/launch-summary';
 
 describe('splitRecipients', () => {
   const rows = [
@@ -55,5 +55,37 @@ describe('resolveEstimateProduct', () => {
 
   it('altri canali: nessun prodotto', () => {
     expect(resolveEstimateProduct('EMAIL', { postalServiceType: '', physicalCommunicationType: 'AR_REGISTERED_LETTER', postalProviders: [] })).toBeNull();
+  });
+});
+
+describe('isForeignCountry (matchCountry reale)', () => {
+  it('Italia in qualunque forma riconosciuta → non estero', () => {
+    expect(isForeignCountry('ITALIA')).toBe(false);
+    expect(isForeignCountry('Italy')).toBe(false);
+  });
+
+  it('paese estero riconosciuto → estero', () => {
+    expect(isForeignCountry('FRANCIA')).toBe(true);
+  });
+
+  it('paese non riconosciuto o vuoto → non estero', () => {
+    expect(isForeignCountry('ATLANTIDE')).toBe(false);
+    expect(isForeignCountry('')).toBe(false);
+    expect(isForeignCountry('   ')).toBe(false);
+  });
+
+  it('con splitRecipients: vuoto e ITALIA in Italia, FRANCIA estero', () => {
+    const rows = [{ paese: '' }, { paese: 'ITALIA' }, { paese: 'FRANCIA' }];
+    expect(splitRecipients(rows, 'paese', isForeignCountry)).toEqual({ total: 3, domestic: 2, foreign: 1 });
+  });
+});
+
+describe('estimateFailureOutcome', () => {
+  it('scadenza o errore senza annullamento → "Stima non disponibile"', () => {
+    expect(estimateFailureOutcome({ cancelled: false })).toBe('error');
+  });
+
+  it('annullata da smontaggio o cambio parametri → nessun esito', () => {
+    expect(estimateFailureOutcome({ cancelled: true })).toBe('silent');
   });
 });

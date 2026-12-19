@@ -4,26 +4,25 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ListChecks } from 'lucide-react';
-import { matchCountry } from '@comunicapa/shared-types';
 import { useApp } from '../../app-context';
 import { channelLabel } from '../../data/channels';
 import { postalServiceTypeLabel } from '../../format';
-import { formatEuroRange, resolveEstimateProduct, splitRecipients, type CostEstimateResponse } from './launch-summary';
+import {
+  ESTIMATE_TIMEOUT_MS, estimateFailureOutcome, formatEuroRange, isForeignCountry, resolveEstimateProduct, splitRecipients,
+  type CostEstimateResponse,
+} from './launch-summary';
 
 const SEND_PRODUCT_LABEL: Record<string, string> = {
   AR_REGISTERED_LETTER: 'raccomandata A/R',
   REGISTERED_LETTER_890: 'notifica ex L.890/1982',
 };
 
-const isForeignCountry = (raw: string): boolean => {
-  const matched = matchCountry(raw);
-  return !!matched && matched !== 'Italia';
-};
-
-type EstimateState =
-  | { kind: 'loading' }
-  | { kind: 'ready'; data: CostEstimateResponse }
-  | { kind: 'error' };
+// Esito legato alla richiesta che lo ha prodotto: se i parametri cambiano,
+// un esito con chiave diversa vale come "in calcolo" (niente lampo della
+// stima precedente).
+type EstimateResult =
+  | { key: string; kind: 'ready'; data: CostEstimateResponse }
+  | { key: string; kind: 'error' };
 
 const nf = (n: number): string => n.toLocaleString('it-IT', { useGrouping: true });
 
@@ -49,26 +48,34 @@ export function LaunchSummaryCard(): React.JSX.Element {
     ? postalServiceTypeLabel(product)
     : (SEND_PRODUCT_LABEL[product] ?? product);
 
-  const [estimate, setEstimate] = useState<EstimateState>({ kind: 'loading' });
+  // SEND: il backend conta domestic+foreign insieme.
+  const estimateQuery = !product || split.total === 0 ? null : new URLSearchParams({
+    channel: wizChannel,
+    product,
+    domestic: String(wizChannel === 'SEND' ? split.total : split.domestic),
+    foreign: String(wizChannel === 'SEND' ? 0 : split.foreign),
+  }).toString();
+  const [result, setResult] = useState<EstimateResult | null>(null);
   useEffect(() => {
-    if (!product || split.total === 0) return;
+    if (!estimateQuery) return;
     const ctrl = new AbortController();
-    setEstimate({ kind: 'loading' });
-    // SEND: il backend conta domestic+foreign insieme.
-    const domestic = wizChannel === 'SEND' ? split.total : split.domestic;
-    const foreign = wizChannel === 'SEND' ? 0 : split.foreign;
-    const qs = new URLSearchParams({ channel: wizChannel, product, domestic: String(domestic), foreign: String(foreign) });
-    apiFetch(`/campaigns/estimates/cost?${qs.toString()}`, { signal: ctrl.signal })
+    let cancelled = false;
+    // Endpoint lento = "Stima non disponibile" dopo ESTIMATE_TIMEOUT_MS;
+    // l'abort di smontaggio/cambio parametri invece resta muto.
+    const timer = setTimeout(() => ctrl.abort(), ESTIMATE_TIMEOUT_MS);
+    apiFetch(`/campaigns/estimates/cost?${estimateQuery}`, { signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json() as CostEstimateResponse;
-        if (!ctrl.signal.aborted) setEstimate({ kind: 'ready', data });
+        if (!cancelled) setResult({ key: estimateQuery, kind: 'ready', data });
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setEstimate({ kind: 'error' });
-      });
-    return () => ctrl.abort();
-  }, [apiFetch, wizChannel, product, split.total, split.domestic, split.foreign]);
+        if (estimateFailureOutcome({ cancelled }) === 'error') setResult({ key: estimateQuery, kind: 'error' });
+      })
+      .finally(() => clearTimeout(timer));
+    return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
+  }, [apiFetch, estimateQuery]);
+  const estimate = result && result.key === estimateQuery ? result : { kind: 'loading' as const };
 
   const mailConfig = mailConfigs.find((c) => c.id === wizMailConfigId);
   const pecReserve = mailConfigs.find((c) => c.id === wizPecReserveMailConfigId);
@@ -82,7 +89,7 @@ export function LaunchSummaryCard(): React.JSX.Element {
   const label = (text: string) => <div className="col-sm-4 text-muted">{text}</div>;
 
   return (
-    <div className="border rounded p-3 mb-4 bg-white" style={{ fontSize: '0.9rem' }} aria-labelledby="launch-summary-title">
+    <section className="border rounded p-3 mb-4 bg-white" style={{ fontSize: '0.9rem' }} aria-labelledby="launch-summary-title">
       <h5 id="launch-summary-title" className="h6 fw-bold mb-3">
         <ListChecks className="text-primary me-2" size={16} />Cosa succede al lancio
       </h5>
@@ -148,6 +155,6 @@ export function LaunchSummaryCard(): React.JSX.Element {
           </div>
         </>)}
       </div>
-    </div>
+    </section>
   );
 }

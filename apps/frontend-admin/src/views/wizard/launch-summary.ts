@@ -1,6 +1,8 @@
 // Logica pura del riepilogo "Cosa succede al lancio" (wizard, passo 6):
 // conteggi Italia/estero dal CSV già validato e formattazione della stima.
 
+import { matchCountry } from '@comunicapa/shared-types';
+
 export interface RecipientSplit { total: number; domestic: number; foreign: number }
 
 /** Risposta di GET admin/campaigns/estimates/cost (non in shared-types). */
@@ -64,4 +66,25 @@ export function resolveEstimateProduct(
   }
   if (channel === 'SEND') return opts.physicalCommunicationType || 'AR_REGISTERED_LETTER';
   return null;
+}
+
+/** Stessa regola della validazione CSV: estero = paese riconosciuto diverso da Italia. */
+export function isForeignCountry(raw: string): boolean {
+  const matched = raw.trim() ? matchCountry(raw.trim()) : null;
+  return !!matched && matched !== 'Italia';
+}
+
+/** Oltre questo tempo la stima si dà per non disponibile (il lancio non aspetta mai). */
+export const ESTIMATE_TIMEOUT_MS = 10_000;
+
+/**
+ * Cosa mostrare quando la richiesta di stima fallisce: annullata da
+ * smontaggio o cambio parametri → niente (la card non c'è più o una
+ * richiesta nuova è già partita); scaduta per lentezza
+ * (ESTIMATE_TIMEOUT_MS) o qualunque altro errore → "Stima non disponibile".
+ * Dal solo `signal.aborted` scadenza e smontaggio sono indistinguibili:
+ * per questo l'annullamento ha un flag proprio.
+ */
+export function estimateFailureOutcome(f: { cancelled: boolean }): 'error' | 'silent' {
+  return f.cancelled ? 'silent' : 'error';
 }
