@@ -13,7 +13,7 @@ export function ChannelBadge({ channel, extra }: { channel: string; extra?: stri
       {meta.logoUrl ? (
         // Logo ufficiale già leggibile: niente nome ripetuto accanto (resta come alt e title).
         <span
-          className={`d-inline-flex align-items-center justify-content-center bg-white rounded-1 px-1.5 py-0.5${extra ? ' me-1.5' : ''}`}
+          className={`d-inline-flex align-items-center justify-content-center bo-logo-plate${meta.key === 'SEND' ? ' is-send' : ''} rounded-1 px-1.5 py-0.5${extra ? ' me-1.5' : ''}`}
           style={{ height: 18, minWidth: 18 }}
         >
           <img src={meta.logoUrl} alt={meta.label} style={{ height: 14, width: 'auto', maxHeight: 14, display: 'block', objectFit: 'contain' }} />

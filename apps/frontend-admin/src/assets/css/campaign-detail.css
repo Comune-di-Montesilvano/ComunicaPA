@@ -3,16 +3,16 @@
    Lora solo per il titolo, colori dal design system dello stemma. */
 
 .cd-summary {
-  --cd-ink: #1F2A37;
-  --cd-muted: #5B6675;
-  --cd-rule: #D5DAE3;
-  --cd-ok: var(--ms-green-600, #2E7D32);
-  --cd-ko: #B42318;
-  --cd-warn: #B45309;
-  --cd-progress: #1F4E79;
-  --cd-alt: var(--ms-purple-500, #5E3788);
-  --cd-muted-seg: #AAB2BF;
-  background: #fff;
+  --cd-ink: var(--bo-ink-control);
+  --cd-muted: var(--bo-ink-muted);
+  --cd-rule: var(--bo-rule);
+  --cd-ok: var(--bo-tone-green);
+  --cd-ko: var(--bo-ko-text);
+  --cd-warn: var(--bo-tone-amber);
+  --cd-progress: var(--bo-tone-navy);
+  --cd-alt: var(--bo-tone-purple);
+  --cd-muted-seg: var(--bo-tone-muted);
+  background: var(--bo-surface);
   border: 1px solid var(--cd-rule);
   border-radius: 0.5rem;
   padding: 1rem 1.25rem;
@@ -89,8 +89,8 @@
   cursor: pointer;
 }
 .cd-legend-item:disabled { cursor: default; }
-.cd-legend-item:hover:not(:disabled) { background: #F1F3F7; }
-.cd-legend-item.is-active { background: #E9ECF2; font-weight: 600; }
+.cd-legend-item:hover:not(:disabled) { background: var(--bo-item-hover); }
+.cd-legend-item.is-active { background: var(--bo-item-active); font-weight: 600; }
 .cd-legend-item:focus-visible { outline: 2px solid var(--cd-ink); outline-offset: 1px; }
 .cd-swatch { width: 0.7rem; height: 0.7rem; border-radius: 2px; background: var(--cd-seg); align-self: center; }
 .cd-legend-n { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -131,10 +131,10 @@
   top: calc(100% + 4px);
   z-index: 20;
   min-width: 15rem;
-  background: #fff;
-  border: 1px solid #D5DAE3;
+  background: var(--bo-elev-pop);
+  border: 1px solid var(--bo-rule);
   border-radius: 0.4rem;
-  box-shadow: 0 8px 24px rgba(31, 42, 55, 0.12);
+  box-shadow: inset 0 1px 0 var(--bo-elev-rim), var(--bo-shadow-menu);
   padding: 0.3rem;
   display: flex;
   flex-direction: column;
@@ -149,32 +149,32 @@
   padding: 0.45rem 0.6rem;
   border-radius: 0.3rem;
   font-size: 0.88rem;
-  color: #1F2A37;
+  color: var(--bo-ink-control);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
 }
-.cd-menu-item:hover:not(:disabled), .cd-menu-item:focus-visible { background: #F1F3F7; outline: none; }
-.cd-menu-item:disabled { color: #9AA3AF; cursor: default; }
-.cd-menu-item svg { flex-shrink: 0; color: #5B6675; }
+.cd-menu-item:hover:not(:disabled), .cd-menu-item:focus-visible { background: var(--bo-menu-hover); outline: none; }
+.cd-menu-item:disabled { color: var(--bo-item-disabled); cursor: default; }
+.cd-menu-item svg { flex-shrink: 0; color: var(--bo-ink-muted); }
 
 /* ---------- Pannelli richiudibili sotto la tabella ---------- */
-.cd-more { background: #fff; border: 1px solid #D5DAE3; border-radius: 0.5rem; margin-top: 1rem; }
+.cd-more { background: var(--bo-surface); border: 1px solid var(--bo-rule); border-radius: 0.5rem; margin-top: 1rem; }
 .cd-more > summary {
   cursor: pointer;
   list-style: none;
   padding: 0.9rem 1.25rem;
   font-weight: 700;
-  color: #1F2A37;
+  color: var(--bo-ink-control);
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 .cd-more > summary::-webkit-details-marker { display: none; }
-.cd-more > summary::before { content: '▸'; color: #5B6675; transition: transform 0.15s ease; }
+.cd-more > summary::before { content: '▸'; color: var(--bo-ink-muted); transition: transform 0.15s ease; }
 .cd-more[open] > summary::before { transform: rotate(90deg); }
-.cd-more > summary:focus-visible { outline: 2px solid #1F2A37; outline-offset: -2px; border-radius: 0.5rem; }
-.cd-more-hint { font-weight: 400; color: #5B6675; font-size: 0.88rem; }
+.cd-more > summary:focus-visible { outline: 2px solid var(--bo-ink-control); outline-offset: -2px; border-radius: 0.5rem; }
+.cd-more-hint { font-weight: 400; color: var(--bo-ink-muted); font-size: 0.88rem; }
 .cd-more-body { padding: 0 1.25rem 1.25rem; }
 
 /* Metadati: la vecchia colonna stretta diventa un foglio a più colonne. */

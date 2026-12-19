@@ -26,7 +26,7 @@ export function StepMapping(): React.JSX.Element {
     <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
       <h4 className="h6 fw-bold text-dark mb-3">Passo 3: Associazione Colonne CSV & Validazione Formale</h4>
 
-      <div className="border border-primary rounded-3 p-3 mb-4" style={{ background: '#eef6ff', borderWidth: '2px' }}>
+      <div className="border border-primary rounded-3 p-3 mb-4" style={{ background: 'var(--bo-tint-accent)', borderWidth: '2px' }}>
         <label className="form-label fw-bold text-primary d-flex align-items-center gap-2 mb-1">
           <Tag size={16} /> External ID (Opzionale)
         </label>
@@ -139,7 +139,7 @@ export function StepMapping(): React.JSX.Element {
             const usedElsewhere = wizAttachments.filter((_, i) => i !== idx).map(x => x.key);
             const availableKeys = wizCsvHeaders.filter(h => h === a.key || !usedElsewhere.includes(h));
             return (
-              <div key={idx} className="border rounded p-2 mb-2" style={{ background: '#fafbfc' }}>
+              <div key={idx} className="border rounded p-2 mb-2" style={{ background: 'var(--bo-surface-soft)' }}>
                 <div className="d-flex align-items-start gap-2">
                   <div className="flex-grow-1">
                     <label className="form-label small mb-1">Allegato {idx + 1}: colonna file (%%allegato{idx + 1}%%)</label>
@@ -233,7 +233,7 @@ export function StepMapping(): React.JSX.Element {
       </div>
 
       {wizPaymentEnabled && (wizChannel === 'APP_IO' || wizChannel === 'SEND' || (wizAppIoMode && wizAppIoMode !== 'none')) && (
-        <div className="card border-light shadow-sm mb-4" style={{ background: '#f8f9fc' }}>
+        <div className="card border-light shadow-sm mb-4" style={{ background: 'var(--bo-surface-soft)' }}>
           <div className="card-body p-3">
             <h6 className="small fw-bold text-dark mb-3">
               <CreditCard className="me-2 text-primary" />Integrazione Pagamenti pagoPA (Opzionale)
@@ -337,7 +337,7 @@ export function StepMapping(): React.JSX.Element {
       )}
 
       {(wizChannel === 'POSTAL' || wizChannel === 'SEND') && (
-        <div className="card border-light shadow-sm mb-4" style={{ background: '#f8f9fc' }}>
+        <div className="card border-light shadow-sm mb-4" style={{ background: 'var(--bo-surface-soft)' }}>
           <div className="card-body p-3">
             <h6 className="small fw-bold text-dark mb-3">
               <MapPin className="me-2 text-primary" />

@@ -473,8 +473,8 @@ export function CampaignListView() {
                     {paginated.map((c, rowIdx) => {
                       const isParentOfPair = !c.isTest && grouped.some(x => x.isTest && x.parentCampaignId === c.id);
                       const isChildOfPair = c.isTest && !!c.parentCampaignId && grouped.some(x => x.id === c.parentCampaignId);
-                      const pairStyle: React.CSSProperties = (isParentOfPair || isChildOfPair) ? { backgroundColor: '#f4f7fc' } : {};
-                      const pairBorderLeft = (isParentOfPair || isChildOfPair) ? '3px solid var(--bs-primary, #0066cc)' : undefined;
+                      const rowClass = [(isParentOfPair || isChildOfPair) && 'bo-pair-row', highlightCampaignId === c.id && 'highlight-row'].filter(Boolean).join(' ') || undefined;
+                      const pairBorderLeft = (isParentOfPair || isChildOfPair) ? '3px solid var(--bo-primary)' : undefined;
                       const cellStyle: React.CSSProperties = {
                         borderBottom: isParentOfPair ? 'none' : undefined,
                         borderTop: isChildOfPair ? 'none' : undefined,
@@ -482,7 +482,7 @@ export function CampaignListView() {
 
                       if (isChildOfPair) {
                         return (
-                          <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle, ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
+                          <tr key={c.id} data-campaign-id={c.id} className={rowClass} style={{ cursor: 'pointer', ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                             <td
                               colSpan={6}
                               className="text-primary"
@@ -498,7 +498,7 @@ export function CampaignListView() {
                       }
 
                       return (
-                        <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle, ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
+                        <tr key={c.id} data-campaign-id={c.id} className={rowClass} style={{ cursor: 'pointer', ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                           <td className="fw-bold text-primary" style={{ ...cellStyle, borderLeft: pairBorderLeft }}>
                             {isParentOfPair && <span title="Collegata a una campagna di prova"><Link className="text-primary me-2" /></span>}
                             {c.name}

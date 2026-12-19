@@ -118,6 +118,27 @@ describe('withViewTransition', () => {
     expect(cls.has('vt-page')).toBe(false);
   });
 
+  it('rootClass: una transizione nuova toglie la classe di quella in corso (vt-theme → cambio vista)', async () => {
+    const cls = new Set<string>();
+    const root = { classList: { add: (c: string) => { cls.add(c); }, remove: (c: string) => { cls.delete(c); } } };
+    const finishers: (() => void)[] = [];
+    const start = (cb: () => void) => {
+      cb();
+      return { finished: new Promise<void>((r) => { finishers.push(r); }) };
+    };
+    withViewTransition(() => {}, { rootClass: 'vt-theme' }, env({ root, startViewTransition: start }));
+    expect(cls.has('vt-theme')).toBe(true);
+    withViewTransition(() => {}, { rootClass: 'vt-page' }, env({ root, startViewTransition: start }));
+    expect([...cls]).toEqual(['vt-page']);
+    withViewTransition(() => {}, {}, env({ root, startViewTransition: start }));
+    expect(cls.size).toBe(0);
+    // La fine delle transizioni sostituite non rimette né toglie nulla
+    finishers.forEach((f) => f());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cls.size).toBe(0);
+  });
+
   it('rootClass: tolta anche se startViewTransition lancia', () => {
     const cls = new Set<string>();
     const root = { classList: { add: (c: string) => { cls.add(c); }, remove: (c: string) => { cls.delete(c); } } };

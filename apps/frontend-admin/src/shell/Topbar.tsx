@@ -1,9 +1,10 @@
 // Barra in alto della shell: hamburger della sidebar mobile, titolo della vista
-// (dettaglio: Indietro alla lista e nome campagna), link alla Guida, utente e Logout.
+// (dettaglio: Indietro alla lista e nome campagna), link alla Guida, selettore del tema, utente e Logout.
 import React from 'react';
 import { ArrowLeft, LogOut, Menu } from 'lucide-react';
 import { useApp } from '../app-context';
 import { GUIDA_PER_VISTA, GUIDA_WIZARD_MASSIVO, GUIDA_WIZARD_SINGOLO } from '../guida';
+import { ThemeSwitch } from '../components/ui/ThemeSwitch';
 
 export function Topbar({ sidebarOpen, onToggleSidebar }: {
   sidebarOpen: boolean;
@@ -59,6 +60,7 @@ export function Topbar({ sidebarOpen, onToggleSidebar }: {
           <img src="/favicon.svg" alt="" width={22} height={22} />
           ComunicaPA
         </span>
+        <ThemeSwitch />
         <div className="d-flex align-items-center gap-2">
           <span className="user-initials-avatar" style={{ width: '28px', height: '28px', fontSize: '10px' }}>
             {(displayName || username)?.slice(0, 2).toUpperCase()}
@@ -71,8 +73,10 @@ export function Topbar({ sidebarOpen, onToggleSidebar }: {
         <button
           onClick={() => handleLogout('voluntary')}
           className="btn btn-outline-danger btn-sm border-0 px-2"
+          aria-label="Logout"
+          title="Logout"
         >
-          <LogOut /> Logout
+          <LogOut aria-hidden="true" /> <span className="bo-topbar-logout-label">Logout</span>
         </button>
       </div>
     </header>

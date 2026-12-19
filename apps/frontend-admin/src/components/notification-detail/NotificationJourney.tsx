@@ -111,7 +111,7 @@ export function NotificationTimeline({ detail, labels }: { detail: JourneyDetail
                   {e.title}
                   {e.logo && (() => {
                     const meta = getChannelMeta(e.logo);
-                    return meta.logoUrl ? <> <img className="nd-title-logo" src={meta.logoUrl} alt={meta.label} /></> : ` ${meta.label}`;
+                    return meta.logoUrl ? <> <img className={`nd-title-logo bo-logo${meta.key === 'SEND' ? ' is-send' : ''}`} src={meta.logoUrl} alt={meta.label} /></> : ` ${meta.label}`;
                   })()}
                 </span>
                 {e.source !== 'invio' && <span className="nd-source">{sourceLabel(e.source)}</span>}

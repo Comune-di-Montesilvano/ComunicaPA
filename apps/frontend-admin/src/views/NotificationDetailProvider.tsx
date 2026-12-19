@@ -940,9 +940,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                     <div className="mb-2 small text-muted"><strong>Oggetto:</strong> {shownDetail.preview.subject}</div>
                     {!isLetterlessChannel && (
                       shownDetail.preview.bodyHtml ? (
-                        <div className="bg-white border rounded overflow-hidden" style={{ padding: '4px' }} dangerouslySetInnerHTML={{ __html: shownDetail.preview.bodyHtml }} />
+                        <div className="bg-white border rounded overflow-hidden bo-citizen-preview" data-theme="light" style={{ padding: '4px' }} dangerouslySetInnerHTML={{ __html: shownDetail.preview.bodyHtml }} />
                       ) : shownDetail.preview.bodyMarkdown ? (
-                        <div className="bg-white border rounded p-3" data-color-mode="light">
+                        <div className="bg-white border rounded p-3 bo-citizen-preview" data-theme="light" data-color-mode="light">
                           <MDEditor.Markdown source={shownDetail.preview.bodyMarkdown} />
                         </div>
                       ) : (
@@ -956,7 +956,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                 <>
                   <h6 className="fw-bold small mt-3"><Smartphone className="me-2 text-primary" size={16} />Messaggio App IO Inviato</h6>
                   <div className="mb-2 small text-muted"><strong>Oggetto:</strong> {shownDetail.appIoPreview.subject}</div>
-                  <div className="bg-white border rounded p-3" data-color-mode="light">
+                  <div className="bg-white border rounded p-3 bo-citizen-preview" data-theme="light" data-color-mode="light">
                     <MDEditor.Markdown source={shownDetail.appIoPreview.bodyMarkdown ?? ''} />
                   </div>
                 </>

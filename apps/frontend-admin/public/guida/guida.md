@@ -13,6 +13,7 @@ Ogni invio resta tracciato: stato di consegna, errori, costi e report si consult
 - **Indirizzo**: il portale operatori dell'Ente (il link è nella plancia dei dipendenti).
 - **Credenziali**: utente e password di dominio, cioè gli stessi con cui accedi al PC. Nella pagina di accesso premi **Accedi con Active Directory**.
 - **Ruoli**: gli operatori usano tutte le funzioni di invio e verifica. Gli amministratori vedono anche la voce **Impostazioni**.
+- **Tema chiaro/scuro**: tre icone nella barra in alto (e in alto a destra nella pagina di accesso): **Automatico** (monitor, come il computer), **Chiaro** (sole), **Scuro** (luna). La scelta resta su quel browser, anche dopo l'uscita, e vale subito anche nelle altre schede del portale aperte. Da tastiera: Tab fino al selettore, poi frecce, Home ed End. In **Automatico** il portale cambia da solo quando il computer passa da chiaro a scuro (anche a pagina aperta). Le anteprime di ciò che riceve il cittadino (testo di email e PEC, anteprima del template, messaggio App IO, PDF e allegati, contenuto della notifica) restano **sempre chiare**: le vedi come le vedrà il destinatario. Anche i loghi pensati per fondo chiaro (es. SEND) restano su un fondino chiaro.
 - **Posta cartacea**: il canale Posta è riservato agli amministratori e agli operatori abilitati (vedi «Non vedo il canale Posta nel wizard»).
 
 ## Operazioni frequenti

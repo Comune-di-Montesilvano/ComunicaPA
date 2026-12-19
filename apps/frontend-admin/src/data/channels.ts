@@ -8,8 +8,8 @@ export interface ChannelMetaConfig {
   label: string;
   shortLabel?: string;
   badge: string;
+  /** Ruolo del tema (var(--bo-ch-*)): schiarito in scuro, vale come colore CSS e SVG. */
   color: string;
-  bgLight: string;
   logoUrl?: string;
   icon: React.ComponentType<{ className?: string; size?: number }>;
 }
@@ -32,8 +32,7 @@ export const CHANNELS_REGISTRY: Record<string, ChannelMetaConfig> = {
     label: 'E-Mail',
     shortLabel: 'E-Mail',
     badge: 'bg-success text-white',
-    color: '#008758',
-    bgLight: '#E6F5EE',
+    color: 'var(--bo-ch-email)',
     icon: Mail,
   },
   PEC: {
@@ -41,8 +40,7 @@ export const CHANNELS_REGISTRY: Record<string, ChannelMetaConfig> = {
     label: 'PEC',
     shortLabel: 'PEC',
     badge: 'bg-info text-dark',
-    color: '#0073E6',
-    bgLight: '#E5F1FC',
+    color: 'var(--bo-ch-pec)',
     icon: MailOpen,
   },
   APP_IO: {
@@ -50,8 +48,7 @@ export const CHANNELS_REGISTRY: Record<string, ChannelMetaConfig> = {
     label: 'App IO',
     shortLabel: 'App IO',
     badge: 'bg-primary text-white',
-    color: '#0B3EE3',
-    bgLight: '#F0F7FF',
+    color: 'var(--bo-ch-app-io)',
     logoUrl: EMBEDDED_LOGOS.APP_IO,
     icon: Smartphone,
   },
@@ -60,8 +57,7 @@ export const CHANNELS_REGISTRY: Record<string, ChannelMetaConfig> = {
     label: 'SEND',
     shortLabel: 'SEND',
     badge: 'bg-warning text-dark',
-    color: '#003366',
-    bgLight: '#FFF8E6',
+    color: 'var(--bo-ch-send)',
     logoUrl: EMBEDDED_LOGOS.SEND,
     icon: Send,
   },
@@ -70,8 +66,7 @@ export const CHANNELS_REGISTRY: Record<string, ChannelMetaConfig> = {
     label: 'Postalizzazione',
     shortLabel: 'Postalizzazione',
     badge: 'bg-secondary text-white',
-    color: '#475569',
-    bgLight: '#F1F5F9',
+    color: 'var(--bo-ch-postal)',
     icon: MailCheck,
   },
   PROTOCOLLAZIONE: {
@@ -79,8 +74,7 @@ export const CHANNELS_REGISTRY: Record<string, ChannelMetaConfig> = {
     label: 'Protocollazione',
     shortLabel: 'Protocollazione',
     badge: 'bg-dark text-white',
-    color: '#334155',
-    bgLight: '#F8FAFC',
+    color: 'var(--bo-ch-protocol)',
     icon: Stamp,
   },
   INAD: {
@@ -88,8 +82,7 @@ export const CHANNELS_REGISTRY: Record<string, ChannelMetaConfig> = {
     label: 'INAD',
     shortLabel: 'INAD',
     badge: 'bg-primary text-white',
-    color: '#0066CC',
-    bgLight: '#EBF5FF',
+    color: 'var(--bo-ch-inad)',
     logoUrl: EMBEDDED_LOGOS.INAD,
     icon: ShieldCheck,
   },
@@ -98,16 +91,14 @@ export const CHANNELS_REGISTRY: Record<string, ChannelMetaConfig> = {
     label: 'Portale Cittadino',
     shortLabel: 'Portale',
     badge: 'bg-primary text-white',
-    color: '#0066CC',
-    bgLight: '#EBF5FF',
+    color: 'var(--bo-ch-inad)',
     icon: Globe,
   },
   UNKNOWN: {
     key: 'UNKNOWN',
     label: 'Sconosciuto',
     badge: 'bg-secondary text-white',
-    color: '#64748B',
-    bgLight: '#F1F5F9',
+    color: 'var(--bo-ch-unknown)',
     icon: HelpCircle,
   },
 };
@@ -123,8 +114,7 @@ export function getChannelMeta(channel?: string | null): ChannelMetaConfig {
     key: channel || 'UNKNOWN',
     label: channel || 'Sconosciuto',
     badge: 'bg-secondary text-white',
-    color: '#64748B',
-    bgLight: '#F1F5F9',
+    color: 'var(--bo-ch-unknown)',
     icon: HelpCircle,
   };
 }

@@ -42,6 +42,7 @@ import { browserStorage, dropRecent } from './lib/local-memory';
 import { useViewMemory } from './stores/view-memory';
 import { SendStatusBadge } from './ui/badges';
 import { ToastHost } from './components/ui/ToastHost';
+import { ThemeSwitch } from './components/ui/ThemeSwitch';
 import { useLastNonNull } from './components/ui/use-last-non-null';
 
 export function App(): React.JSX.Element {
@@ -684,6 +685,8 @@ export function App(): React.JSX.Element {
       <div className="login-page-wrapper">
         <div className="login-glow-1"></div>
         <div className="login-glow-2"></div>
+        {/* Tema scelto prima di entrare: la preferenza è del browser, non dell'utente */}
+        <div className="login-theme-switch"><ThemeSwitch /></div>
         <div className="login-card">
           <div className="login-header">
             <div className="login-logo-container">
@@ -859,7 +862,7 @@ export function App(): React.JSX.Element {
       {newVersionAvailable && (
         <div
           className="position-fixed bottom-0 end-0 m-3 p-3 bg-dark text-white rounded shadow-lg d-flex align-items-center gap-3"
-          style={{ zIndex: 9999, maxWidth: '440px', border: '1px solid #0d6efd' }}
+          style={{ zIndex: 9999, maxWidth: '440px', border: '1px solid var(--bo-link-bright)' }}
         >
           <div className="small">
             <div className="fw-bold text-warning d-flex align-items-center gap-1 mb-1">

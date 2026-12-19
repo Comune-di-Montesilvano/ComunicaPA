@@ -48,7 +48,7 @@ export function LegalAttentionCard({ apiFetch, isAdmin, onOpenNotification, onOp
   return (
     <div className="stx-card stx-alerts">
       <div className="stx-card-head">
-        <h3 className="stx-card-title"><ShieldAlert size={16} style={{ color: '#b42318' }} />Notifiche senza esito legale</h3>
+        <h3 className="stx-card-title"><ShieldAlert size={16} style={{ color: 'var(--bo-ko-text)' }} />Notifiche senza esito legale</h3>
         <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => void load(true)} disabled={loading}>
           {loading ? <Loader2 className="icon-spin me-1" size={14} /> : <RefreshCw className="me-1" size={14} />}Aggiorna
         </button>

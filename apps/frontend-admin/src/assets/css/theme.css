@@ -1,0 +1,531 @@
+/* ============================================================================
+   Tema del backoffice — colori per ruolo (chiaro e scuro)
+   ============================================================================
+   Unico posto dove i colori dell'interfaccia hanno un valore: il resto dei
+   .css/.tsx usa var(--bo-…) (guardia: tests/hardcoded-colors.spec.ts).
+   Il tema effettivo è data-theme="light|dark" su <html> (src/lib/theme.ts,
+   public/theme-init.js). Un contenitore con data-theme="light" (anteprime di
+   ciò che riceve il cittadino) torna ai valori chiari anche nel tema scuro.
+   Contrasti WCAG AA verificati da tests/theme-tokens.spec.ts.
+   ============================================================================ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Elevazione: più un elemento è in alto, più è illuminato. In chiaro le
+     superfici restano bianche e l'altezza la danno le ombre; in scuro i
+     livelli schiariscono e dal 2 in su hanno un bordo alto più chiaro. */
+  --bo-elev-0: #f4f6fa;          /* sfondo pagina */
+  --bo-elev-1: #ffffff;          /* riquadri, topbar, tabelle */
+  --bo-elev-2: #ffffff;          /* menu a tendina, popover, barre flottanti, select aperte */
+  --bo-elev-3: #ffffff;          /* finestre (.mshell), conferme */
+  --bo-elev-4: #ffffff;          /* messaggi (toast), suggerimenti */
+  --bo-elev-edge: var(--bo-border); /* bordo alto dei livelli 2-4 */
+  --bo-shadow-2: 0 8px 26px rgba(15, 27, 45, 0.13);  /* menu utente */
+  --bo-shadow-3: 0 18px 48px rgba(15, 23, 42, 0.22); /* .mshell */
+  --bo-shadow-4: 0 4px 14px rgba(0, 0, 0, 0.15);     /* toast */
+
+  /* Fondi */
+  --bo-bg: var(--bo-elev-0);     /* sfondo pagina */
+  --bo-surface: var(--bo-elev-1); /* card, topbar */
+  --bo-surface-soft: #f8fafc;    /* intestazioni tabella, pannelli tenui */
+  --bo-input: #ffffff;           /* campi */
+  --bo-row-hover: #f0f6ff;
+  --bo-row-alt: #f8fbff;         /* righe alternate (table-striped) */
+  --bo-accent-soft: rgba(0, 102, 204, 0.08); /* voce selezionata/attiva */
+
+  /* Testo */
+  --bo-ink-1: #0f1b2d;
+  --bo-ink-2: #38465b;
+  --bo-ink-3: #657287;           /* AA anche su --bo-bg e --bo-surface-soft: era #6b7a90 */
+
+  /* Bordi */
+  --bo-border: #e2e7ee;          /* divisori, card */
+  --bo-border-strong: #c9d1dc;   /* hover, tratteggi */
+  --bo-field-border: #7594b7;    /* bordo dei campi, AA 3:1: era #b8c8da */
+
+  /* Accento (bottone principale) e link */
+  --bo-accent: var(--bi-navy);
+  --bo-accent-hover: var(--bi-navy-h);
+  --bo-on-accent: #ffffff;
+  --bo-link: var(--bi-navy);
+
+  /* Disattivati (bottoni flottanti), tooltip */
+  --bo-disabled-bg: #EEF1F5;
+  --bo-disabled-ink: #7A8796;    /* WCAG 1.4.3 esenta i controlli disattivati: soglia 3:1 */
+  --bo-disabled-border: #D5DAE3;
+  --bo-tooltip-bg: var(--bo-elev-4);
+  --bo-on-tooltip: var(--bo-ink-1);
+
+  /* Sidebar */
+  --bo-sidebar-bg: var(--bi-navy);
+  --bo-sidebar-text: #d5dce5;
+  --bo-sidebar-muted: #8ea0b8;
+  --bo-sidebar-active: var(--bi-navy-h);
+  --bo-sidebar-accent: var(--bi-primary);
+
+  /* Stati: pieno, hover del pieno, testo sul pieno, fondo tenue, testo sul tenue */
+  --bo-danger: #D9364F;
+  --bo-danger-hover: #b8253b;
+  --bo-on-danger: #ffffff;
+  --bo-danger-soft: #fdecef;
+  --bo-on-danger-soft: #7f1d2d;
+  --bo-danger-text: #D9364F;     /* testo di errore su superfici di qualunque livello */
+  --bo-success-hover: #006b44;
+  --bo-on-success: #ffffff;
+  --bo-on-success-soft: #155437;
+  --bo-warning: #A66300;
+  --bo-warning-hover: #854f00;
+  --bo-on-warning: #ffffff;
+  --bo-warning-soft: #fff4d6;
+  --bo-on-warning-soft: #7a5600;
+  --bo-warning-ink: #a26100;     /* testo arancio su fondo tenue (barra arretrati): #A66300 scurito al minimo per AA */
+  --bo-info: #0073E6;
+  --bo-info-hover: #005cb8;
+  --bo-on-info: #ffffff;
+  --bo-info-soft: #e8f2fd;
+  --bo-on-info-soft: #074b8a;
+  --bo-neutral: #69778d;         /* badge grigi */
+  --bo-on-neutral: #ffffff;
+
+  /* Ombre leggere di card e bottoni (--shadow-1/--shadow-2 di tokens.css),
+     overlay delle finestre, alone del focus */
+  --bo-shadow-xs: 0 1px 2px rgba(23, 50, 77, 0.06);
+  --bo-shadow-sm: 0 2px 6px rgba(23, 50, 77, 0.08), 0 1px 2px rgba(23, 50, 77, 0.04);
+  --bo-overlay: rgba(15, 23, 42, 0.28);
+  --bo-focus: rgba(0, 102, 204, 0.14);
+
+  /* Ruoli dei componenti base (Task 3): valori chiari = colori di oggi */
+  --bo-shadow-ink: #0f1b2d;      /* colore delle ombre, dosato con color-mix */
+  --bo-primary: var(--bi-primary); /* blu .italia: nome prodotto, tinte, spinner, link di tokens.css */
+  --bo-primary-hover: var(--bi-primary-h);
+  --bo-heading: var(--ms-ink);   /* titoli h1-h4 (--fg-1 di tokens.css) */
+  --bo-prose: var(--ms-slate-700); /* paragrafi (--fg-2 di tokens.css) */
+  --bo-mark: #ffc107;            /* evidenziazione (riga trovata, testo cercato) */
+  --bo-success-fill: #008758;    /* bottone/badge verde (.italia success) */
+  --bo-secondary: #475569;       /* bottone grigio */
+  --bo-secondary-hover: #334155;
+  --bo-neutral-soft: #edf1f5;    /* badge grigio tenue, piè di tabella */
+  --bo-field-icon: #94A3B8;      /* icone dentro i campi del login */
+  /* Bordi dei bottoni outline */
+  --bo-accent-line: #adc9ec;
+  --bo-danger-line: #efb3bc;
+  --bo-success-line: #a3e2c9;
+  --bo-warning-line: #f2d18d;
+  --bo-info-line: #9ac7ec;
+  --bo-neutral-line: #9aa8b8;
+  /* Avvisi (.alert-*): fondo e bordo di oggi; testo = --bo-on-*-soft */
+  --bo-alert-danger: #fde9ec;
+  --bo-alert-success: #e7f6ed;
+  --bo-alert-warning: #fff3dc;
+  --bo-on-alert-warning: #704200;
+  --bo-alert-danger-line: #f8c8cf;
+  --bo-alert-success-line: #c9ebd7;
+  --bo-alert-warning-line: #f8e1ad;
+  --bo-alert-info-line: #c7ddf8;
+  /* Badge giallo (.bg-warning) */
+  --bo-badge-warning: #fffbeb;
+  --bo-on-badge-warning: #92400e;
+  --bo-badge-warning-line: #fde68a;
+  /* Segnaposto senza valore nell'anteprima del template (mark.tpl-unresolved) */
+  --bo-unresolved: #fff3cd;
+  --bo-on-unresolved: #664d03;
+  --bo-unresolved-line: #c69500;
+  /* Sidebar: resta scura in entrambi i temi */
+  --bo-sidebar-strong: #ffffff;  /* voce attiva/hover, titolo, logo */
+  --bo-sidebar-subtext: #b8c4d4;
+  --bo-sidebar-online: #30ba6f;
+  --bo-sidebar-offline: #dc3545;
+  --bo-sidebar-checking: #ffc107;
+  --bo-sidebar-offline-text: #ff6b7a;
+  /* Login: viola dello stemma */
+  --bo-stemma-ink: #3B2162;      /* codice nel piè del login */
+  --bo-stemma-focus: #5E3788;    /* bordo del campo a fuoco */
+  /* Testi dei componenti base con il valore di oggi (scarto visibile da ink-1/2/3) */
+  --bo-ink-control: #1f2937;     /* testo di bottoni, select, campi in sola lettura */
+  --bo-ink-dark: #243447;        /* .text-dark, .btn-outline-dark */
+  --bo-ink-soft: #2b3d52;        /* schede (.nav-link), .btn-outline-secondary */
+  --bo-ink-slate: #475569;       /* piè del login */
+  --bo-ink-secondary: #55657a;   /* .text-secondary */
+  --bo-ink-icon: #5c6877;        /* icona di chiusura (.btn-close), 3:1 */
+  --bo-accent-text: var(--bi-navy); /* accento usato come testo (outline, titoli) */
+  --bo-alert-danger-ink: #ce2741; /* errore del login: #D9364F scurito al minimo per 4.5:1 */
+  --bo-strip: #1f2937;           /* fascia scura (thead.table-dark, .bg-dark) */
+  --bo-on-strip: #ffffff;
+
+  /* Animazioni, dettagli e statistiche (Task 4): valori chiari = colori di oggi */
+  /* Elevazione senza bordo: filo alto dei livelli 2-4 come ombra interna (in chiaro
+     trasparente, niente pixel in più); ombre dei singoli componenti */
+  --bo-elev-rim: transparent;
+  --bo-shadow-float: 0 6px 18px rgba(23, 50, 77, 0.18), 0 1px 3px rgba(23, 50, 77, 0.12); /* bottoni flottanti, fumetto "Manca" */
+  --bo-shadow-float-off: 0 2px 8px rgba(23, 50, 77, 0.10); /* bottoni flottanti spenti */
+  --bo-float-shade: rgba(23, 50, 77, 0.12); /* punta del fumetto "Manca" */
+  --bo-shadow-toast: 0 8px 24px rgba(23, 50, 77, 0.18);
+  --bo-shadow-confirm: var(--bo-shadow-4); /* avvertimento della conferma armata (in scuro livello 3) */
+  --bo-shadow-menu: 0 8px 24px rgba(31, 42, 55, 0.12); /* menu Azioni/Esporta */
+  --bo-shadow-picker: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08); /* select aperta */
+  --bo-shadow-tip: 0 4px 14px rgba(15, 27, 45, 0.08);  /* tooltip dei grafici */
+  /* Velo dosato con color-mix: scurisce in chiaro, schiarisce in scuro */
+  --bo-veil: #17324d;
+  --bo-accent-tint: rgba(0, 102, 204, 0.12); /* voce scelta nella select, alone della casella */
+  --bo-on-accent-tint: var(--bi-navy); /* testo della voce scelta */
+  /* Livello relativo delle tendine (select aperta, menu, SearchableSelect): 2 sulla
+     pagina, 4 dentro una finestra (.mshell, livello 3: vedi in fondo) */
+  --bo-elev-pop: var(--bo-elev-2);
+  --bo-menu-hover: #F1F3F7;      /* voce di menu sotto il puntatore */
+  /* Avvisi nell'angolo (livello 4) */
+  --bo-on-toast: var(--ms-ink);
+  --bo-toast-muted: var(--ms-ink-soft); /* filo a sinistra, × di chiusura */
+  --bo-toast-line: rgba(23, 50, 77, 0.12);
+  /* Controlli */
+  --bo-check-line: #8592a5;      /* bordo della casella, AA 3:1 anche su #f8fafc: era #8A97A8 */
+  --bo-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --bo-check-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  --bo-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%235B6675' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --bo-switch-line: #8093ab;     /* bordo dell'interruttore, AA 3:1 anche su #f8fafc: era #b7c2cf */
+  --bo-switch-track: #e6ebf1;
+  --bo-switch-knob: #ffffff;
+  --bo-switch-knob-on: #ffffff;  /* pomello sull'accento */
+  --bo-switch-shade: rgba(15, 23, 42, 0.28);
+  --bo-skeleton: #eef2f7;        /* scheletro di caricamento (con --bo-surface-soft) */
+  --bo-option-selected: #f3f8fe; /* scheda opzione postale scelta */
+  --bo-ink-3-tint: #647288;      /* testo tenue su fondi tenui: ink-3 scurito al minimo per 4.5 su #f4f7fc (era #657388) */
+  /* Dettaglio campagna e notifica */
+  --bo-ink-muted: #5B6675;       /* testo secondario dei dettagli */
+  --bo-rule: #D5DAE3;            /* filetti, rotaia del percorso, binario della barra esito */
+  --bo-item-hover: #F1F3F7;      /* voce di legenda sotto il puntatore */
+  --bo-item-active: #E9ECF2;     /* voce di legenda scelta */
+  --bo-item-disabled: #8b96a4;   /* voce di menu/option spenta, 3:1: era #9AA3AF */
+  --bo-link-bright: #0d6efd;     /* link nel percorso della notifica */
+  --bo-ok-text: var(--ms-green-700);
+  --bo-ko-text: #B42318;
+  --bo-warn-text: #9A4D00;
+  /* Toni di dati (segmenti, segni per fonte): grafici, 3:1 sul fondo */
+  --bo-tone-green: var(--ms-green-600);
+  --bo-tone-amber: #B45309;
+  --bo-tone-navy: #1F4E79;
+  --bo-tone-purple: var(--ms-purple-500);
+  --bo-tone-plum: var(--ms-purple-600);
+  --bo-tone-gold: var(--ms-gold-700);
+  --bo-tone-teal: #0B6E6E;
+  --bo-tone-muted: #AAB2BF;
+  --bo-attention: #E0A100;       /* tacca "oggi", filo degli avvisi */
+  /* Statistiche e dashboard */
+  --bo-good-text: #0f7a4d;
+  --bo-bad-text: #c0352b;
+  --bo-error-ink: #b02a21;
+  --bo-run-text: #1d5fae;
+  --bo-pill-ok: #e6f5ee;
+  --bo-pill-run: #e7f0fb;
+  --bo-pill-warning: #fff6e0;
+  --bo-on-pill-warning: #8a5a00;
+  --bo-pill-warning-line: #f3dfae;
+  --bo-on-pill-idle: #616e83;    /* AA: era ink-3 (4.0:1 sul fondo grigio) */
+  --bo-chip-ok-line: #b7dfc9;
+  --bo-on-chip-ok: #0f6a43;
+  --bo-chip-ok-hover: #d6efe2;
+  --bo-hero-from: var(--bi-navy); /* fascia della dashboard: scura in entrambi i temi */
+  --bo-hero-to: #1f4d7a;
+  --bo-bright-line: #2a78d6;     /* zona di caricamento, lavoro aperto */
+  --bo-drop-hover: #f1f6fd;
+  --bo-drop-filled: #f5f9fe;
+  --bo-row-open: #fbfcfe;
+  --bo-icon-tile: #eef3fa;
+
+  /* Colori inline dei .tsx, grafici e loghi (Task 5): valori chiari = colori di oggi */
+  --bo-tint-soft: #f4f7fc;       /* righe dei template/campagne in coppia, pannello filtri */
+  --bo-tint-accent: #eef6ff;     /* riquadro evidenziato (ID esterno del wizard) */
+  --bo-attention-ink: #c98500;   /* icona "Da attenzionare" */
+  /* Grafici (recharts): etichette degli assi, colonna sotto il puntatore, bordo del tooltip */
+  --bo-chart-axis: #666666;
+  --bo-chart-cursor: rgba(42, 120, 214, 0.06);
+  --bo-chart-tip-line: #cccccc;
+  /* Canali (registro data/channels.ts): torte, bordi e tessere dei Motori */
+  --bo-ch-email: #008758;
+  --bo-ch-pec: #0073E6;
+  --bo-ch-app-io: #0B3EE3;
+  --bo-ch-send: #003366;
+  --bo-ch-postal: #475569;
+  --bo-ch-protocol: #334155;
+  --bo-ch-inad: #0066CC;         /* INAD e Portale Cittadino */
+  --bo-ch-unknown: #64748B;
+  /* Dati: segmenti, torte e stati del dettaglio campagna; in scuro schiariti
+     solo dove scendono sotto 3:1 sul fondo (o devono restare tenui) */
+  --bo-data-critical: #c0352b;   /* serie "Falliti" */
+  --bo-data-navy: var(--bi-navy);
+  --bo-data-gold: var(--ms-gold-500);
+  --bo-data-primary: var(--bi-primary);
+  --bo-data-green: #198754;
+  --bo-data-red: #dc3545;
+  --bo-data-grey: #6c757d;
+  --bo-data-silver: #adb5bd;     /* in attesa, non tracciato */
+  --bo-data-cyan: #0dcaf0;
+  --bo-data-yellow: #ffc107;
+  --bo-data-blue: #0d6efd;
+  --bo-data-teal: #20c997;
+  --bo-data-indigo: #6610f2;
+  --bo-data-orange: #fd7e14;
+  --bo-data-pink: #d63384;
+  /* Fondino dei loghi canale, pensati per fondo chiaro */
+  --bo-logo-plate: #ffffff;
+  --bo-logo-plate-send: #ffffff;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bo-elev-0: #0e1621;
+  --bo-elev-1: #16212e;
+  --bo-elev-2: #1d2a39;
+  --bo-elev-3: #233245;
+  --bo-elev-4: #2a3b50;
+  --bo-elev-edge: #3d5068;
+  --bo-shadow-2: 0 10px 30px rgba(0, 0, 0, 0.55);
+  --bo-shadow-3: 0 20px 56px rgba(0, 0, 0, 0.65);
+  --bo-shadow-4: 0 8px 24px rgba(0, 0, 0, 0.6);
+
+  --bo-bg: var(--bo-elev-0);
+  --bo-surface: var(--bo-elev-1);
+  --bo-surface-soft: #1b2836;
+  --bo-input: #111b27;
+  --bo-row-hover: #1c2a3b;
+  --bo-row-alt: #131d29;
+  --bo-accent-soft: rgba(79, 143, 217, 0.16);
+
+  --bo-ink-1: #e6edf5;
+  --bo-ink-2: #b8c4d3;
+  --bo-ink-3: #8a9ab0;
+
+  --bo-border: #263445;
+  --bo-border-strong: #34465b;
+  --bo-field-border: #5f7ea3;   /* 3:1 anche sul livello 3 (finestre) */
+
+  --bo-accent: #4f8fd9;
+  --bo-accent-hover: #6aa3e6;
+  --bo-on-accent: #0b1420;
+  --bo-link: #7fb2ee;
+
+  --bo-disabled-bg: #1e2a38;
+  --bo-disabled-ink: #7d8ea5;
+  --bo-disabled-border: #2c3a4b;
+  --bo-tooltip-bg: var(--bo-elev-4);
+  --bo-on-tooltip: var(--bo-ink-1);
+
+  --bo-sidebar-bg: #0a111a;
+  --bo-sidebar-text: #c9d3df;
+  --bo-sidebar-muted: #7d8ea5;
+  --bo-sidebar-active: #17263a;
+  --bo-sidebar-accent: #4f8fd9;
+
+  /* Pieni chiari: testo scuro sopra, hover più chiaro */
+  --bo-danger: #ef5a70;
+  --bo-danger-hover: #f37a8c;
+  --bo-on-danger: #0b1420;
+  --bo-danger-soft: #3a1d24;
+  --bo-on-danger-soft: #f7b0bb;
+  --bo-danger-text: #f6879a;     /* #ef5a70 scende sotto 4.5 dal livello 2 */
+  --bo-success-hover: #6fcf94;
+  --bo-on-success: #0b1420;
+  --bo-on-success-soft: #8fdcaa;
+  --bo-warning: #e0a93b;
+  --bo-warning-hover: #e8bb5e;
+  --bo-on-warning: #0b1420;
+  --bo-warning-soft: #3a3012;
+  --bo-on-warning-soft: #f0cd6e;
+  --bo-warning-ink: #f0cd6e;
+  --bo-info: #5aa2f0;
+  --bo-info-hover: #7ab5f3;
+  --bo-on-info: #0b1420;
+  --bo-info-soft: #15283d;
+  --bo-on-info-soft: #a9cdf6;
+  --bo-neutral: #52627a;
+  --bo-on-neutral: #ffffff;
+
+  --bo-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --bo-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --bo-overlay: rgba(0, 0, 0, 0.55);
+  --bo-focus: rgba(79, 143, 217, 0.35);
+
+  --bo-shadow-ink: #000000;
+  --bo-primary: #6aa3e6;
+  --bo-primary-hover: #9cc6f4;
+  --bo-heading: #e6edf5;
+  --bo-prose: #b8c4d3;
+  --bo-mark: #ffc107;
+  --bo-success-fill: #4cc07a;
+  --bo-secondary: #52627a;
+  --bo-secondary-hover: #5f708a;
+  --bo-neutral-soft: #223041;
+  --bo-field-icon: #7d8ea5;
+  --bo-accent-line: #2f5682;
+  --bo-danger-line: #7a3340;
+  --bo-success-line: #2c6b47;
+  --bo-warning-line: #6b5520;
+  --bo-info-line: #2b5a8a;
+  --bo-neutral-line: #52627a;
+  --bo-alert-danger: #3a1d24;
+  --bo-alert-success: #173323;
+  --bo-alert-warning: #3a3012;
+  --bo-on-alert-warning: #f0cd6e;
+  --bo-alert-danger-line: #5a2a33;
+  --bo-alert-success-line: #24503a;
+  --bo-alert-warning-line: #574a1f;
+  --bo-alert-info-line: #23456b;
+  --bo-badge-warning: #3a3012;
+  --bo-on-badge-warning: #f0cd6e;
+  --bo-badge-warning-line: #6b5520;
+  --bo-unresolved: #3a3012;
+  --bo-on-unresolved: #f0cd6e;
+  --bo-unresolved-line: #e0a93b;
+  --bo-sidebar-strong: #ffffff;
+  --bo-sidebar-subtext: #aab7c6;
+  --bo-sidebar-online: #30ba6f;
+  --bo-sidebar-offline: #dc3545;
+  --bo-sidebar-checking: #ffc107;
+  --bo-sidebar-offline-text: #ff6b7a;
+  --bo-stemma-ink: #c7b6e0;
+  --bo-stemma-focus: #9C82BD;
+  --bo-ink-control: #e6edf5;
+  --bo-ink-dark: #e6edf5;
+  --bo-ink-soft: #b8c4d3;
+  --bo-ink-slate: #b8c4d3;
+  --bo-ink-secondary: #9aa8ba;
+  --bo-ink-icon: #8a9ab0;
+  --bo-accent-text: #73a9e8;     /* #4f8fd9 è 4.34 sul livello 2 */
+  --bo-alert-danger-ink: #f6879a;
+  --bo-strip: #0a111a;           /* fascia scura anche in scuro, sotto il livello 1 */
+  --bo-on-strip: #ffffff;
+
+  --bo-elev-rim: var(--bo-elev-edge);
+  --bo-shadow-float: 0 8px 22px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --bo-shadow-float-off: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --bo-float-shade: rgba(0, 0, 0, 0.4);
+  --bo-shadow-toast: var(--bo-shadow-4);
+  --bo-shadow-confirm: var(--bo-shadow-3); /* conferma = livello 3 */
+  --bo-shadow-menu: var(--bo-shadow-2);
+  --bo-shadow-picker: var(--bo-shadow-2);
+  --bo-shadow-tip: var(--bo-shadow-4);     /* suggerimenti = livello 4 */
+  --bo-veil: #ffffff;
+  --bo-accent-tint: rgba(79, 143, 217, 0.18);
+  --bo-on-accent-tint: #e6edf5;  /* accent-text sulla tinta non regge sul livello 4 */
+  --bo-elev-pop: var(--bo-elev-2);
+  --bo-menu-hover: #2a3b50;      /* un gradino sopra il menu (livello 2) */
+  --bo-on-toast: #e6edf5;
+  --bo-toast-muted: #b8c4d3;     /* livello 4: il tenue è ink-2 */
+  --bo-toast-line: #34465b;
+  --bo-check-line: #7d8ea5;
+  --bo-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%230b1420' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --bo-check-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='%230b1420' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  --bo-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%238a9ab0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --bo-switch-line: #6f86a3;
+  --bo-switch-track: #2c3a4b;
+  --bo-switch-knob: #e6edf5;
+  --bo-switch-knob-on: #0b1420;  /* pomello scuro sull'accento chiaro */
+  --bo-switch-shade: rgba(0, 0, 0, 0.5);
+  --bo-skeleton: #223041;
+  --bo-option-selected: #1a2b40;
+  --bo-ink-3-tint: #8a9ab0;
+  --bo-ink-muted: #8a9ab0;
+  --bo-rule: #34465b;
+  --bo-item-hover: #223142;
+  --bo-item-active: #1e3247;
+  --bo-item-disabled: #7d8ea5;  /* 3:1 anche sul livello 4 */
+  --bo-link-bright: #7fb2ee;
+  --bo-ok-text: #6fcf94;
+  --bo-ko-text: #f6879a;
+  --bo-warn-text: #f0cd6e;
+  --bo-tone-green: #4cc07a;
+  --bo-tone-amber: #e0a93b;
+  --bo-tone-navy: #6fa8e6;
+  --bo-tone-purple: #a98bd4;
+  --bo-tone-plum: #b59ae0;
+  --bo-tone-gold: #d4b45a;
+  --bo-tone-teal: #3fb8b0;
+  --bo-tone-muted: #5d6e86;
+  --bo-attention: #e0a93b;
+  --bo-good-text: #4cc07a;
+  --bo-bad-text: #f6879a;
+  --bo-error-ink: #f6879a;
+  --bo-run-text: #8fc0f2;
+  --bo-pill-ok: #173323;
+  --bo-pill-run: #15283d;
+  --bo-pill-warning: #3a3012;
+  --bo-on-pill-warning: #f0cd6e;
+  --bo-pill-warning-line: #6b5520;
+  --bo-on-pill-idle: #a3b1c4;
+  --bo-chip-ok-line: #2c6b47;
+  --bo-on-chip-ok: #8fdcaa;
+  --bo-chip-ok-hover: #1f4230;
+  --bo-hero-from: #17324d;
+  --bo-hero-to: #1f3f63;
+  --bo-bright-line: #5aa2f0;
+  --bo-drop-hover: #15283d;
+  --bo-drop-filled: #132233;
+  --bo-row-open: #1b2836;
+  --bo-icon-tile: #1d2f45;
+
+  --bo-tint-soft: #1a2838;
+  --bo-tint-accent: #15283d;
+  --bo-attention-ink: #e0a93b;
+  --bo-chart-axis: #8a9ab0;
+  --bo-chart-cursor: rgba(90, 162, 240, 0.12);
+  --bo-chart-tip-line: #34465b;
+  /* Canali schiariti: 3:1 sul fondo e icona scura (--bo-on-accent) sulle tessere */
+  --bo-ch-email: #4cc07a;
+  --bo-ch-pec: #5aa2f0;
+  --bo-ch-app-io: #7f9cf5;
+  --bo-ch-send: #6fa8e6;
+  --bo-ch-postal: #94a3b8;
+  --bo-ch-protocol: #8a9ab0;
+  --bo-ch-inad: #4f8fd9;
+  --bo-ch-unknown: #8a9ab0;
+  --bo-data-critical: #e5645a;
+  --bo-data-navy: #6fa8e6;
+  --bo-data-gold: #d4b45a;
+  --bo-data-primary: #5aa2f0;
+  --bo-data-green: #198754;
+  --bo-data-red: #dc3545;
+  --bo-data-grey: #8a9ab0;
+  --bo-data-silver: #6f8097;     /* resta tenue sul fondo scuro */
+  --bo-data-cyan: #0dcaf0;
+  --bo-data-yellow: #ffc107;
+  --bo-data-blue: #0d6efd;
+  --bo-data-teal: #20c997;
+  --bo-data-indigo: #a98bf5;     /* #6610f2 è 2.3:1 sul fondo */
+  --bo-data-orange: #fd7e14;
+  --bo-data-pink: #d63384;
+  --bo-logo-plate: #ffffff;
+  --bo-logo-plate-send: #fff8d9; /* fondino SEND: meno abbagliante del bianco sul fondo scuro */
+}
+
+/* Elevazione relativa: dentro una finestra (livello 3) menu e tendine salgono al 4.
+   In scuro la voce sotto il puntatore resta un gradino sopra la tendina. */
+.mshell { --bo-elev-pop: var(--bo-elev-4); }
+[data-theme="dark"] .mshell { --bo-menu-hover: color-mix(in srgb, var(--bo-veil) 8%, var(--bo-elev-pop)); }
+
+/* Anteprime di ciò che riceve il cittadino (email/PEC, App IO, template, PDF):
+   sempre chiare. data-theme="light" sul contenitore riporta i ruoli ai valori
+   chiari; colore del testo e fondo si riallineano qui (ereditati dal tema scuro). */
+.bo-citizen-preview {
+  color-scheme: light;
+  color: var(--bo-ink-1);
+  background-color: var(--bo-surface);
+}
+
+/* Loghi canale pensati per fondo chiaro. .bo-logo-plate: tessera già chiara
+   in entrambi i temi (badge, Motori); .bo-logo: logo nudo su una superficie,
+   che in scuro riceve il suo fondino. .is-send: fondino giallo chiaro di SEND. */
+.bo-logo-plate { background-color: var(--bo-logo-plate) !important; }
+.bo-logo-plate.is-send { background-color: var(--bo-logo-plate-send) !important; }
+[data-theme="dark"] .bo-logo {
+  background-color: var(--bo-logo-plate);
+  padding: 2px 3px;
+  border-radius: 3px;
+  box-sizing: content-box;
+}
+[data-theme="dark"] .bo-logo.is-send { background-color: var(--bo-logo-plate-send); }
+
+/* Tooltip predefinito di recharts (torte del dettaglio campagna): in scuro le voci
+   colorate come la serie scendono sotto 4.5:1 sul livello 4, testo del tooltip. */
+[data-theme="dark"] .recharts-default-tooltip .recharts-tooltip-item { color: var(--bo-on-tooltip) !important; }
