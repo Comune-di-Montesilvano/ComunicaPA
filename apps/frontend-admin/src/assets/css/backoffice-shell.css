@@ -183,6 +183,22 @@ body.bo-shell {
   color: #fff;
 }
 
+/* Voce attiva: il filo d'accento è la "pillola" (.bo-nav-pill, solo sulla voce
+   attiva), che nelle transizioni tra viste scivola sulla voce nuova (motion.css). */
+.bo-nav-item { position: relative; }
+.bo-nav-item.is-active { border-left-color: transparent; }
+.bo-nav-pill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px; /* sopra il bordo sinistro (trasparente) della voce */
+  width: 3px;
+  border-radius: var(--bo-radius-sm) 0 0 var(--bo-radius-sm);
+  background: var(--bo-sidebar-accent);
+  pointer-events: none;
+}
+body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
+
 .bo-sidebar-meta {
   min-height: 40px;
   display: flex;

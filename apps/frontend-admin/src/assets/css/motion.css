@@ -257,6 +257,59 @@
 @keyframes mo-modal-in  { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes mo-modal-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.6); } }
 
+/* ---------- Transizioni tra viste e tra step del wizard (View Transitions) ---------- */
+/* Pagina: la vista vecchia sfuma salendo di 6px, la nuova entra salendo di 10px.
+   Topbar, sidebar e avvisi hanno un nome proprio: restano sopra la pagina durante
+   la transizione (fissi, altrimenti la pagina catturata li coprirebbe). */
+.bo-content-inner { view-transition-name: bo-page; }
+.bo-topbar { view-transition-name: bo-topbar; }
+.bo-sidebar { view-transition-name: bo-sidebar; }
+.toast-stack { view-transition-name: bo-toasts; }
+.bo-nav-pill { view-transition-name: bo-nav-pill; }
+
+html.vt-page::view-transition-old(bo-page) {
+  animation: mo-page-out var(--motion-base) var(--ease-out) both;
+}
+html.vt-page::view-transition-new(bo-page) {
+  animation: mo-page-in var(--motion-enter) var(--ease-out) both;
+}
+::view-transition-group(bo-nav-pill) {
+  animation-duration: var(--motion-enter);
+  animation-timing-function: var(--ease-spring);
+}
+@keyframes mo-page-out { to   { opacity: 0; transform: translateY(-6px); } }
+@keyframes mo-page-in  { from { opacity: 0; transform: translateY(10px); } }
+
+/* Wizard: il corpo dello step scorre di ±30px secondo la direzione. Nel cambio
+   di pagina torna parte della pagina (senza nome: scorrerebbe per conto suo). */
+.wiz-step-body { view-transition-name: bo-wiz-step; }
+html.vt-page .wiz-step-body { view-transition-name: none; }
+
+html.vt-wiz-forward::view-transition-old(bo-wiz-step) { animation: mo-wiz-out-fwd var(--motion-base) var(--ease-out) both; }
+html.vt-wiz-forward::view-transition-new(bo-wiz-step) { animation: mo-wiz-in-fwd var(--motion-enter) var(--ease-out) both; }
+html.vt-wiz-back::view-transition-old(bo-wiz-step)    { animation: mo-wiz-out-back var(--motion-base) var(--ease-out) both; }
+html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-back var(--motion-enter) var(--ease-out) both; }
+@keyframes mo-wiz-out-fwd  { to   { opacity: 0; transform: translateX(-30px); } }
+@keyframes mo-wiz-in-fwd   { from { opacity: 0; transform: translateX(30px); } }
+@keyframes mo-wiz-out-back { to   { opacity: 0; transform: translateX(30px); } }
+@keyframes mo-wiz-in-back  { from { opacity: 0; transform: translateX(-30px); } }
+
+/* Barra degli step: il filo sotto ogni passo si riempie (scaleX) da sinistra */
+.wiz-steps-item { position: relative; }
+.wiz-steps-item::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 3px;
+  border-radius: 99px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--motion-enter) var(--ease-out);
+}
+.wiz-steps-item.is-done::after,
+.wiz-steps-item.is-current::after { transform: scaleX(1); }
+
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -288,4 +341,8 @@
   ::view-transition-new(*) {
     animation: none !important;
   }
+  /* Nessun nome di transizione: aggiornamento diretto (withViewTransition salta già) */
+  .bo-content-inner, .bo-topbar, .bo-sidebar, .toast-stack, .bo-nav-pill,
+  .wiz-step-body { view-transition-name: none; }
+  .wiz-steps-item::after { transition: none !important; }
 }

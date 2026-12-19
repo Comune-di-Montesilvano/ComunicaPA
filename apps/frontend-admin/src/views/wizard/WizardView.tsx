@@ -106,7 +106,7 @@ export function WizardView(): React.JSX.Element {
           return (
             <div
               key={n}
-              className={`col pb-2 border-bottom-2 ${
+              className={`col pb-2 border-bottom-2 wiz-steps-item ${wizStep === n ? 'is-current' : n < wizStep ? 'is-done' : ''} ${
                 wizStep === n
                   ? 'border-primary fw-bold text-primary border-bottom'
                   : clickable
@@ -154,6 +154,8 @@ export function WizardView(): React.JSX.Element {
         })}
       </div>
 
+      {/* Corpo dello step: scorre avanti/indietro al cambio di passo (motion.css bo-wiz-step) */}
+      <div className="wiz-step-body">
       {wizStep === 1 && wizSingleMode && <StepSingleRecipients />}
 
       {/* STEP 1: DETTAGLI & CANALE */}
@@ -178,6 +180,7 @@ export function WizardView(): React.JSX.Element {
       {wizStep === 6 && <StepSummary />}
 
       {wizStep === 7 && wizTestSendAllowed && <StepTestSend />}
+      </div>
     </div>
   );
 }

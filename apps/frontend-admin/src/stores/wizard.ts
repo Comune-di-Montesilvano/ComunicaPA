@@ -12,6 +12,8 @@ import { ApiAuthError, type ApiFetch } from '../api';
 import type { NavigateOpts } from '../app-context';
 import type { SignatureJobStatus } from '../components/signature/types';
 import { isChannelAlwaysLegalValue } from '../format';
+import { wizStepDirection } from '../lib/page-transition';
+import { withViewTransition } from '../lib/view-transition';
 import { notify } from '../notify';
 import type { Route } from '../routes';
 import { useWizardFlows, type WizardFlowDeps } from './wizard-flows';
@@ -112,7 +114,21 @@ function useWizardCore(deps: WizardStoreDeps) {
   const [wizGroupId, setWizGroupId] = useState<string | null>(null);
 
   // Wizard States
-  const [wizStep, setWizStep] = useState(1);
+  const [wizStep, setWizStepState] = useState(1);
+  // Passo corrente letto dai flussi asincroni (closure vecchie): aggiornato a ogni scrittura.
+  const wizStepRef = useRef(1);
+  // Senza animazione: azzeramento e caricamento bozza.
+  const setWizStepNow = (n: number): void => {
+    wizStepRef.current = n;
+    setWizStepState(n);
+  };
+  // Cambio di passo dell'operatore: il corpo dello step scorre avanti/indietro (View Transition).
+  const setWizStep = (n: number): void => {
+    const dir = wizStepDirection(wizStepRef.current, n);
+    if (!dir) return;
+    wizStepRef.current = n;
+    withViewTransition(() => setWizStepState(n), { rootClass: dir === 'forward' ? 'vt-wiz-forward' : 'vt-wiz-back' });
+  };
   const [wizSingleMode, setWizSingleMode] = useState(false);
   const [wizName, setWizName] = useState('');
   const [wizDesc, setWizDesc] = useState('');
@@ -420,7 +436,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     wizSavedAfterLeavingRef.current = null;
     setWizCampaignId(null);
     if (!opts.keepLoadingDraft) setWizLoadingDraft(null);
-    setWizStep(1);
+    setWizStepNow(1);
     setWizSingleMode(false);
     setWizName('');
     setWizDesc('');
@@ -720,7 +736,7 @@ function useWizardCore(deps: WizardStoreDeps) {
 
     // Nello stesso blocco del parse (o dell'assenza del CSV): evita di montare
     // uno step6 con wizValidRows ancora vuoto.
-    setWizStep(initialStep);
+    setWizStepNow(initialStep);
   };
 
   // Caricatore della bozza (/campagne/:id/bozza), chiamato dall'effetto della

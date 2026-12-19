@@ -15,6 +15,8 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
 }): React.JSX.Element {
   const { linkProps, navigate, view, role, brandLogoUrl, config, sendIunLookup, backendStatus, appVersion, wizard } = useApp();
   const { wizSingleMode } = wizard;
+  // Pillola della voce attiva: una sola nel menu (view-transition-name unico), scivola sulla voce nuova.
+  const pill = <span className="bo-nav-pill" aria-hidden="true" />;
   return (
     <aside className="bo-sidebar">
       <a className="bo-sidebar-brand" style={{ cursor: 'pointer', color: 'inherit', textDecoration: 'none' }} {...linkProps({ view: 'dashboard' })}>
@@ -39,6 +41,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <LineChartIcon />
           <span>Dashboard</span>
+          {view === 'dashboard' && pill}
         </a>
         <a
           className={`bo-nav-item ${view === 'invio-massivo-wizard' && wizSingleMode ? 'is-active' : ''}`}
@@ -46,6 +49,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <Send />
           <span>Invio Manuale</span>
+          {view === 'invio-massivo-wizard' && wizSingleMode && pill}
         </a>
         <a
           className={`bo-nav-item ${view === 'invio-massivo-wizard' && !wizSingleMode ? 'is-active' : ''}`}
@@ -53,6 +57,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <Mails />
           <span>Invio Massivo</span>
+          {view === 'invio-massivo-wizard' && !wizSingleMode && pill}
         </a>
         <a
           className={`bo-nav-item ${(view === 'invio-massivo' || view === 'campaign-detail') ? 'is-active' : ''}`}
@@ -60,6 +65,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <List />
           <span>Lista Campagne</span>
+          {(view === 'invio-massivo' || view === 'campaign-detail') && pill}
         </a>
         <a
           className={`bo-nav-item ${view === 'notifiche-ricerca' ? 'is-active' : ''}`}
@@ -67,6 +73,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <Search />
           <span>Ricerca Notifiche</span>
+          {view === 'notifiche-ricerca' && pill}
         </a>
         {sendIunLookup === 'yes' && (
           <a
@@ -75,6 +82,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
           >
             <FileSearch />
             <span>Ricerca IUN SEND</span>
+            {view === 'ricerca-iun-send' && pill}
           </a>
         )}
 
@@ -85,6 +93,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <PieChartIcon />
           <span>Statistiche</span>
+          {view === 'statistiche' && pill}
         </a>
         <a
           className={`bo-nav-item ${view === 'cerca-domicilio' ? 'is-active' : ''}`}
@@ -92,6 +101,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <MapPin />
           <span>Verifica Anagrafica</span>
+          {view === 'cerca-domicilio' && pill}
         </a>
         <a
           className={`bo-nav-item ${view === 'verifica-domicili' ? 'is-active' : ''}`}
@@ -99,6 +109,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <UserCheck />
           <span>Verifica Domicili Digitali</span>
+          {view === 'verifica-domicili' && pill}
         </a>
         <a
           className={`bo-nav-item ${view === 'template-dashboard' ? 'is-active' : ''}`}
@@ -106,6 +117,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <FileText />
           <span>Template</span>
+          {view === 'template-dashboard' && pill}
         </a>
         <a
           className={`bo-nav-item ${view === 'arricchimento' ? 'is-active' : ''}`}
@@ -113,6 +125,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <Sparkles />
           <span>Arricchimento Tracciati</span>
+          {view === 'arricchimento' && pill}
         </a>
 
         <div className="bo-nav-section-title">Sistema</div>
@@ -124,6 +137,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
           >
             <SlidersHorizontal />
             <span>Impostazioni</span>
+            {view === 'impostazioni' && pill}
           </a>
         )}
         <a
@@ -132,6 +146,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <History />
           <span>Registro Attività</span>
+          {view === 'audit-logs' && pill}
         </a>
         <a
           className={`bo-nav-item ${view === 'guida' ? 'is-active' : ''}`}
@@ -139,6 +154,7 @@ export function Sidebar({ lastSettingsTab, onNavigate }: {
         >
           <HelpCircle />
           <span>Guida</span>
+          {view === 'guida' && pill}
         </a>
       </nav>
 

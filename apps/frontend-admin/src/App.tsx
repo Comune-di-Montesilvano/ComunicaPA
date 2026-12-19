@@ -7,6 +7,8 @@ import { HelpCircle, Loader2, AlertTriangle, User, Building2, Lock, RefreshCw } 
 
 import { ADMIN_ONLY_VIEWS, documentTitle, isCanonicalPath, isPlainClick, pathToRoute, routeKey, routeToPath, settingsTabOf, type Route, type SettingsTab, type View } from './routes';
 import { browserHistory, resolveNavigation, type NavContext, type NavIntent, type NavOrigin, type Tri } from './navigation';
+import { shouldAnimateRoute } from './lib/page-transition';
+import { withViewTransition } from './lib/view-transition';
 import { GuidaView } from './views/GuidaView';
 import { AuditLogsView } from './views/AuditLogsView';
 import { CercaDomicilioView } from './views/CercaDomicilioView';
@@ -492,7 +494,8 @@ export function App(): React.JSX.Element {
       lastPush: lastPushRef.current,
     });
     const next = decision.route;
-    const prevKey = routeKey(routeRef.current);
+    const prev = routeRef.current;
+    const prevKey = routeKey(prev);
     if (!opts.keepEpoch && (routeKey(next) !== prevKey || decision.resetWizard || decision.resetViewState)) navEpoch.current++;
     routeRef.current = next;
     const history = browserHistory();
@@ -509,17 +512,23 @@ export function App(): React.JSX.Element {
       const cur = history.current();
       if (cur.pathname + cur.hash !== path) history.replace(path);
     }
-    if (decision.resetWizard) {
-      wizard.resetWizard();
-      if (next.view === 'invio-massivo-wizard' && 'wizardMode' in next && next.wizardMode === 'singolo') setWizSingleMode(true);
-    }
-    // Reset di stato d'ingresso: solo entrando da un'azione, mai con Indietro/Avanti.
-    if (decision.resetViewState) {
-      if (next.view === 'audit-logs') memory.audit.reset();
-      else if (next.view === 'cerca-domicilio') memory.cercaDomicilio.reset();
-    }
-    if (decision.scrollTop) window.scrollTo(0, 0);
-    setRoute(next);
+    // Ref, epoca e cronologia restano sincroni (sopra); lo stato della vista
+    // cambia dentro la View Transition, che il browser esegue al frame dopo.
+    const apply = (): void => {
+      if (decision.resetWizard) {
+        wizard.resetWizard();
+        if (next.view === 'invio-massivo-wizard' && 'wizardMode' in next && next.wizardMode === 'singolo') setWizSingleMode(true);
+      }
+      // Reset di stato d'ingresso: solo entrando da un'azione, mai con Indietro/Avanti.
+      if (decision.resetViewState) {
+        if (next.view === 'audit-logs') memory.audit.reset();
+        else if (next.view === 'cerca-domicilio') memory.cercaDomicilio.reset();
+      }
+      if (decision.scrollTop) window.scrollTo(0, 0);
+      setRoute(next);
+    };
+    if (shouldAnimateRoute(prev, next, origin)) withViewTransition(apply, { rootClass: 'vt-page' });
+    else apply();
     if (origin === 'click' && routeKey(next) === prevKey) setSameRouteClick(n => n + 1);
     // Clic su un link alla campagna già aperta: la route non cambia, quindi
     // l'effetto del dettaglio non riparte; si aggiornano i dati (stessa
@@ -563,9 +572,11 @@ export function App(): React.JSX.Element {
       // replace con la forma canonica, senza nuova voce.
       if (!isCanonicalPath(cur.pathname, cur.hash)) history.replace(routeToPath(next));
       if (routeKey(next) === routeKey(routeRef.current)) return;
+      const prev = routeRef.current;
       routeRef.current = next;
       navEpoch.current++;
-      setRoute(next);
+      if (shouldAnimateRoute(prev, next, 'pop')) withViewTransition(() => setRoute(next), { rootClass: 'vt-page' });
+      else setRoute(next);
     });
   }, []);
 
