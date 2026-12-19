@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  THEME_STORAGE_KEY, applyTheme, readThemeMode, resolveTheme, saveThemeMode,
+  THEME_STORAGE_KEY, applyTheme, inkRadius, readThemeMode, resolveTheme, saveThemeMode,
 } from '../src/lib/theme';
 
 function memoryStorage(initial?: string) {
@@ -61,6 +61,21 @@ describe('resolveTheme', () => {
     expect(resolveTheme('auto', false)).toBe('light');
     expect(resolveTheme('light', true)).toBe('light');
     expect(resolveTheme('dark', false)).toBe('dark');
+  });
+});
+
+describe('inkRadius (macchia d\'inchiostro fino all\'angolo più lontano)', () => {
+  it('da un angolo copre la diagonale', () => {
+    expect(inkRadius(0, 0, 1000, 800)).toBeCloseTo(Math.hypot(1000, 800));
+    expect(inkRadius(1000, 800, 1000, 800)).toBeCloseTo(Math.hypot(1000, 800));
+  });
+
+  it('dal centro: metà diagonale', () => {
+    expect(inkRadius(500, 400, 1000, 800)).toBeCloseTo(Math.hypot(500, 400));
+  });
+
+  it('icona in alto a destra: angolo in basso a sinistra', () => {
+    expect(inkRadius(900, 50, 1000, 800)).toBeCloseTo(Math.hypot(900, 750));
   });
 });
 

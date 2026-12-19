@@ -56,6 +56,22 @@ export function applyTheme(theme: EffectiveTheme, root?: HTMLElement): void {
   el.style.colorScheme = theme;
 }
 
+/** Raggio della macchia d'inchiostro: distanza dal punto (x, y) all'angolo più lontano della finestra. */
+export function inkRadius(x: number, y: number, width: number, height: number): number {
+  return Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
+}
+
+/** Punto da cui si allarga il tema nuovo (coordinate della finestra). */
+export interface InkOrigin { x: number; y: number }
+
+function setInkOrigin(origin: InkOrigin): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const s = document.documentElement.style;
+  s.setProperty('--vt-x', `${origin.x}px`);
+  s.setProperty('--vt-y', `${origin.y}px`);
+  s.setProperty('--vt-r', `${inkRadius(origin.x, origin.y, window.innerWidth, window.innerHeight)}px`);
+}
+
 function darkQuery(): MediaQueryList | null {
   try {
     return typeof window === 'undefined' || typeof window.matchMedia !== 'function'
@@ -72,7 +88,11 @@ function darkQuery(): MediaQueryList | null {
  * sistema dal vivo. Il tema su <html> lo applicano solo il cambio di preferenza e il
  * cambio del sistema (non un effetto sul render: arriverebbe prima della transizione).
  */
-export function useTheme(): { mode: ThemeMode; theme: EffectiveTheme; setMode: (m: ThemeMode) => void } {
+export function useTheme(): {
+  mode: ThemeMode;
+  theme: EffectiveTheme;
+  setMode: (m: ThemeMode, origin?: InkOrigin) => void;
+} {
   const [mode, setModeState] = useState<ThemeMode>(() => readThemeMode());
   const [systemDark, setSystemDark] = useState<boolean>(() => darkQuery()?.matches ?? false);
   const modeRef = useRef(mode);
@@ -90,12 +110,20 @@ export function useTheme(): { mode: ThemeMode; theme: EffectiveTheme; setMode: (
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const setMode = useCallback((m: ThemeMode): void => {
+  const setMode = useCallback((m: ThemeMode, origin?: InkOrigin): void => {
     modeRef.current = m;
     saveThemeMode(m);
     setModeState(m);
     const next = resolveTheme(m, darkQuery()?.matches ?? false);
-    withViewTransition(() => applyTheme(next));
+    // Stesso tema effettivo (es. Automatico con sistema scuro → Scuro): niente transizione.
+    if (typeof document !== 'undefined' && document.documentElement.dataset.theme === next) {
+      applyTheme(next);
+      return;
+    }
+    // Con un punto d'origine il tema nuovo si allarga da lì come una macchia d'inchiostro
+    // (motion.css, html.vt-theme); senza, la dissolvenza standard.
+    if (origin) setInkOrigin(origin);
+    withViewTransition(() => applyTheme(next), origin ? { rootClass: 'vt-theme' } : {});
   }, []);
 
   return { mode, theme: resolveTheme(mode, systemDark), setMode };

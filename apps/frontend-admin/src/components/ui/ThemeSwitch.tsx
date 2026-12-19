@@ -4,7 +4,14 @@
 // Nella topbar e nella pagina di login.
 import React, { useRef, useState } from 'react';
 import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
-import { useTheme, type ThemeMode } from '../../lib/theme';
+import { useTheme, type InkOrigin, type ThemeMode } from '../../lib/theme';
+
+/** Centro dell'elemento: origine del cambio tema da tastiera. */
+function centerOf(el: Element | null | undefined): InkOrigin | undefined {
+  if (!el) return undefined;
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
 
 const OPTIONS: ReadonlyArray<{ mode: ThemeMode; label: string; Icon: LucideIcon }> = [
   { mode: 'auto', label: 'Automatico (come il computer)', Icon: Monitor },
@@ -25,7 +32,7 @@ export function ThemeSwitch(): React.JSX.Element {
     if (!step) return;
     e.preventDefault();
     const next = (index + step + OPTIONS.length) % OPTIONS.length;
-    setMode(OPTIONS[next].mode);
+    setMode(OPTIONS[next].mode, centerOf(refs.current[next]));
     refs.current[next]?.focus();
   };
 
@@ -52,7 +59,11 @@ export function ThemeSwitch(): React.JSX.Element {
             tabIndex={active ? 0 : -1}
             className={`bo-theme-switch-option${active ? ' is-active' : ''}`}
             onPointerDown={() => { if (i !== activeIndex) setLean(i > activeIndex ? 'right' : 'left'); }}
-            onClick={() => { if (!active) setMode(m); }}
+            onClick={(e) => {
+              if (active) return;
+              // Clic col puntatore: dal punto premuto; clic da tastiera (detail 0): dal centro dell'icona
+              setMode(m, e.detail > 0 ? { x: e.clientX, y: e.clientY } : centerOf(e.currentTarget));
+            }}
             onKeyDown={(e) => onKeyDown(e, i)}
           >
             <Icon size={15} aria-hidden="true" />
