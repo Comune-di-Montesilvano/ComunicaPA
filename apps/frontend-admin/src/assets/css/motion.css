@@ -566,6 +566,113 @@ input.list-search:focus-within { transform: scale(1.012); }
 .wiz-navbar .btn[class*="btn-outline"]:hover,
 .set-savebar .btn[class*="btn-outline"]:hover { background-color: var(--bs-btn-hover-bg); }
 
+/* ---------- Caselle di spunta (non gli interruttori) ---------- */
+/* Quadrato arrotondato nei colori del Comune; spuntata: fondo pieno e segno bianco che
+   "scatta" (background-size con molla). Indeterminata: trattino. */
+input[type="checkbox"]:not(.form-switch *) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  vertical-align: -.2em;
+  border: 1.5px solid #8A97A8;
+  border-radius: .3rem;
+  background-color: #fff;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0 0;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    background-size var(--motion-base) var(--ease-spring),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+input[type="checkbox"]:not(.form-switch *):hover:not(:disabled) { border-color: var(--brand-primary, #0066cc); box-shadow: 0 0 0 3px rgba(0, 102, 204, .12); }
+input[type="checkbox"]:not(.form-switch *):checked,
+input[type="checkbox"]:not(.form-switch *):indeterminate {
+  border-color: var(--brand-primary, #0066cc);
+  background-color: var(--brand-primary, #0066cc);
+  background-size: 78% 78%;
+}
+input[type="checkbox"]:not(.form-switch *):checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:not(.form-switch *):indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:not(.form-switch *):active:not(:disabled) { transform: scale(.9); }
+input[type="checkbox"]:not(.form-switch *):focus-visible { outline: 2px solid var(--brand-primary, #0066cc); outline-offset: 2px; }
+input[type="checkbox"]:not(.form-switch *):disabled { opacity: .5; cursor: default; }
+/* Etichette: un po' d'aria tra casella e testo */
+.form-check:has(> input[type="checkbox"]) { display: flex; align-items: flex-start; gap: .55rem; }
+.form-check:has(> input[type="checkbox"]) > input[type="checkbox"] { margin-top: .15em; }
+@media (forced-colors: active) {
+  /* Colori di sistema: torna la casella nativa, sempre leggibile */
+  input[type="checkbox"]:not(.form-switch *) { appearance: auto; -webkit-appearance: auto; background-image: none; }
+}
+
+/* ---------- Select ---------- */
+/* Chiusa: stessa resa dei campi di testo, freccia sottile disegnata da noi (non quella
+   del sistema). I !important battono background:#fff !important di no-bootstrap-compat. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.25rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%235B6675' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right .7rem center !important;
+  background-size: 14px 14px !important;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+}
+select:not([multiple]):not([size]):hover:not(:disabled) { border-color: var(--bo-accent, #0066cc) !important; }
+select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
+
+/* Aperta: dove il browser lo consente (select personalizzabile, Chrome/Edge recenti) la
+   tendina è nostra: angoli, ombra, voce evidenziata, ingresso con scala dall'alto.
+   Altrove resta la tendina di sistema. */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+  select:not([multiple]):not([size]) { display: flex !important; align-items: center; }
+  select:not([multiple]):not([size])::picker-icon { display: none; }
+  select:not([multiple]):not([size])::picker(select) {
+    border: 1px solid var(--bo-border, #e2e7ee);
+    border-radius: var(--bo-radius-sm, .375rem);
+    padding: 4px;
+    margin-top: 4px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .08);
+    max-height: min(320px, 60vh);
+    transform-origin: top center;
+    opacity: 0;
+    scale: .96;
+    transition: opacity var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out),
+      overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete;
+  }
+  select:not([multiple]):not([size]):open::picker(select) { opacity: 1; scale: 1; }
+  @starting-style {
+    select:not([multiple]):not([size]):open::picker(select) { opacity: 0; scale: .96; }
+  }
+  select:not([multiple]):not([size]) option {
+    padding: .45rem .65rem;
+    border-radius: calc(var(--bo-radius-sm, .375rem) - 2px);
+    font-size: .9rem;
+    cursor: pointer;
+  }
+  select:not([multiple]):not([size]) option:hover,
+  select:not([multiple]):not([size]) option:focus-visible { background: rgba(0, 102, 204, .08); outline: none; }
+  select:not([multiple]):not([size]) option:checked { background: rgba(0, 102, 204, .12); color: var(--brand-primary, #0066cc); font-weight: 600; }
+  select:not([multiple]):not([size]) option::checkmark { display: none; }
+  select:not([multiple]):not([size]) option:disabled { color: #9aa5b4; cursor: default; }
+}
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) { appearance: auto; -webkit-appearance: auto; background-image: none !important; }
+}
+
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
