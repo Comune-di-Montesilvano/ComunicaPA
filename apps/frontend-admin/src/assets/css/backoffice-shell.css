@@ -300,6 +300,11 @@ body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
   .bo-topbar-product { display: none; }
 }
 
+/* Schermi stretti (360 px): con il selettore del tema Logout resta solo icona */
+@media (max-width: 479px) {
+  .bo-topbar-logout-label { display: none; }
+}
+
 /* Selettore del tema (Automatico/Chiaro/Scuro): pillola segmentata. La scelta attiva
    è un pomello unico che scivola sotto le icone come gli interruttori (motion.css
    «Interruttori»): molla 360 ms; mentre si preme un'altra icona si allunga verso di

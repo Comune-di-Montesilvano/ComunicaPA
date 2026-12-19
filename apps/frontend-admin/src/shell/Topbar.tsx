@@ -73,8 +73,10 @@ export function Topbar({ sidebarOpen, onToggleSidebar }: {
         <button
           onClick={() => handleLogout('voluntary')}
           className="btn btn-outline-danger btn-sm border-0 px-2"
+          aria-label="Logout"
+          title="Logout"
         >
-          <LogOut /> Logout
+          <LogOut aria-hidden="true" /> <span className="bo-topbar-logout-label">Logout</span>
         </button>
       </div>
     </header>
