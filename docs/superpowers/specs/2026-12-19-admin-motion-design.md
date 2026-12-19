@@ -160,6 +160,13 @@ Sono mie scelte, non dell'utente:
 7. **Una sola PR e un solo rilascio**, con task in ordine: base, poi conferme, poi avvisi, poi il resto. Alla fine il controllo "zero `confirm(`/`alert(`" deve passare. Dagli store `notify.*` si chiama senza contesto di bottone (vedi tabella).
 8. **Guida.** `check-guida.mjs` controlla solo i titoli citati, quelli ripetuti e l'HTML. Si aggiunge testo senza rinominare titoli esistenti.
 
+## Modifica dopo la prova in dev (utente, 2026-12-19)
+
+"No non mi piace, deve aprirsi nel punto del clic, e non a tutto schermo (ora neanche si scrolla)". Il pannello laterale è sostituito:
+- dettaglio notifica = finestra centrata della larghezza di prima, altezza massima ~90vh, corpo con scroll interno;
+- tutte le finestre `ModalShell` si aprono crescendo dal punto del clic (scala .6 → 1 più dissolvenza, `--ease-spring`) e si chiudono rimpicciolendosi verso lo stesso punto;
+- se la finestra è aperta da tastiera, l'animazione parte dal centro.
+
 ## Lasciato a chi implementa
 
 - Come gli store espongono le conferme e gli esiti alle viste (prop, stato nello store, callback).
