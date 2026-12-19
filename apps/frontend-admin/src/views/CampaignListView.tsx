@@ -112,10 +112,6 @@ const aggregateCampaignGroups = (source: Campaign[]): Campaign[] => {
   return [...ungrouped, ...aggregates].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 };
 
-// Riga di una coppia (campagna e sua prova): fondo tinto; il testo tenue passa a
-// ink-3-tint, che regge 4.5:1 anche sulla tinta (ink-3 era 4.2:1).
-const PAIR_ROW_STYLE = { backgroundColor: 'var(--bo-tint-soft)', '--text-muted': 'var(--bo-ink-3-tint)' } as React.CSSProperties;
-
 export function CampaignListView() {
   const { role, username, apiFetch, navigate, captureEpoch, wizard, detail, campaignsStore, memory } = useApp();
   const { campaigns, loadingCampaigns, dashboardError, fetchCampaigns } = campaignsStore;
@@ -477,7 +473,7 @@ export function CampaignListView() {
                     {paginated.map((c, rowIdx) => {
                       const isParentOfPair = !c.isTest && grouped.some(x => x.isTest && x.parentCampaignId === c.id);
                       const isChildOfPair = c.isTest && !!c.parentCampaignId && grouped.some(x => x.id === c.parentCampaignId);
-                      const pairStyle: React.CSSProperties = (isParentOfPair || isChildOfPair) ? PAIR_ROW_STYLE : {};
+                      const rowClass = [(isParentOfPair || isChildOfPair) && 'bo-pair-row', highlightCampaignId === c.id && 'highlight-row'].filter(Boolean).join(' ') || undefined;
                       const pairBorderLeft = (isParentOfPair || isChildOfPair) ? '3px solid var(--bo-primary)' : undefined;
                       const cellStyle: React.CSSProperties = {
                         borderBottom: isParentOfPair ? 'none' : undefined,
@@ -486,7 +482,7 @@ export function CampaignListView() {
 
                       if (isChildOfPair) {
                         return (
-                          <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle, ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
+                          <tr key={c.id} data-campaign-id={c.id} className={rowClass} style={{ cursor: 'pointer', ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                             <td
                               colSpan={6}
                               className="text-primary"
@@ -502,7 +498,7 @@ export function CampaignListView() {
                       }
 
                       return (
-                        <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle, ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
+                        <tr key={c.id} data-campaign-id={c.id} className={rowClass} style={{ cursor: 'pointer', ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                           <td className="fw-bold text-primary" style={{ ...cellStyle, borderLeft: pairBorderLeft }}>
                             {isParentOfPair && <span title="Collegata a una campagna di prova"><Link className="text-primary me-2" /></span>}
                             {c.name}

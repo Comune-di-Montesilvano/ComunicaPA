@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TransitionEnv } from '../src/lib/view-transition';
 import {
-  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, readThemeMode, resolveTheme, saveThemeMode, themeOf,
+  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, readThemeMode, resolveTheme, saveThemeMode, subscribeTheme, themeOf,
 } from '../src/lib/theme';
 
 function memoryStorage(initial?: string) {
@@ -101,6 +101,35 @@ describe('themeOf (tema effettivo letto dalla pagina)', () => {
     root.dataset.theme = 'blue';
     expect(themeOf(root as unknown as HTMLElement)).toBe('light');
     expect(themeOf(null)).toBe('light');
+  });
+});
+
+describe('subscribeTheme (store esterno di useEffectiveTheme)', () => {
+  it('osserva solo data-theme sulla radice, avvisa a ogni cambio e si disiscrive', () => {
+    const root = fakeRoot();
+    const seen: { target?: unknown; options?: MutationObserverInit; disconnected: boolean; fire?: () => void } = { disconnected: false };
+    class FakeObserver {
+      constructor(cb: () => void) { seen.fire = cb; }
+      observe(target: Node, options: MutationObserverInit) { seen.target = target; seen.options = options; }
+      disconnect() { seen.disconnected = true; }
+    }
+    const themes: string[] = [];
+    const el = root as unknown as HTMLElement;
+    const unsubscribe = subscribeTheme(() => themes.push(themeOf(el)), el, FakeObserver);
+    expect(seen.target).toBe(root);
+    expect(seen.options).toEqual({ attributes: true, attributeFilter: ['data-theme'] });
+    applyTheme('dark', el);
+    seen.fire?.();
+    applyTheme('light', el);
+    seen.fire?.();
+    expect(themes).toEqual(['dark', 'light']);
+    unsubscribe();
+    expect(seen.disconnected).toBe(true);
+  });
+
+  it('senza radice o MutationObserver: nessun errore, disiscrizione vuota', () => {
+    expect(() => subscribeTheme(() => {}, null)()).not.toThrow();
+    expect(() => subscribeTheme(() => {}, fakeRoot() as unknown as HTMLElement, undefined)()).not.toThrow();
   });
 });
 

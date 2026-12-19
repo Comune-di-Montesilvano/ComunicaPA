@@ -19,6 +19,13 @@ import { useEffectiveTheme } from '../lib/theme';
  * `config.reloadTemplates()` dopo salva/duplica/elimina) e modulo di modifica,
  * il cui stato vive in `memory.template`.
  */
+// Metà anteprima dell'editor App IO = ciò che vede il cittadino: sempre chiara
+// (l'editor segue il tema, vedi data-color-mode sul contenitore).
+const CITIZEN_PREVIEW_OPTIONS = {
+  className: 'bo-citizen-preview',
+  wrapperElement: { 'data-color-mode': 'light', 'data-theme': 'light' },
+} as const;
+
 export function TemplateView() {
   const { apiFetch, config, memory } = useApp();
   const theme = useEffectiveTheme();
@@ -300,16 +307,11 @@ export function TemplateView() {
                 const isFirstOfPair = isPaired && t.type === 'MAIL';
                 const isSecondOfPair = isPaired && t.type === 'APP_IO';
 
-                // Coppia Mail/PEC + App IO: fondo tinto; testo tenue in ink-3-tint (4.5:1 sulla tinta).
-                const rowStyle = (isPaired ? {
-                  backgroundColor: 'var(--bo-tint-soft)',
-                  '--text-muted': 'var(--bo-ink-3-tint)',
-                } : {}) as React.CSSProperties;
 
                 const borderLeftStyle = isPaired ? '3px solid var(--bo-primary)' : undefined;
 
                 return (
-                  <tr key={t.id} style={rowStyle}>
+                  <tr key={t.id} className={isPaired ? 'bo-pair-row' : undefined}>
                     <td style={{
                       borderLeft: borderLeftStyle,
                       borderBottom: isFirstOfPair ? 'none' : undefined,
@@ -561,6 +563,7 @@ export function TemplateView() {
                 value={editingTemplate.bodyMarkdown || ''}
                 onChange={(v) => setEditingTemplate({ ...editingTemplate, bodyMarkdown: v || '' })}
                 height={300}
+                previewOptions={CITIZEN_PREVIEW_OPTIONS}
               />
               <div className="form-text small text-muted">
                 Sintassi supportata: grassetto, corsivo, elenchi, link. Vedi la guida ufficiale App IO al markdown.

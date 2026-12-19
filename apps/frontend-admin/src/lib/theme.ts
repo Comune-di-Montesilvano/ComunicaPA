@@ -3,7 +3,7 @@
 // Scuro. Il tema effettivo va su <html> come data-theme + color-scheme.
 // Prima del primo paint lo applica public/theme-init.js, che duplica a mano
 // readThemeMode/resolveTheme: se cambi la logica qui, cambiala anche lì.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { browserTransitionEnv, withViewTransition, type TransitionEnv } from './view-transition';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
@@ -183,21 +183,34 @@ export function themeOf(el: HTMLElement | null | undefined): EffectiveTheme {
   return el?.dataset.theme === 'dark' ? 'dark' : 'light';
 }
 
+type ThemeObserver = { observe(target: Node, options: MutationObserverInit): void; disconnect(): void };
+type ThemeObserverCtor = new (callback: () => void) => ThemeObserver;
+
+/**
+ * Avvisa a ogni cambio di data-theme sulla radice; restituisce la disiscrizione.
+ * Senza radice o MutationObserver (test, SSR): nessun avviso.
+ */
+export function subscribeTheme(
+  onChange: () => void,
+  root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement,
+  Observer: ThemeObserverCtor | undefined = typeof MutationObserver === 'undefined' ? undefined : MutationObserver,
+): () => void {
+  if (!root || !Observer) return () => {};
+  const mo = new Observer(onChange);
+  mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  return () => mo.disconnect();
+}
+
+const subscribePageTheme = (onChange: () => void): (() => void) => subscribeTheme(onChange);
+const readPageTheme = (): EffectiveTheme => themeOf(typeof document === 'undefined' ? null : document.documentElement);
+
 /**
  * Tema effettivo della pagina per chi deve solo seguirlo (data-color-mode di
- * MDEditor): legge data-theme da <html> e lo osserva, così segue il selettore
- * della topbar e il sistema senza un secondo stato della preferenza.
+ * MDEditor): legge data-theme da <html> come store esterno, così segue il
+ * selettore della topbar e il sistema senza un secondo stato della preferenza.
+ * useSyncExternalStore aggiorna in modo sincrono: l'editor ha già il tema nuovo
+ * quando la transizione fotografa la pagina (niente lampo nella macchia).
  */
 export function useEffectiveTheme(): EffectiveTheme {
-  const root = typeof document === 'undefined' ? null : document.documentElement;
-  const [theme, setTheme] = useState<EffectiveTheme>(() => themeOf(root));
-  useEffect(() => {
-    if (!root || typeof MutationObserver === 'undefined') return;
-    const sync = (): void => setTheme(themeOf(root));
-    const mo = new MutationObserver(sync);
-    mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    sync();
-    return () => mo.disconnect();
-  }, [root]);
-  return theme;
+  return useSyncExternalStore(subscribePageTheme, readPageTheme, () => 'light');
 }

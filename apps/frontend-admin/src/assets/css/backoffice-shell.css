@@ -1771,6 +1771,26 @@ body:has(.mshell) .litepicker { --lp-bg-color: var(--bo-elev-4); }
   --color-accent-fg: var(--bo-link);
 }
 
+/* Editor App IO in scuro: la metà anteprima (ciò che vede il cittadino) è un
+   foglio chiaro che riempie il riquadro, con un margine del tema attorno. */
+[data-theme="dark"] .w-md-editor-preview > .bo-citizen-preview {
+  min-height: 100%;
+  padding: 8px 12px;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+/* Riga di una coppia (campagna e sua prova, template Mail/PEC e gemello App IO):
+   fondo tinto; il testo tenue passa a ink-3-tint, 4.5:1 anche sulla tinta. */
+tr.bo-pair-row {
+  background-color: var(--bo-tint-soft);
+  --text-muted: var(--bo-ink-3-tint);
+}
+
+/* Legende dei grafici recharts: testo dai ruoli (recharts lo colora come la
+   serie, sotto 4.5:1), il quadratino resta del colore della serie. */
+.recharts-legend-item-text { color: var(--bo-ink-2) !important; }
+
 /* Guida operatori (vista Guida, Markdown di public/guida/guida.md) */
 .bo-guida .wmde-markdown {
   font-family: inherit;

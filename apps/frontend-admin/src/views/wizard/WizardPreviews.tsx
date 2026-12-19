@@ -251,7 +251,7 @@ export function WizAttachmentInlinePreview({
         // Altezza in proporzione A4 (1:1.414) invece di un valore fisso: si
         // adatta alla larghezza reale della colonna invece di un'altezza
         // arbitraria scollegata dalla larghezza disponibile.
-        <embed type="application/pdf" src={objectUrl} className="bo-citizen-preview" data-theme="light" style={{ width: '100%', aspectRatio: '1 / 1.414', border: '1px solid var(--bo-border)', borderRadius: '4px' }} />
+        <embed type="application/pdf" src={objectUrl} style={{ width: '100%', aspectRatio: '1 / 1.414', border: '1px solid var(--bo-border)', borderRadius: '4px' }} />
       )}
       {!loading && !error && objectUrl && (
         <a href={objectUrl} download={filename} className="btn btn-sm btn-outline-secondary mt-2">

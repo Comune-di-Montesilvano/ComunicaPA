@@ -2612,7 +2612,8 @@ export function CampaignDetailView(): React.JSX.Element {
                     <div className="mb-3">
                       <label className="text-muted small fw-semibold block">Testo Messaggio</label>
                       <div
-                        className="p-2 bg-light border rounded small"
+                        className="p-2 bg-white border rounded small bo-citizen-preview"
+                        data-theme="light"
                         style={{ whiteSpace: 'pre-wrap', maxHeight: '180px', overflowY: 'auto' }}
                         dangerouslySetInnerHTML={{ __html: campaign.channelConfig['body'] }}
                       />
