@@ -560,6 +560,17 @@ input.list-search:focus-within { transform: scale(1.012); }
   padding: .75rem 0;
   pointer-events: none;
 }
+/* Disattivati nei bottoni flottanti: pieni e opachi (l'opacità di .btn:disabled lascerebbe
+   vedere il contenuto sotto), grigi per dire che non sono disponibili */
+.wiz-navbar .btn:disabled,
+.set-savebar .btn:disabled {
+  opacity: 1;
+  background-color: #EEF1F5 !important;
+  border-color: #D5DAE3 !important;
+  color: #7A8796 !important;
+  box-shadow: 0 2px 8px rgba(23, 50, 77, .10);
+}
+
 /* Solo i bottoni ricevono il clic e fluttuano: ombra e fondo pieno anche per gli outline */
 .wiz-navbar .btn,
 .set-savebar .btn {
