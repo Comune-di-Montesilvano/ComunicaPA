@@ -49,6 +49,10 @@ export function App(): React.JSX.Element {
   const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null);
   useRubberBand(pageEl, { page: true });
   const [username, setUsername] = useState<string | null>(localStorage.getItem('comunicapa_username'));
+  // Utente corrente letto al momento della chiamata (callback passate agli store, es.
+  // onCampaignNotAccessible): mai quello catturato dal render che le ha create.
+  const usernameRef = useRef(username);
+  useLayoutEffect(() => { usernameRef.current = username; }, [username]);
   const [displayName, setDisplayName] = useState<string | null>(localStorage.getItem('comunicapa_display_name'));
   const [role, setRole] = useState<string | null>(localStorage.getItem('comunicapa_role'));
   const [canUsePostal, setCanUsePostal] = useState<boolean>(localStorage.getItem('comunicapa_can_use_postal') === 'true');
@@ -103,7 +107,8 @@ export function App(): React.JSX.Element {
     patchCampaign,
     onCampaignNotAccessible: (id) => {
       const st = browserStorage();
-      if (st && username) dropRecent(st, username, id);
+      const user = usernameRef.current;
+      if (st && user) dropRecent(st, user, id);
     },
   });
   const {
