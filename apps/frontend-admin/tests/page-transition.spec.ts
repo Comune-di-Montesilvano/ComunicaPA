@@ -44,11 +44,25 @@ describe('shouldAnimateRoute', () => {
       { view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' },
       'click',
     )).toBe(true);
+  });
+
+  it('primo salvataggio della bozza (nuovo -> /bozza, stesso wizard): niente transizione di pagina', () => {
     expect(shouldAnimateRoute(
       { view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' },
       { view: 'invio-massivo-wizard', draftId: 'd1' },
       'auto',
-    )).toBe(true);
+    )).toBe(false);
+    // Invio manuale salvato come bozza: indirizzo riscritto con keepEpoch, stessa schermata.
+    expect(shouldAnimateRoute(
+      { view: 'invio-massivo-wizard', draftId: null, wizardMode: 'singolo' },
+      { view: 'invio-massivo-wizard', draftId: 'd1' },
+      'auto',
+      { keepEpoch: true },
+    )).toBe(false);
+  });
+
+  it('keepEpoch: riscrittura dell\'indirizzo sulla stessa schermata, mai', () => {
+    expect(shouldAnimateRoute(dash, list, 'auto', { keepEpoch: true })).toBe(false);
   });
 });
 

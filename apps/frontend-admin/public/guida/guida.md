@@ -82,7 +82,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP.
 7. **Anteprima e Invio**: controlla l'anteprima destinatario per destinatario. Per Email, PEC e App IO puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo, per controllare che il testo si legga bene. Per la Postalizzazione la prova c'è solo se sono attivi App IO o il controllo INAD, e **non spedisce mai la raccomandata**: arriva solo su App IO o via PEC, se il Codice Fiscale di prova ha un domicilio digitale su INAD. Per SEND l'invio di prova non c'è: ogni invio ha un costo e il contenuto è l'allegato, che controlli nell'anteprima.
 
-In ogni passo i bottoni **Indietro**, **Avanti** (e, all'ultimo passo, **Conferma ed Avvia Campagna**) stanno in una barra fissa in fondo alla finestra: restano visibili mentre scorri, senza dover tornare in cima o scendere in fondo alla pagina. Lo stesso vale per **Aggiungi destinatario** e **Conferma e Invia** nell'Invio Manuale.
+In ogni passo i bottoni **Indietro**, **Salva bozza**, **Avanti** (e, all'ultimo passo, **Conferma ed Avvia Campagna**) stanno in una barra fissa in fondo alla finestra: restano visibili mentre scorri, senza dover tornare in cima o scendere in fondo alla pagina. Lo stesso vale per **Aggiungi destinatario** e **Conferma e Invia** nell'Invio Manuale.
 
 Dopo il lancio lo stato si segue dal dettaglio della campagna (vedi «Seguire lo stato di una campagna»).
 

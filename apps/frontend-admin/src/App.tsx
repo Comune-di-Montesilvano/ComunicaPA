@@ -515,6 +515,8 @@ export function App(): React.JSX.Element {
     // Ref, epoca e cronologia restano sincroni (sopra); lo stato della vista
     // cambia dentro la View Transition, che il browser esegue al frame dopo.
     const apply = (): void => {
+      // Superata da una navigazione più recente prima del frame della transizione: non si applica.
+      if (routeRef.current !== next) return;
       if (decision.resetWizard) {
         wizard.resetWizard();
         if (next.view === 'invio-massivo-wizard' && 'wizardMode' in next && next.wizardMode === 'singolo') setWizSingleMode(true);
@@ -527,7 +529,7 @@ export function App(): React.JSX.Element {
       if (decision.scrollTop) window.scrollTo(0, 0);
       setRoute(next);
     };
-    if (shouldAnimateRoute(prev, next, origin)) withViewTransition(apply, { rootClass: 'vt-page' });
+    if (shouldAnimateRoute(prev, next, origin, { keepEpoch: opts.keepEpoch })) withViewTransition(apply, { rootClass: 'vt-page' });
     else apply();
     if (origin === 'click' && routeKey(next) === prevKey) setSameRouteClick(n => n + 1);
     // Clic su un link alla campagna già aperta: la route non cambia, quindi
@@ -575,7 +577,7 @@ export function App(): React.JSX.Element {
       const prev = routeRef.current;
       routeRef.current = next;
       navEpoch.current++;
-      if (shouldAnimateRoute(prev, next, 'pop')) withViewTransition(() => setRoute(next), { rootClass: 'vt-page' });
+      if (shouldAnimateRoute(prev, next, 'pop')) withViewTransition(() => { if (routeRef.current === next) setRoute(next); }, { rootClass: 'vt-page' });
       else setRoute(next);
     });
   }, []);

@@ -12,16 +12,22 @@ import type { Route } from '../routes';
 function pageKey(route: Route): string {
   switch (route.view) {
     case 'campaign-detail': return `campaign-detail:${route.campaignId}`;
+    // Nuovo massivo e bozza sono la stessa schermata (il primo salvataggio riscrive
+    // solo l'indirizzo); l'invio manuale nuovo è un'altra voce di menu.
     case 'invio-massivo-wizard':
-      return `wizard:${route.draftId ?? ('wizardMode' in route ? route.wizardMode : '')}`;
+      return !route.draftId && 'wizardMode' in route && route.wizardMode === 'singolo' ? 'wizard:singolo' : 'wizard';
     case 'reinvio-esito': return `reinvio-esito:${route.resendJobId}`;
     default: return route.view;
   }
 }
 
-/** Transizione di pagina: solo cambiando pagina, mai all'avvio/login/correzione dell'indirizzo. */
-export function shouldAnimateRoute(prev: Route, next: Route, origin: NavOrigin): boolean {
-  if (origin === 'boot') return false;
+/**
+ * Transizione di pagina: solo cambiando pagina, mai all'avvio/login/correzione
+ * dell'indirizzo né con keepEpoch (indirizzo riscritto sulla stessa schermata,
+ * es. la bozza appena salvata).
+ */
+export function shouldAnimateRoute(prev: Route, next: Route, origin: NavOrigin, opts: { keepEpoch?: boolean } = {}): boolean {
+  if (origin === 'boot' || opts.keepEpoch) return false;
   return pageKey(prev) !== pageKey(next);
 }
 

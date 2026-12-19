@@ -300,8 +300,7 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
   content: "";
   position: absolute;
   left: 0; right: 0; bottom: -1px;
-  height: 3px;
-  border-radius: 99px;
+  height: 3px; /* copre il bordo di 1px dell'item: una sola linea, angoli vivi come il bordo */
   background: currentColor;
   transform: scaleX(0);
   transform-origin: left;
@@ -334,7 +333,8 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
 html.vt-page .wiz-navbar { view-transition-name: none; }
 .wiz-navbar-group { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 /* Gli avvisi nell'angolo salgono sopra la barra: non coprono "Avanti" */
-body:has(.wiz-navbar) .toast-stack { bottom: 84px; }
+/* --wiz-nav-h: altezza misurata della barra (WizardNavBar, ResizeObserver) */
+body:has(.wiz-navbar) .toast-stack { bottom: calc(var(--wiz-nav-h, 64px) + 20px); }
 
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {

@@ -2,10 +2,9 @@
 // Tutto lo stato e i flussi vivono in useWizardStore (App): qui solo il
 // riferimento al campo Oggetto per l'inserimento dei segnaposto.
 
-import { Check, Lock, Save, Wand2, X } from 'lucide-react';
+import { Check, Lock, Wand2, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useApp } from '../../app-context';
-import { ActionButton } from '../../components/ui/ActionButton';
 import { StepSingleRecipients } from './StepSingleRecipients';
 import { StepSetup } from './StepSetup';
 import { StepUpload } from './StepUpload';
@@ -18,8 +17,8 @@ import { StepTestSend } from './StepTestSend';
 export function WizardView(): React.JSX.Element {
   const { navigate, route, wizard } = useApp();
   const {
-    handleSaveWizardDraft, handleWizManualSubmit, setWizCampaignId, setWizStep, setWizSubject,
-    syncAndGoToStep, wizCampaignId, wizCsvHeaders, wizDraftSaving, wizLastSyncedHeaders,
+    handleWizManualSubmit, setWizCampaignId, setWizStep, setWizSubject,
+    syncAndGoToStep, wizCampaignId, wizCsvHeaders, wizLastSyncedHeaders,
     wizLastSyncedMapping, wizMapping, wizMaxReachedStep, wizSingleMode, wizSingleNeedsTemplateStep,
     wizLoadingDraft, wizStep, wizTestSendAllowed,
   } = wizard;
@@ -58,9 +57,6 @@ export function WizardView(): React.JSX.Element {
           <h3 className="h5 mb-0 fw-bold text-dark"><Wand2 className="me-2 text-primary" />Procedura Guidata Campagna</h3>
         </div>
         <div className="d-flex gap-2">
-          <ActionButton className="btn btn-outline-primary btn-sm" onAction={handleSaveWizardDraft} disabled={wizDraftSaving}>
-            <Save className="me-1" />{wizDraftSaving ? 'Salvataggio...' : 'Salva bozza'}
-          </ActionButton>
           <button className="btn btn-outline-secondary btn-sm" onClick={() => {
             // Wizard mai salvato: la sua voce esce dalla cronologia (replace).
             navigate({ view: 'invio-massivo' }, wizCampaignId ? undefined : { origin: 'auto', intent: 'leave-wizard' });

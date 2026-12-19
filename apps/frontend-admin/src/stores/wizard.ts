@@ -127,7 +127,8 @@ function useWizardCore(deps: WizardStoreDeps) {
     const dir = wizStepDirection(wizStepRef.current, n);
     if (!dir) return;
     wizStepRef.current = n;
-    withViewTransition(() => setWizStepState(n), { rootClass: dir === 'forward' ? 'vt-wiz-forward' : 'vt-wiz-back' });
+    // Superato da un altro cambio di passo prima del frame della transizione: non si applica.
+    withViewTransition(() => { if (wizStepRef.current === n) setWizStepState(n); }, { rootClass: dir === 'forward' ? 'vt-wiz-forward' : 'vt-wiz-back' });
   };
   const [wizSingleMode, setWizSingleMode] = useState(false);
   const [wizName, setWizName] = useState('');
