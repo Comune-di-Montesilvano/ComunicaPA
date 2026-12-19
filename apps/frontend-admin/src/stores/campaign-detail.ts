@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiAuthError, type ApiFetch } from '../api';
+import { notify } from '../notify';
 import type { NavigateOpts } from '../app-context';
 import { errorMessage } from '../error-message';
 import { splitResendJobs, type ResendScanJobView } from '../resend-scan';
@@ -174,7 +175,7 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
         // solo se l'operatore è ancora dove ha chiesto il dettaglio (epoca).
         if (!isCurrentCampaign(id) || navEpoch.current !== epoch) return;
         setDetailError(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
-        alert(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
+        notify.error(CAMPAIGN_NOT_ACCESSIBLE_MESSAGE);
         navigate({ view: 'invio-massivo' }, { origin: 'auto', intent: 'redirect' });
         void fetchCampaigns();
         return;
@@ -542,7 +543,7 @@ export function useCampaignDetailStore(deps: CampaignDetailStoreDeps) {
         stopped = true;
         clearInterval(timer);
         setPosteRun(null);
-        alert(`Verifica su Poste completata: ${state.delivered} consegnate secondo Poste, ${state.returned} restituite, ${state.errors} errori${state.skipped ? `, ${state.skipped} saltate (già controllate nelle ultime 23 ore)` : ''}.`);
+        notify.success(`Verifica su Poste completata: ${state.delivered} consegnate secondo Poste, ${state.returned} restituite, ${state.errors} errori${state.skipped ? `, ${state.skipped} saltate (già controllate nelle ultime 23 ore)` : ''}.`);
         fetchCampaignDetail(campaignId);
         fetchRecipientsPage(campaignId);
         fetchRecipientsFilterOptions(campaignId);

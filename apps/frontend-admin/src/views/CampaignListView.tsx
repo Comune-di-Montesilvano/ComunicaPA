@@ -6,9 +6,10 @@
 import type React from 'react';
 import { useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Copy, Link, List, Loader2, Pencil, RefreshCw, Reply, Search, Trash2, Wand2, X } from 'lucide-react';
-import { ApiAuthError } from '../api';
+import { rethrowAction } from '../action-error';
 import { useApp } from '../app-context';
 import { campaignDeleteLocked, deleteCampaignPrompt, handleDeleteCampaign } from '../campaign-actions';
+import { ActionButton } from '../components/ui/ActionButton';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { channelLabel, getChannelMeta } from '../data/channels';
 import { STATUS_META, postalBadgeExtra } from '../format';
@@ -228,13 +229,12 @@ export function CampaignListView() {
     try {
       const res = await apiFetch(`/campaigns/${campaignId}/duplicate-source`);
       if (stale()) return;
-      if (!res.ok) {
-        alert('Impossibile leggere i dati della campagna da duplicare.');
-        return;
-      }
+      if (!res.ok) throw new Error();
       source = await res.json();
     } catch (err) {
-      if (!(err instanceof ApiAuthError) && !stale()) alert('Impossibile leggere i dati della campagna da duplicare.');
+      // Rifiuta: il bottone Duplica trema e mostra l'avviso (sessione scaduta o
+      // operatore già altrove: niente avviso)
+      if (!stale()) rethrowAction(err, 'Impossibile leggere i dati della campagna da duplicare.');
       return;
     }
     if (stale()) return;
@@ -530,14 +530,13 @@ export function CampaignListView() {
                                 <Pencil /> Riprendi
                               </button>
                             )}
-                            <button
-                              type="button"
+                            <ActionButton
                               className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
                               title="Duplica campagna in un nuovo wizard"
-                              onClick={() => handleDuplicateCampaign(c.id)}
+                              onAction={() => handleDuplicateCampaign(c.id)}
                             >
                               <Copy /> Duplica
-                            </button>
+                            </ActionButton>
                             {(role === 'admin' || c.createdBy === username) && (
                               <ConfirmButton
                                 className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1"

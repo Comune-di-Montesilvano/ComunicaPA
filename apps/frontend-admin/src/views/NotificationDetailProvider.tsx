@@ -10,6 +10,7 @@ import {
   Ban, Check, Copy, Download, Euro, HelpCircle, Link, Loader2, MailOpen, MapPin, Pencil, RefreshCw,
   RotateCcw, RotateCw, Search, Smartphone,
 } from 'lucide-react';
+import { ActionError, rethrowAction } from '../action-error';
 import { ApiAuthError } from '../api';
 import { NotificationDetailContext, useApp, useLatestCallback, type NotificationDetailApi } from '../app-context';
 import { useBackdropClose } from '../backdrop-close';
@@ -18,12 +19,14 @@ import { latestSendPosteLetter, posteVerificationsOf, sendAttemptName, sendPoste
 import { sendDocumentLabel, type SendDocumentItem } from '../components/notification-detail/send-documents';
 import type { SendTimelineEvent } from '../components/notification-detail/send-timeline';
 import { ATTACHMENT_RESTRICTED_MESSAGE } from '../components/signature/SignaturePanel';
+import { ActionButton } from '../components/ui/ActionButton';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { getChannelMeta } from '../data/channels';
 import {
   POSTAL_STATUS_META, SEND_STATUS_META, SEND_STATUS_SINCE_TITLE, formatEuroCents, formatExternalErrorMessage,
   postalBadgeExtra, sendLastCheckedLabel,
 } from '../format';
+import { notify } from '../notify';
 import { isPlainClick, routeKey, routeToPath } from '../routes';
 import { ChannelBadge, PostalDeliveryStatusBadge, SendStatusBadge, SendStatusSinceCell, StatusBadge } from '../ui/badges';
 
@@ -68,20 +71,14 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
   const { postalProviders } = config;
   const [notifDetail, setNotifDetail] = useState<NotifDetail | null>(null);
   const [notifDetailLoading, setNotifDetailLoading] = useState(false);
-  const [sendCancelBusy, setSendCancelBusy] = useState(false);
   const [sendLegalFacts, setSendLegalFacts] = useState<SendDocumentItem[] | null>(null);
-  const [sendLegalFactsLoading, setSendLegalFactsLoading] = useState(false);
   const [sendLegalFactRetry, setSendLegalFactRetry] = useState<Record<string, { retryAfterSeconds?: number; error?: string }>>({});
   const [addressEditOpen, setAddressEditOpen] = useState(false);
   const [addressEditForm, setAddressEditForm] = useState({ address: '', municipality: '', zip: '', province: '', country: 'Italia', fullName: '' });
-  const [addressEditAnprLoading, setAddressEditAnprLoading] = useState(false);
-  const [addressEditSaving, setAddressEditSaving] = useState(false);
-  const [postalStatusRefreshing, setPostalStatusRefreshing] = useState(false);
   // Raccomandata in verifica dal tasto (codice; 'postal' = l'unica di un invio POSTAL), null = nessuna.
   const [posteChecking, setPosteChecking] = useState<string | null>(null);
   const [trackingIdEditOpenFor, setTrackingIdEditOpenFor] = useState<number | null>(null);
   const [trackingIdEditValue, setTrackingIdEditValue] = useState('');
-  const [trackingIdEditSaving, setTrackingIdEditSaving] = useState(false);
   const [idproCopiedFor, setIdproCopiedFor] = useState<number | null>(null);
   // External ID impostabile dal dettaglio notifica quando manca.
   const [notifExternalIdDraft, setNotifExternalIdDraft] = useState('');
@@ -152,7 +149,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       const res = await apiFetch(`/notifications-search/${recipientId}`);
       if (stale()) return;
       if (!res.ok) {
-        alert('Impossibile caricare il dettaglio della notifica.');
+        notify.error('Impossibile caricare il dettaglio della notifica.');
         return;
       }
       const detail = await res.json();
@@ -171,40 +168,31 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
     const who = notifDetail ? notifDetail.recipient.fullName || notifDetail.recipient.codiceFiscale : '';
     return `Annullare su SEND la notifica a ${who}?\n\nSEND annulla l'invio e il destinatario non dovrà più tenerne conto. Si può fare solo finché la raccomandata non è partita, la PEC non è stata consegnata e il destinatario non ha aperto la notifica. L'operazione non si può revocare: per notificare di nuovo serve un nuovo invio.`;
   };
+  // Esito positivo: il dettaglio si ricarica e il bottone sparisce, il testo va
+  // nell'avviso (successToast del ConfirmButton).
+  const SEND_CANCEL_OK = 'Richiesta di annullamento presa in carico da SEND. Lo stato diventerà «Annullata» entro qualche minuto.';
   const cancelSendNotification = async () => {
     if (!notifDetail) return;
-    setSendCancelBusy(true);
     try {
       const res = await apiFetch(`/notifications-search/${notifDetail.recipient.id}/send-cancel`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(data.message || 'Annullamento non riuscito.');
-        return;
-      }
-      alert('Richiesta di annullamento presa in carico da SEND. Lo stato diventerà «Annullata» entro qualche minuto.');
-      await openNotificationDetail(notifDetail.recipient.id);
+      if (!res.ok) throw new ActionError(data.message || 'Annullamento non riuscito.');
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Annullamento non riuscito.');
-    } finally {
-      setSendCancelBusy(false);
+      rethrowAction(err, 'Annullamento non riuscito.');
+      return;
     }
+    await openNotificationDetail(notifDetail.recipient.id);
   };
 
   const loadSendLegalFacts = async () => {
     if (!notifDetail) return;
-    setSendLegalFactsLoading(true);
     try {
       const res = await apiFetch(`/notifications-search/${notifDetail.recipient.id}/send-legal-facts`);
-      if (!res.ok) {
-        alert('Impossibile caricare i documenti SEND.');
-        return;
-      }
+      if (!res.ok) throw new ActionError('Impossibile caricare i documenti SEND.');
       const data = await res.json();
       setSendLegalFacts(data.items || []);
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Impossibile caricare i documenti SEND.');
-    } finally {
-      setSendLegalFactsLoading(false);
+      rethrowAction(err, 'Impossibile caricare i documenti SEND.');
     }
   };
 
@@ -212,10 +200,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
     if (!notifDetail) return;
     try {
       const res = await apiFetch(`/notifications-search/${notifDetail.recipient.id}/send-legal-facts/download?legalFactId=${encodeURIComponent(legalFactId)}`);
-      if (!res.ok) {
-        alert('Errore durante il download del documento.');
-        return;
-      }
+      if (!res.ok) throw new ActionError('Errore durante il download del documento.');
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
         const data = await res.json();
@@ -245,7 +230,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
         URL.revokeObjectURL(url);
       }
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Errore durante il download del documento.');
+      rethrowAction(err, 'Errore durante il download del documento.');
     }
   };
 
@@ -256,11 +241,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       if (!res.ok) {
         if (res.status === 403) {
           const body = await res.json().catch(() => null);
-          alert(body?.message || ATTACHMENT_RESTRICTED_MESSAGE);
-          return;
+          throw new ActionError(body?.message || ATTACHMENT_RESTRICTED_MESSAGE);
         }
-        alert('Errore durante il download dell\'allegato.');
-        return;
+        throw new ActionError('Errore durante il download dell\'allegato.');
       }
       const blob = await res.blob();
       const disposition = res.headers.get('content-disposition') || '';
@@ -279,14 +262,13 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
         URL.revokeObjectURL(url);
       }
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Errore durante il download dell\'allegato.');
+      rethrowAction(err, 'Errore durante il download dell\'allegato.');
     }
   };
 
   const runAddressEditAnprCheck = async () => {
     if (!notifDetail) return;
     const cf = (notifDetail.recipient.codiceFiscale || '').trim();
-    setAddressEditAnprLoading(true);
     try {
       const res = await apiFetch('/domicilio/cerca', {
         method: 'POST',
@@ -311,9 +293,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
             country: 'Italia',
           }));
         } else if (ri?.success && !ri?.found) {
-          alert('Registro Imprese: nessuna impresa trovata per questo Codice Fiscale/Partita IVA.');
+          throw new ActionError('Registro Imprese: nessuna impresa trovata per questo Codice Fiscale/Partita IVA.');
         } else {
-          alert(formatExternalErrorMessage(ri?.message));
+          throw new ActionError(formatExternalErrorMessage(ri?.message));
         }
         return;
       }
@@ -349,22 +331,18 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
           fullName: anprFullName || f.fullName,
         }));
       } else {
-        alert('ANPR: nessun indirizzo di residenza trovato per questo CF.');
+        throw new ActionError('ANPR: nessun indirizzo di residenza trovato per questo CF.');
       }
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Errore di connessione durante la verifica ANPR.');
-    } finally {
-      setAddressEditAnprLoading(false);
+      rethrowAction(err, 'Errore di connessione durante la verifica ANPR.');
     }
   };
 
   const handleSaveAddressAndRetry = async () => {
     if (!notifDetail) return;
     if (!addressEditForm.address.trim() || !addressEditForm.municipality.trim()) {
-      alert('Via e Comune sono obbligatori.');
-      return;
+      throw new ActionError('Via e Comune sono obbligatori.');
     }
-    setAddressEditSaving(true);
     try {
       const res = await apiFetch(`/campaigns/${notifDetail.campaign.id}/recipients/${notifDetail.recipient.id}/address`, {
         method: 'PATCH',
@@ -373,25 +351,21 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert(body.message || 'Errore durante il salvataggio dell\'indirizzo.');
-        return;
+        throw new ActionError(body.message || 'Errore durante il salvataggio dell\'indirizzo.');
       }
-      setAddressEditOpen(false);
-      await openNotificationDetail(notifDetail.recipient.id);
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Errore durante il salvataggio dell\'indirizzo.');
-    } finally {
-      setAddressEditSaving(false);
+      rethrowAction(err, 'Errore durante il salvataggio dell\'indirizzo.');
+      return;
     }
+    setAddressEditOpen(false);
+    await openNotificationDetail(notifDetail.recipient.id);
   };
 
   const handleAttachPostalTrackingId = async (attemptNumber: number) => {
     if (!notifDetail) return;
     if (!trackingIdEditValue.trim()) {
-      alert('IDPRO obbligatorio.');
-      return;
+      throw new ActionError('IDPRO obbligatorio.');
     }
-    setTrackingIdEditSaving(true);
     try {
       const res = await apiFetch(`/campaigns/${notifDetail.campaign.id}/recipients/${notifDetail.recipient.id}/postal/attempts/${attemptNumber}/tracking-id`, {
         method: 'PATCH',
@@ -400,17 +374,15 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert(body.message || 'Errore durante l\'aggancio dell\'IDPRO — verifica che sia corretto e presente su GlobalCom.');
-        return;
+        throw new ActionError(body.message || 'Errore durante l\'aggancio dell\'IDPRO — verifica che sia corretto e presente su GlobalCom.');
       }
-      setTrackingIdEditOpenFor(null);
-      setTrackingIdEditValue('');
-      await openNotificationDetail(notifDetail.recipient.id);
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Errore durante l\'aggancio dell\'IDPRO.');
-    } finally {
-      setTrackingIdEditSaving(false);
+      rethrowAction(err, 'Errore durante l\'aggancio dell\'IDPRO.');
+      return;
     }
+    setTrackingIdEditOpenFor(null);
+    setTrackingIdEditValue('');
+    await openNotificationDetail(notifDetail.recipient.id);
   };
 
   // SEND: `code` = raccomandata da controllare (una per tentativo di recapito).
@@ -421,41 +393,38 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       const res = await apiFetch(`/campaigns/${notifDetail.campaign.id}/recipients/${notifDetail.recipient.id}/postal/poste-check${code ? `?code=${encodeURIComponent(code)}` : ''}`, { method: 'POST' });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert(body.message || 'Errore durante la verifica su Poste.');
-        return;
+        throw new ActionError(body.message || 'Errore durante la verifica su Poste.');
       }
       const body = await res.json().catch(() => ({}));
       // Max una chiamata a Poste ogni 23 ore per notifica: il backend non
       // richiama e restituisce l'ultimo esito.
       if (body.skipped) {
-        alert(`Notifica già verificata su Poste${body.lastCheckedAt ? ` alle ${new Date(body.lastCheckedAt).toLocaleString('it-IT')}` : ''}: si ricontrolla al massimo una volta ogni 23 ore. Mostro l'ultimo esito.`);
+        notify.info(`Notifica già verificata su Poste${body.lastCheckedAt ? ` alle ${new Date(body.lastCheckedAt).toLocaleString('it-IT')}` : ''}: si ricontrolla al massimo una volta ogni 23 ore. Mostro l'ultimo esito.`);
       }
-      await openNotificationDetail(notifDetail.recipient.id);
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Errore durante la verifica su Poste.');
-    } finally {
       setPosteChecking(null);
+      rethrowAction(err, 'Errore durante la verifica su Poste.');
+      return;
     }
+    setPosteChecking(null);
+    await openNotificationDetail(notifDetail.recipient.id);
   };
 
   const handleRefreshPostalStatus = async () => {
     if (!notifDetail) return;
-    setPostalStatusRefreshing(true);
     try {
       const res = await apiFetch(`/campaigns/${notifDetail.campaign.id}/recipients/${notifDetail.recipient.id}/postal/refresh-status`, {
         method: 'POST',
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert(body.message || 'Errore durante il ricontrollo dello stato GlobalCom.');
-        return;
+        throw new ActionError(body.message || 'Errore durante il ricontrollo dello stato GlobalCom.');
       }
-      await openNotificationDetail(notifDetail.recipient.id);
     } catch (err) {
-      if (!(err instanceof ApiAuthError)) alert('Errore durante il ricontrollo dello stato GlobalCom.');
-    } finally {
-      setPostalStatusRefreshing(false);
+      rethrowAction(err, 'Errore durante il ricontrollo dello stato GlobalCom.');
+      return;
     }
+    await openNotificationDetail(notifDetail.recipient.id);
   };
 
   const handleNotifExternalIdSave = async () => {
@@ -469,13 +438,13 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        alert(data?.message || 'Errore durante il salvataggio dell\'External ID');
+        notify.error(data?.message || 'Errore durante il salvataggio dell\'External ID');
         return;
       }
       setNotifDetail({ ...notifDetail, recipient: { ...notifDetail.recipient, externalId: data.externalId } });
       setNotifExternalIdDraft('');
     } catch {
-      alert('Errore durante il salvataggio dell\'External ID');
+      notify.error('Errore durante il salvataggio dell\'External ID');
     } finally {
       setNotifExternalIdSaving(false);
     }
@@ -640,9 +609,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                   <p>{att.label}</p>
                                   {/* Bottone disabilitato = niente eventi mouse: il title va sullo span. */}
                                   <span title={notifDetail.canReadAttachments === false ? ATTACHMENT_RESTRICTED_MESSAGE : undefined}>
-                                    <button type="button" className="btn btn-sm btn-outline-secondary text-nowrap" disabled={notifDetail.canReadAttachments === false} onClick={() => downloadNotifAttachment(att.index)}>
+                                    <ActionButton className="btn btn-sm btn-outline-secondary text-nowrap" disabled={notifDetail.canReadAttachments === false} onAction={() => downloadNotifAttachment(att.index)}>
                                       <Download className="me-1" size={14} />Scarica
-                                    </button>
+                                    </ActionButton>
                                   </span>
                                 </div>
                               ))}
@@ -684,10 +653,10 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                         ) : (
                                           <p className="text-muted">Non ancora verificata</p>
                                         )}
-                                        <button type="button" className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" disabled={posteChecking !== null} onClick={() => handlePosteCheckRecipient(l.code)}>
-                                          {posteChecking === l.code ? <Loader2 className="icon-spin me-1" size={14} /> : <RefreshCw className="me-1" size={14} />}
+                                        <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" disabled={posteChecking !== null && posteChecking !== l.code} onAction={() => handlePosteCheckRecipient(l.code)}>
+                                          <RefreshCw className="me-1" size={14} />
                                           Verifica ora su Poste
-                                        </button>
+                                        </ActionButton>
                                       </div>
                                     );
                                   })}
@@ -729,20 +698,19 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                         // in coda" (visibile sotto), che rifà davvero l'invio.
                         const hasTrackingId = !!lastAttempt?.postalTrackingId;
                         return (
-                          <button
-                            type="button"
+                          <ActionButton
                             className="btn btn-sm btn-outline-secondary"
-                            disabled={postalStatusRefreshing || !hasTrackingId}
-                            onClick={handleRefreshPostalStatus}
+                            disabled={!hasTrackingId}
+                            onAction={handleRefreshPostalStatus}
                             title={
                               hasTrackingId
                                 ? "Interroga di nuovo GlobalCom per lo stato dell'ultimo invio — utile se una raccomandata in Errore è stata corretta manualmente sul portale GlobalCom e non viene più ripollata in automatico"
                                 : "Nessun IDPRO GlobalCom su questo tentativo — mai trasmesso realmente, niente da ricontrollare. Usa \"Correggi indirizzo e rimetti in coda\" per inviarlo davvero."
                             }
                           >
-                            {postalStatusRefreshing ? <Loader2 className="icon-spin me-1" size={14} /> : <RefreshCw className="me-1" size={14} />}
+                            <RefreshCw className="me-1" size={14} />
                             Ricontrolla stato GlobalCom
-                          </button>
+                          </ActionButton>
                         );
                       })()}
                             {(() => {
@@ -753,10 +721,10 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                               // Sempre disponibile se c'è un codice tracciabile, anche a esito finale.
                               if (!(lastPostal.posteVerification || (isPosteTrackableService(notifDetail.campaign.postalServiceType) && lastPostal.postalAcceptanceId))) return null;
                               return (
-                                <button type="button" className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" disabled={posteChecking !== null} onClick={() => handlePosteCheckRecipient()}>
-                                  {posteChecking ? <Loader2 className="icon-spin me-1" size={14} /> : <RefreshCw className="me-1" size={14} />}
+                                <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" disabled={posteChecking !== null && posteChecking !== 'postal'} onAction={() => handlePosteCheckRecipient()}>
+                                  <RefreshCw className="me-1" size={14} />
                                   Verifica ora su Poste
-                                </button>
+                                </ActionButton>
                               );
                             })()}
                           </div>
@@ -821,20 +789,16 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                         {addressEditOpen && (
                           <div className="card-body">
                             <div className="d-flex justify-content-end mb-2">
-                              <button
-                                type="button"
+                              <ActionButton
                                 className="btn btn-sm btn-outline-primary"
-                                onClick={runAddressEditAnprCheck}
-                                disabled={addressEditAnprLoading}
+                                onAction={runAddressEditAnprCheck}
                               >
-                                {addressEditAnprLoading ? (
-                                  <><Loader2 className="icon-spin me-1" size={16} />Verifica in corso...</>
-                                ) : /^\d{11}$/.test((notifDetail?.recipient.codiceFiscale || '').trim()) ? (
+                                {/^\d{11}$/.test((notifDetail?.recipient.codiceFiscale || '').trim()) ? (
                                   <><Search className="me-1" size={16} />Carica da Registro Imprese</>
                                 ) : (
                                   <><Search className="me-1" size={16} />Verifica ANPR</>
                                 )}
-                              </button>
+                              </ActionButton>
                             </div>
                             <div className="row g-2">
                               <div className="col-12">
@@ -869,13 +833,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                             </div>
                             <div className="d-flex justify-content-end gap-2 mt-3">
                               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setAddressEditOpen(false)}>Annulla</button>
-                              <button type="button" className="btn btn-sm btn-warning" onClick={handleSaveAddressAndRetry} disabled={addressEditSaving}>
-                                {addressEditSaving ? (
-                                  <><Loader2 className="icon-spin me-1" size={16} />Salvataggio...</>
-                                ) : (
-                                  <><RotateCcw className="me-1" size={16} />Salva e rimetti in coda</>
-                                )}
-                              </button>
+                              <ActionButton className="btn btn-sm btn-warning" onAction={handleSaveAddressAndRetry}>
+                                <RotateCcw className="me-1" size={16} />Salva e rimetti in coda
+                              </ActionButton>
                             </div>
                           </div>
                         )}
@@ -898,9 +858,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                             confirmLabel="Confermi l'annullo su SEND?"
                             warning={cancelSendPrompt}
                             onConfirm={cancelSendNotification}
-                            disabled={sendCancelBusy}
+                            successToast={SEND_CANCEL_OK}
                           >
-                            {sendCancelBusy ? <Loader2 className="icon-spin me-1" size={16} /> : <Ban className="me-1" size={16} />}
+                            <Ban className="me-1" size={16} />
                             Annulla notifica su SEND
                           </ConfirmButton>
                         ) : notifDetail.sendCancel.blockedReason && !notifDetail.sendCancel.requestedAt ? (
@@ -912,18 +872,12 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                       <>
                         <h6 className="fw-bold small d-flex align-items-center justify-content-between">
                           Documenti disponibili (SEND)
-                          <button
-                            type="button"
+                          <ActionButton
                             className="btn btn-sm btn-outline-primary"
-                            onClick={loadSendLegalFacts}
-                            disabled={sendLegalFactsLoading}
+                            onAction={loadSendLegalFacts}
                           >
-                            {sendLegalFactsLoading ? (
-                              <><Loader2 className="icon-spin me-1" size={16} />Caricamento...</>
-                            ) : (
-                              <><RotateCw className="me-1" size={16} />Carica documenti</>
-                            )}
-                          </button>
+                            <RotateCw className="me-1" size={16} />Carica documenti
+                          </ActionButton>
                         </h6>
                         {sendLegalFacts !== null && (
                           sendLegalFacts.length === 0 ? (
@@ -944,13 +898,12 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                               : `Non ancora disponibile, riprova tra ${sendLegalFactRetry[item.legalFactId].retryAfterSeconds ?? '?'}s`}
                                           </span>
                                         ) : (
-                                          <button
-                                            type="button"
+                                          <ActionButton
                                             className="btn btn-sm btn-outline-secondary"
-                                            onClick={() => downloadSendLegalFact(item.legalFactId)}
+                                            onAction={() => downloadSendLegalFact(item.legalFactId)}
                                           >
                                             <Download className="me-1" size={16} />Scarica
-                                          </button>
+                                          </ActionButton>
                                         )}
                                       </td>
                                     </tr>
@@ -1159,9 +1112,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                         onChange={(e) => setTrackingIdEditValue(e.target.value)}
                                       />
                                       <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setTrackingIdEditOpenFor(null)}>Annulla</button>
-                                      <button type="button" className="btn btn-sm btn-info" onClick={() => handleAttachPostalTrackingId(a.attemptNumber)} disabled={trackingIdEditSaving}>
-                                        {trackingIdEditSaving ? <Loader2 className="icon-spin" size={14} /> : 'Aggancia e verifica'}
-                                      </button>
+                                      <ActionButton className="btn btn-sm btn-info" onAction={() => handleAttachPostalTrackingId(a.attemptNumber)}>
+                                        Aggancia e verifica
+                                      </ActionButton>
                                     </div>
                                   </td>
                                 </tr>

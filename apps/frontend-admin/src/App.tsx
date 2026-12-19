@@ -27,6 +27,7 @@ import { useDomicileVerificationStore } from './stores/domicile-verification';
 import { useEnrichmentStore } from './stores/enrichment';
 import { useSettingsStore } from './stores/settings';
 import { errorMessage } from './error-message';
+import { notify } from './notify';
 import { API_BASE, ADMIN_API_BASE, createApiFetch, isJwtExpired, type ApiFetch } from './api';
 import { AppContext, makeEpoch, useLatestCallback, type AppContextValue } from './app-context';
 import { useAppConfig } from './stores/app-config';
@@ -432,7 +433,7 @@ export function App(): React.JSX.Element {
       navigate({ view: 'invio-massivo-wizard', draftId: job.campaignId }, { origin: 'auto' });
     } else if (job.campaignConversionStatus === 'failed') {
       enrichment.setEnrichAwaitingConversionJobId(null);
-      alert(job.campaignConversionError || 'Creazione bozza campagna fallita');
+      notify.error(job.campaignConversionError || 'Creazione bozza campagna fallita');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- navigate/setter letti dal render corrente; il trigger sono job e attesa
   }, [enrichment.enrichJobs, enrichment.enrichAwaitingConversionJobId]);

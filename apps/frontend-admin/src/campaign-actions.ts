@@ -44,8 +44,8 @@ export const handleDeleteCampaign = async (deps: DeleteCampaignDeps, id: string)
   const res = await apiFetch(`/campaigns/${id}`, { method: 'DELETE' });
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
-    alert(errData.message || 'Impossibile eliminare la campagna.');
-    return;
+    // Rifiuta: il bottone Elimina trema e mostra l'avviso
+    throw new Error(errData.message || 'Impossibile eliminare la campagna.');
   }
   fetchCampaigns();
   if (selectedCampaignId === id) {

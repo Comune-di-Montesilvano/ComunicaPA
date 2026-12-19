@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
 import { useApp } from '../../app-context';
 import { useBackdropClose } from '../../backdrop-close';
+import { notify } from '../../notify';
 import { guessOcrColumns, ocrPairs, parseOcrCsv, type OcrCsv } from '../../ocr-csv';
 import type { Campaign } from '../../stores/campaigns';
 
@@ -51,6 +52,7 @@ export function OcrImportModal({ campaign, writingRef, onClose }: {
     if (!campaign || !ocrImportCsv || ocrImportCols.cf < 0 || ocrImportCols.ocr < 0) return;
     setOcrImportBusy(true);
     if (!dryRun) writingRef.current = true;
+    let failure: string | null = null;
     try {
       const res = await apiFetch(`/campaigns/${campaign.id}/maggioli-ocr-import`, {
         method: 'POST',
@@ -59,20 +61,24 @@ export function OcrImportModal({ campaign, writingRef, onClose }: {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        alert(data?.message || 'Errore durante l\'abbinamento OCR');
-        return;
-      }
-      setOcrImportPreview(data);
-      if (!dryRun) {
-        setOcrImportDone(true);
-        detail.fetchMaggioliSummary(campaign.id);
+        failure = data?.message || 'Errore durante l\'abbinamento OCR';
+      } else {
+        setOcrImportPreview(data);
+        if (!dryRun) {
+          setOcrImportDone(true);
+          detail.fetchMaggioliSummary(campaign.id);
+        }
       }
     } catch {
-      alert('Errore durante l\'abbinamento OCR');
+      failure = 'Errore durante l\'abbinamento OCR';
     } finally {
       if (!dryRun) writingRef.current = false;
       setOcrImportBusy(false);
     }
+    if (failure === null) return;
+    // Anteprima automatica: avviso; scrittura dal bottone: rifiuta (scossa + avviso)
+    if (dryRun) notify.error(failure);
+    else throw new Error(failure);
   };
 
   // Anteprima automatica: ricalcolata a ogni cambio di file, colonne o
