@@ -13,7 +13,7 @@ import {
 import { ActionError, rethrowAction } from '../action-error';
 import { ApiAuthError } from '../api';
 import { NotificationDetailContext, useApp, useLatestCallback, type NotificationDetailApi } from '../app-context';
-import { useBackdropClose } from '../backdrop-close';
+import { ModalShell } from '../components/ui/ModalShell';
 import { NotificationVerdict, NotificationTimeline } from '../components/notification-detail/NotificationJourney';
 import { latestSendPosteLetter, posteVerificationsOf, sendAttemptName, sendPosteLetters, type JourneyLabels } from '../components/notification-detail/journey';
 import { sendDocumentLabel, type SendDocumentItem } from '../components/notification-detail/send-documents';
@@ -70,6 +70,8 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
   const { token, apiFetch, route, navigate, captureEpoch, openGuida, config } = useApp();
   const { postalProviders } = config;
   const [notifDetail, setNotifDetail] = useState<NotifDetail | null>(null);
+  // Richiesta di dettaglio più recente (vedi openNotificationDetail).
+  const notifDetailReqRef = useRef(0);
   const [notifDetailLoading, setNotifDetailLoading] = useState(false);
   const [sendLegalFacts, setSendLegalFacts] = useState<SendDocumentItem[] | null>(null);
   const [sendLegalFactRetry, setSendLegalFactRetry] = useState<Record<string, { retryAfterSeconds?: number; error?: string }>>({});
@@ -87,17 +89,23 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
   // (SEND/Posta) e quasi mai a mano; si apre col link "Aggiungi External ID".
   const [notifExternalIdOpen, setNotifExternalIdOpen] = useState(false);
   useEffect(() => { setNotifExternalIdDraft(''); setNotifExternalIdOpen(false); }, [notifDetail?.recipient.id]);
-  const notifDetailBackdrop = useBackdropClose(() => setNotifDetail(null));
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && (notifDetail || notifDetailLoading)) {
-        setNotifDetail(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [notifDetail, notifDetailLoading]);
+  // Chiusura (×, Esc, sfondo via ModalShell): interrompe anche un caricamento
+  // in corso, la cui risposta in ritardo non riapre la finestra.
+  const closeNotifDetail = () => {
+    notifDetailReqRef.current++;
+    setNotifDetail(null);
+    setNotifDetailLoading(false);
+  };
+  const notifDetailOpen = notifDetailLoading || notifDetail !== null;
+  // Durante l'uscita animata il pannello resta disegnato com'era all'ultimo
+  // render aperto (dettaglio o caricamento), non vuoto.
+  const [notifShown, setNotifShown] = useState<{ detail: NotifDetail | null; loading: boolean }>({ detail: null, loading: false });
+  if (notifDetailOpen && (notifShown.detail !== notifDetail || notifShown.loading !== notifDetailLoading)) {
+    setNotifShown({ detail: notifDetail, loading: notifDetailLoading });
+  }
+  const shownDetail = notifDetailOpen ? notifDetail : notifShown.detail;
+  const shownLoading = notifDetailOpen ? notifDetailLoading : notifShown.loading;
 
   // Ogni cambio di route (navigate o Indietro/Avanti) chiude la finestra e
   // ne interrompe il caricamento.
@@ -131,7 +139,6 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
   // Richiesta di dettaglio più recente: solo lei spegne il caricamento, anche
   // se nel frattempo l'epoca è cambiata senza cambiare route (altrimenti la
   // finestra resterebbe in caricamento per sempre).
-  const notifDetailReqRef = useRef(0);
   const openNotificationDetail = useLatestCallback(async (recipientId: string) => {
     const reqId = ++notifDetailReqRef.current;
     setNotifDetail(null);
@@ -147,13 +154,14 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
     const stale = captureEpoch();
     try {
       const res = await apiFetch(`/notifications-search/${recipientId}`);
-      if (stale()) return;
+      // Cambio di route o finestra chiusa/riaperta nel frattempo
+      if (stale() || reqId !== notifDetailReqRef.current) return;
       if (!res.ok) {
         notify.error('Impossibile caricare il dettaglio della notifica.');
         return;
       }
       const detail = await res.json();
-      if (stale()) return;
+      if (stale() || reqId !== notifDetailReqRef.current) return;
       setNotifDetail(detail);
     } catch (err) {
       if (!(err instanceof ApiAuthError)) throw err;
@@ -455,761 +463,750 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
   return (
     <NotificationDetailContext value={api}>
       {children}
-      {(notifDetailLoading || notifDetail) && (
-        <div
-          className="modal fade show d-block"
-          style={{ background: 'rgba(0,0,0,0.5)' }}
-          tabIndex={-1}
-          {...notifDetailBackdrop}
-        >
-          <div className="modal-dialog modal-xl modal-dialog-scrollable">
-            <div className="modal-content">
-              <div className="modal-header align-items-center">
-                {notifDetail ? (
-                  <div className="nd-scope">
-                    <h5 className="nd-who">{notifDetail.recipient.fullName || notifDetail.recipient.codiceFiscale}</h5>
-                    <p className="nd-who-meta">
-                      <span className="nd-cf">{notifDetail.recipient.codiceFiscale}</span>
-                      <ChannelBadge channel={notifDetail.campaign.channelType} extra={notifDetail.campaign.channelType === 'POSTAL' ? postalBadgeExtra({ postalServiceType: notifDetail.campaign.postalServiceType ?? undefined, postalReturnReceipt: notifDetail.campaign.postalReturnReceipt }, postalProviders.find((p) => p.active)?.enabledServiceTypes) : undefined} />
-                      <a
-                        href={routeToPath({ view: 'campaign-detail', campaignId: notifDetail.campaign.id })}
-                        className="text-decoration-none"
-                        title="Apri la campagna"
-                        onClick={(e) => {
-                          if (!isPlainClick(e)) return;
-                          e.preventDefault();
-                          const campaignId = notifDetail.campaign.id;
-                          setNotifDetail(null);
-                          navigate({ view: 'campaign-detail', campaignId });
-                        }}
-                      >
-                        {notifDetail.campaign.name}
-                      </a>
-                    </p>
-                    {notifDetail.recipient.externalId ? (
-                      <p className="nd-who-meta small mb-0">
-                        <span className="text-muted me-1">External ID:</span><code>{notifDetail.recipient.externalId}</code>
-                      </p>
-                    ) : !['SEND', 'POSTAL', 'PEC'].includes(notifDetail.campaign.channelType) ? null : !notifExternalIdOpen ? (
-                      <button
-                        type="button"
-                        className="btn btn-link btn-sm p-0 small text-muted text-decoration-none"
-                        onClick={() => setNotifExternalIdOpen(true)}
-                      >
-                        + Aggiungi External ID
-                      </button>
-                    ) : (
-                      <form
-                        className="d-flex align-items-center gap-1 mt-1"
-                        onSubmit={(e) => { e.preventDefault(); handleNotifExternalIdSave(); }}
-                      >
-                        <label className="small text-muted text-nowrap mb-0" htmlFor="nd_external_id">External ID:</label>
-                        <input
-                          id="nd_external_id"
-                          className="form-control form-control-sm"
-                          style={{ maxWidth: '16rem' }}
-                          placeholder="es. codice OCR Maggioli"
-                          maxLength={64}
-                          value={notifExternalIdDraft}
-                          onChange={(e) => setNotifExternalIdDraft(e.target.value)}
-                        />
-                        <button type="submit" className="btn btn-sm btn-outline-primary" disabled={notifExternalIdSaving || !notifExternalIdDraft.trim()}>
-                          {notifExternalIdSaving ? <Loader2 className="icon-spin" size={14} /> : 'Salva'}
-                        </button>
-                      </form>
+      <ModalShell open={notifDetailOpen} onClose={closeNotifDetail} variant="side" labelledBy="nd-title">
+        <div className="modal-header align-items-center">
+          {shownDetail ? (
+            <div className="nd-scope">
+              <h5 id="nd-title" className="nd-who">{shownDetail.recipient.fullName || shownDetail.recipient.codiceFiscale}</h5>
+              <p className="nd-who-meta">
+                <span className="nd-cf">{shownDetail.recipient.codiceFiscale}</span>
+                <ChannelBadge channel={shownDetail.campaign.channelType} extra={shownDetail.campaign.channelType === 'POSTAL' ? postalBadgeExtra({ postalServiceType: shownDetail.campaign.postalServiceType ?? undefined, postalReturnReceipt: shownDetail.campaign.postalReturnReceipt }, postalProviders.find((p) => p.active)?.enabledServiceTypes) : undefined} />
+                <a
+                  href={routeToPath({ view: 'campaign-detail', campaignId: shownDetail.campaign.id })}
+                  className="text-decoration-none"
+                  title="Apri la campagna"
+                  onClick={(e) => {
+                    if (!isPlainClick(e)) return;
+                    e.preventDefault();
+                    const campaignId = shownDetail.campaign.id;
+                    closeNotifDetail();
+                    navigate({ view: 'campaign-detail', campaignId });
+                  }}
+                >
+                  {shownDetail.campaign.name}
+                </a>
+              </p>
+              {shownDetail.recipient.externalId ? (
+                <p className="nd-who-meta small mb-0">
+                  <span className="text-muted me-1">External ID:</span><code>{shownDetail.recipient.externalId}</code>
+                </p>
+              ) : !['SEND', 'POSTAL', 'PEC'].includes(shownDetail.campaign.channelType) ? null : !notifExternalIdOpen ? (
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 small text-muted text-decoration-none"
+                  onClick={() => setNotifExternalIdOpen(true)}
+                >
+                  + Aggiungi External ID
+                </button>
+              ) : (
+                <form
+                  className="d-flex align-items-center gap-1 mt-1"
+                  onSubmit={(e) => { e.preventDefault(); handleNotifExternalIdSave(); }}
+                >
+                  <label className="small text-muted text-nowrap mb-0" htmlFor="nd_external_id">External ID:</label>
+                  <input
+                    id="nd_external_id"
+                    className="form-control form-control-sm"
+                    style={{ maxWidth: '16rem' }}
+                    placeholder="es. codice OCR Maggioli"
+                    maxLength={64}
+                    value={notifExternalIdDraft}
+                    onChange={(e) => setNotifExternalIdDraft(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-sm btn-outline-primary" disabled={notifExternalIdSaving || !notifExternalIdDraft.trim()}>
+                    {notifExternalIdSaving ? <Loader2 className="icon-spin" size={14} /> : 'Salva'}
+                  </button>
+                </form>
+              )}
+            </div>
+          ) : (
+            <h5 id="nd-title" className="modal-title mb-0">Dettaglio Notifica</h5>
+          )}
+          {shownDetail && (
+            <div className="ms-auto me-3">
+              {shownDetail.totalCostCents !== undefined && shownDetail.totalCostCents !== null ? (
+                <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6 fw-semibold d-inline-flex align-items-center">
+                  <Euro size={16} className="me-1" />
+                  Costo: {formatEuroCents(shownDetail.totalCostCents)}
+                </span>
+              ) : (shownDetail.campaign.channelType === 'SEND' || shownDetail.campaign.channelType === 'POSTAL') ? (
+                <span className="badge bg-warning-subtle text-warning border border-warning-subtle px-3 py-2 fs-6 fw-semibold">
+                  Costo: Non calcolato
+                </span>
+              ) : (
+                <span className="badge bg-light text-muted border px-3 py-2 fs-6 fw-semibold">
+                  Costo: 0,00 €
+                </span>
+              )}
+            </div>
+          )}
+          <button type="button" className="btn-close" onClick={() => closeNotifDetail()}></button>
+        </div>
+        <div className="modal-body">
+          {shownLoading ? (
+            <div className="text-center text-muted py-4"><Loader2 className="icon-spin me-1" size={16} />Caricamento...</div>
+          ) : shownDetail && (
+            <>
+              <div className="nd-scope">
+                <NotificationVerdict detail={shownDetail} labels={NOTIF_JOURNEY_LABELS} onOpenGuida={(anchor) => { closeNotifDetail(); openGuida(anchor); }} />
+                <div className="nd-grid">
+                  <section aria-label="Percorso della notifica">
+                    <h3 className="nd-section-title">Percorso</h3>
+                    <NotificationTimeline detail={shownDetail} labels={NOTIF_JOURNEY_LABELS} />
+                  </section>
+                  <aside className="nd-side" aria-label="Dati della notifica">
+                    {shownDetail.campaign.channelType === 'SEND' && (() => {
+                      const lastSend = [...shownDetail.attempts].filter((a) => a.channelType === 'SEND' && a.iun).sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
+                      if (!lastSend) return null;
+                      const since = lastSend.sendStatusSince ?? lastSend.sendStatusUpdatedAt;
+                      return (
+                        <div>
+                          <h4>Stato su SEND</h4>
+                          <p className="d-flex align-items-center gap-2 flex-wrap">
+                            <SendStatusBadge status={lastSend.sendStatus} />
+                            {since && <span className="nd-kv">dal {new Date(since).toLocaleString('it-IT')}</span>}
+                          </p>
+                          <p className="text-muted nd-kv">{sendLastCheckedLabel(lastSend.sendLastCheckedAt)}</p>
+                        </div>
+                      );
+                    })()}
+                    {(shownDetail.recipient.physicalAddress || shownDetail.recipient.email || shownDetail.recipient.pec) && (
+                      <div>
+                        <h4>Recapito</h4>
+                        {shownDetail.recipient.physicalAddress && (
+                          <>
+                            <p>{shownDetail.recipient.physicalAddress.address}</p>
+                            <p>
+                              {shownDetail.recipient.physicalAddress.zip ? `${shownDetail.recipient.physicalAddress.zip} ` : ''}
+                              {shownDetail.recipient.physicalAddress.municipality}
+                              {shownDetail.recipient.physicalAddress.province ? ` (${shownDetail.recipient.physicalAddress.province})` : ''}
+                            </p>
+                            <p className={shownDetail.recipient.physicalAddress.foreignState ? 'text-warning-emphasis fw-semibold' : 'text-muted'}>
+                              {shownDetail.recipient.physicalAddress.foreignState || 'Italia'}
+                            </p>
+                          </>
+                        )}
+                        {shownDetail.recipient.email && <p>{shownDetail.recipient.email}</p>}
+                        {shownDetail.recipient.pec && <p>PEC {shownDetail.recipient.pec}</p>}
+                      </div>
                     )}
-                  </div>
-                ) : (
-                  <h5 className="modal-title mb-0">Dettaglio Notifica</h5>
-                )}
-                {notifDetail && (
-                  <div className="ms-auto me-3">
-                    {notifDetail.totalCostCents !== undefined && notifDetail.totalCostCents !== null ? (
-                      <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6 fw-semibold d-inline-flex align-items-center">
-                        <Euro size={16} className="me-1" />
-                        Costo: {formatEuroCents(notifDetail.totalCostCents)}
-                      </span>
-                    ) : (notifDetail.campaign.channelType === 'SEND' || notifDetail.campaign.channelType === 'POSTAL') ? (
-                      <span className="badge bg-warning-subtle text-warning border border-warning-subtle px-3 py-2 fs-6 fw-semibold">
-                        Costo: Non calcolato
-                      </span>
-                    ) : (
-                      <span className="badge bg-light text-muted border px-3 py-2 fs-6 fw-semibold">
-                        Costo: 0,00 €
-                      </span>
+                    {shownDetail.payment && (shownDetail.payment.noticeCode || shownDetail.payment.amountCents !== null || shownDetail.payment.dueDateIso) && (
+                      <div>
+                        <h4>Pagamento pagoPA</h4>
+                        {shownDetail.payment.amountCents !== null && <p className="nd-kv fw-semibold">{formatEuroCents(shownDetail.payment.amountCents)}</p>}
+                        {shownDetail.payment.noticeCode && <p className="nd-kv">IUV {shownDetail.payment.noticeCode}</p>}
+                        {shownDetail.payment.dueDateIso && <p className="nd-kv">Scadenza {new Date(shownDetail.payment.dueDateIso).toLocaleDateString('it-IT')}</p>}
+                      </div>
                     )}
-                  </div>
-                )}
-                <button type="button" className="btn-close" onClick={() => setNotifDetail(null)}></button>
-              </div>
-              <div className="modal-body">
-                {notifDetailLoading ? (
-                  <div className="text-center text-muted py-4"><Loader2 className="icon-spin me-1" size={16} />Caricamento...</div>
-                ) : notifDetail && (
-                  <>
-                    <div className="nd-scope">
-                      <NotificationVerdict detail={notifDetail} labels={NOTIF_JOURNEY_LABELS} onOpenGuida={(anchor) => { setNotifDetail(null); openGuida(anchor); }} />
-                      <div className="nd-grid">
-                        <section aria-label="Percorso della notifica">
-                          <h3 className="nd-section-title">Percorso</h3>
-                          <NotificationTimeline detail={notifDetail} labels={NOTIF_JOURNEY_LABELS} />
-                        </section>
-                        <aside className="nd-side" aria-label="Dati della notifica">
-                          {notifDetail.campaign.channelType === 'SEND' && (() => {
-                            const lastSend = [...notifDetail.attempts].filter((a) => a.channelType === 'SEND' && a.iun).sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
-                            if (!lastSend) return null;
-                            const since = lastSend.sendStatusSince ?? lastSend.sendStatusUpdatedAt;
-                            return (
-                              <div>
-                                <h4>Stato su SEND</h4>
-                                <p className="d-flex align-items-center gap-2 flex-wrap">
-                                  <SendStatusBadge status={lastSend.sendStatus} />
-                                  {since && <span className="nd-kv">dal {new Date(since).toLocaleString('it-IT')}</span>}
-                                </p>
-                                <p className="text-muted nd-kv">{sendLastCheckedLabel(lastSend.sendLastCheckedAt)}</p>
-                              </div>
-                            );
-                          })()}
-                          {(notifDetail.recipient.physicalAddress || notifDetail.recipient.email || notifDetail.recipient.pec) && (
-                            <div>
-                              <h4>Recapito</h4>
-                              {notifDetail.recipient.physicalAddress && (
-                                <>
-                                  <p>{notifDetail.recipient.physicalAddress.address}</p>
-                                  <p>
-                                    {notifDetail.recipient.physicalAddress.zip ? `${notifDetail.recipient.physicalAddress.zip} ` : ''}
-                                    {notifDetail.recipient.physicalAddress.municipality}
-                                    {notifDetail.recipient.physicalAddress.province ? ` (${notifDetail.recipient.physicalAddress.province})` : ''}
-                                  </p>
-                                  <p className={notifDetail.recipient.physicalAddress.foreignState ? 'text-warning-emphasis fw-semibold' : 'text-muted'}>
-                                    {notifDetail.recipient.physicalAddress.foreignState || 'Italia'}
-                                  </p>
-                                </>
-                              )}
-                              {notifDetail.recipient.email && <p>{notifDetail.recipient.email}</p>}
-                              {notifDetail.recipient.pec && <p>PEC {notifDetail.recipient.pec}</p>}
-                            </div>
-                          )}
-                          {notifDetail.payment && (notifDetail.payment.noticeCode || notifDetail.payment.amountCents !== null || notifDetail.payment.dueDateIso) && (
-                            <div>
-                              <h4>Pagamento pagoPA</h4>
-                              {notifDetail.payment.amountCents !== null && <p className="nd-kv fw-semibold">{formatEuroCents(notifDetail.payment.amountCents)}</p>}
-                              {notifDetail.payment.noticeCode && <p className="nd-kv">IUV {notifDetail.payment.noticeCode}</p>}
-                              {notifDetail.payment.dueDateIso && <p className="nd-kv">Scadenza {new Date(notifDetail.payment.dueDateIso).toLocaleDateString('it-IT')}</p>}
-                            </div>
-                          )}
-                          {/* Anche SEND: "Documenti SEND" elenca solo gli atti opponibili PN
-                              (legal-facts), mai il documento notificato — la copia locale è lo
-                              stesso file caricato su PN (sha256 salvato all'upload). */}
-                          {notifDetail.attachments.length > 0 && (
-                            <div>
-                              <h4>Allegati</h4>
-                              {notifDetail.attachments.map((att) => (
-                                <div key={att.index} className="nd-attachment">
-                                  <p>{att.label}</p>
-                                  {/* Bottone disabilitato = niente eventi mouse: il title va sullo span. */}
-                                  <span title={notifDetail.canReadAttachments === false ? ATTACHMENT_RESTRICTED_MESSAGE : undefined}>
-                                    <ActionButton className="btn btn-sm btn-outline-secondary text-nowrap" disabled={notifDetail.canReadAttachments === false} onAction={() => downloadNotifAttachment(att.index)}>
-                                      <Download className="me-1" size={14} />Scarica
-                                    </ActionButton>
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          {(() => {
-                            const isSend = notifDetail.campaign.channelType === 'SEND';
-                            const lastPostal = [...notifDetail.attempts].filter(a => a.channelType === (isSend ? 'SEND' : 'POSTAL')).sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
-                            const pv = lastPostal?.posteVerification;
-                            if (isSend) {
-                              // SEND: un blocco per raccomandata Poste (una per tentativo di recapito),
-                              // ognuno col suo tasto, anche a esito finale. Altri recapitisti non sono su poste.it.
-                              if (!lastPostal) return null;
-                              const pvs = posteVerificationsOf(lastPostal);
-                              const letters = sendPosteLetters(lastPostal.sendTimeline);
-                              for (const v of pvs) if (!letters.some((l) => l.code === v.trackingCode)) letters.push({ code: v.trackingCode, attempt: null });
-                              if (letters.length === 0) return null;
-                              const latest = latestSendPosteLetter(lastPostal.sendTimeline);
+                    {/* Anche SEND: "Documenti SEND" elenca solo gli atti opponibili PN
+                        (legal-facts), mai il documento notificato — la copia locale è lo
+                        stesso file caricato su PN (sha256 salvato all'upload). */}
+                    {shownDetail.attachments.length > 0 && (
+                      <div>
+                        <h4>Allegati</h4>
+                        {shownDetail.attachments.map((att) => (
+                          <div key={att.index} className="nd-attachment">
+                            <p>{att.label}</p>
+                            {/* Bottone disabilitato = niente eventi mouse: il title va sullo span. */}
+                            <span title={shownDetail.canReadAttachments === false ? ATTACHMENT_RESTRICTED_MESSAGE : undefined}>
+                              <ActionButton className="btn btn-sm btn-outline-secondary text-nowrap" disabled={shownDetail.canReadAttachments === false} onAction={() => downloadNotifAttachment(att.index)}>
+                                <Download className="me-1" size={14} />Scarica
+                              </ActionButton>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {(() => {
+                      const isSend = shownDetail.campaign.channelType === 'SEND';
+                      const lastPostal = [...shownDetail.attempts].filter(a => a.channelType === (isSend ? 'SEND' : 'POSTAL')).sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
+                      const pv = lastPostal?.posteVerification;
+                      if (isSend) {
+                        // SEND: un blocco per raccomandata Poste (una per tentativo di recapito),
+                        // ognuno col suo tasto, anche a esito finale. Altri recapitisti non sono su poste.it.
+                        if (!lastPostal) return null;
+                        const pvs = posteVerificationsOf(lastPostal);
+                        const letters = sendPosteLetters(lastPostal.sendTimeline);
+                        for (const v of pvs) if (!letters.some((l) => l.code === v.trackingCode)) letters.push({ code: v.trackingCode, attempt: null });
+                        if (letters.length === 0) return null;
+                        const latest = latestSendPosteLetter(lastPostal.sendTimeline);
+                        return (
+                          <div>
+                            <h4>Verifica su Poste</h4>
+                            {letters.map((l) => {
+                              const v = pvs.find((x) => x.trackingCode === l.code);
                               return (
-                                <div>
-                                  <h4>Verifica su Poste</h4>
-                                  {letters.map((l) => {
-                                    const v = pvs.find((x) => x.trackingCode === l.code);
-                                    return (
-                                      <div key={l.code} className="nd-poste-letter">
-                                        <p className="nd-kv">{l.attempt !== null ? `${sendAttemptName(l.attempt, letters.length)} · ` : ''}raccomandata n. {l.code}</p>
-                                        {v ? (
-                                          <>
-                                            <p>
-                                              {v.status === 'pending' && `In verifica${v.trackingUntil ? ` fino al ${new Date(v.trackingUntil).toLocaleDateString('it-IT')}` : ''}`}
-                                              {v.status === 'gave_up' && (l.code !== latest ? 'Verifica conclusa: SEND è passata al tentativo successivo' : 'Verifica conclusa: SEND ha chiuso la consegna')}
-                                              {v.status === 'delivered' && 'Consegnata secondo Poste'}
-                                              {v.status === 'returned' && 'In restituzione al mittente secondo Poste'}
-                                            </p>
-                                            {v.summary && <p className="text-muted">{v.summary}</p>}
-                                            {v.lastCheckedAt && <p className="text-muted nd-kv">Ultimo controllo {new Date(v.lastCheckedAt).toLocaleString('it-IT')}</p>}
-                                            {v.lastError && <p className="text-danger">Ultimo tentativo non riuscito: {v.lastError}</p>}
-                                          </>
-                                        ) : (
-                                          <p className="text-muted">Non ancora verificata</p>
-                                        )}
-                                        <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" disabled={posteChecking !== null && posteChecking !== l.code} onAction={() => handlePosteCheckRecipient(l.code)}>
-                                          <RefreshCw className="me-1" size={14} />
-                                          Verifica ora su Poste
-                                        </ActionButton>
-                                      </div>
-                                    );
-                                  })}
+                                <div key={l.code} className="nd-poste-letter">
+                                  <p className="nd-kv">{l.attempt !== null ? `${sendAttemptName(l.attempt, letters.length)} · ` : ''}raccomandata n. {l.code}</p>
+                                  {v ? (
+                                    <>
+                                      <p>
+                                        {v.status === 'pending' && `In verifica${v.trackingUntil ? ` fino al ${new Date(v.trackingUntil).toLocaleDateString('it-IT')}` : ''}`}
+                                        {v.status === 'gave_up' && (l.code !== latest ? 'Verifica conclusa: SEND è passata al tentativo successivo' : 'Verifica conclusa: SEND ha chiuso la consegna')}
+                                        {v.status === 'delivered' && 'Consegnata secondo Poste'}
+                                        {v.status === 'returned' && 'In restituzione al mittente secondo Poste'}
+                                      </p>
+                                      {v.summary && <p className="text-muted">{v.summary}</p>}
+                                      {v.lastCheckedAt && <p className="text-muted nd-kv">Ultimo controllo {new Date(v.lastCheckedAt).toLocaleString('it-IT')}</p>}
+                                      {v.lastError && <p className="text-danger">Ultimo tentativo non riuscito: {v.lastError}</p>}
+                                    </>
+                                  ) : (
+                                    <p className="text-muted">Non ancora verificata</p>
+                                  )}
+                                  <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" disabled={posteChecking !== null && posteChecking !== l.code} onAction={() => handlePosteCheckRecipient(l.code)}>
+                                    <RefreshCw className="me-1" size={14} />
+                                    Verifica ora su Poste
+                                  </ActionButton>
                                 </div>
                               );
-                            } else if (!lastPostal || !isPosteTrackableService(notifDetail.campaign.postalServiceType) || !(pv || lastPostal.postalAcceptanceId)) {
-                              // Posta semplice: codice mai tracciabile su Poste, nessuna sezione.
-                              return null;
-                            }
-                            return (
-                              <div>
-                                <h4>Verifica su Poste</h4>
-                                {pv ? (
-                                  <>
-                                    <p className="nd-kv">Codice {pv.trackingCode}</p>
-                                    <p>
-                                      {pv.status === 'pending' && `In verifica${pv.trackingUntil ? ` fino al ${new Date(pv.trackingUntil).toLocaleDateString('it-IT')}` : ''}`}
-                                      {pv.status === 'gave_up' && 'Verifica conclusa: 90 giorni dalla notifica'}
-                                      {pv.status === 'delivered' && 'Consegnata secondo Poste'}
-                                      {pv.status === 'returned' && 'Restituita al mittente secondo Poste'}
-                                    </p>
-                                    {pv.summary && <p className="text-muted">{pv.summary}</p>}
-                                    {pv.lastCheckedAt && <p className="text-muted nd-kv">Ultimo controllo {new Date(pv.lastCheckedAt).toLocaleString('it-IT')}</p>}
-                                    {pv.lastError && <p className="text-danger">Ultimo tentativo non riuscito: {pv.lastError}</p>}
-                                  </>
-                                ) : (
-                                  <p className="text-muted">Non ancora verificata</p>
-                                )}
-                              </div>
-                            );
-                          })()}
-                          <div className="nd-actions">
-                      {notifDetail.campaign.channelType === 'POSTAL' && (() => {
-                        const lastAttempt = notifDetail.attempts[notifDetail.attempts.length - 1];
-                        // Nessun IDPRO reale (mai davvero trasmesso a GlobalCom, es. attempt
-                        // creato prima del fix dedup in postal.strategy.ts) — non c'è nulla
-                        // da "ricontrollare", il bottone lancerebbe solo un errore confuso.
-                        // In questo caso l'unica azione utile è "Correggi indirizzo e rimetti
-                        // in coda" (visibile sotto), che rifà davvero l'invio.
-                        const hasTrackingId = !!lastAttempt?.postalTrackingId;
+                            })}
+                          </div>
+                        );
+                      } else if (!lastPostal || !isPosteTrackableService(shownDetail.campaign.postalServiceType) || !(pv || lastPostal.postalAcceptanceId)) {
+                        // Posta semplice: codice mai tracciabile su Poste, nessuna sezione.
+                        return null;
+                      }
+                      return (
+                        <div>
+                          <h4>Verifica su Poste</h4>
+                          {pv ? (
+                            <>
+                              <p className="nd-kv">Codice {pv.trackingCode}</p>
+                              <p>
+                                {pv.status === 'pending' && `In verifica${pv.trackingUntil ? ` fino al ${new Date(pv.trackingUntil).toLocaleDateString('it-IT')}` : ''}`}
+                                {pv.status === 'gave_up' && 'Verifica conclusa: 90 giorni dalla notifica'}
+                                {pv.status === 'delivered' && 'Consegnata secondo Poste'}
+                                {pv.status === 'returned' && 'Restituita al mittente secondo Poste'}
+                              </p>
+                              {pv.summary && <p className="text-muted">{pv.summary}</p>}
+                              {pv.lastCheckedAt && <p className="text-muted nd-kv">Ultimo controllo {new Date(pv.lastCheckedAt).toLocaleString('it-IT')}</p>}
+                              {pv.lastError && <p className="text-danger">Ultimo tentativo non riuscito: {pv.lastError}</p>}
+                            </>
+                          ) : (
+                            <p className="text-muted">Non ancora verificata</p>
+                          )}
+                        </div>
+                      );
+                    })()}
+                    <div className="nd-actions">
+                {shownDetail.campaign.channelType === 'POSTAL' && (() => {
+                  const lastAttempt = shownDetail.attempts[shownDetail.attempts.length - 1];
+                  // Nessun IDPRO reale (mai davvero trasmesso a GlobalCom, es. attempt
+                  // creato prima del fix dedup in postal.strategy.ts) — non c'è nulla
+                  // da "ricontrollare", il bottone lancerebbe solo un errore confuso.
+                  // In questo caso l'unica azione utile è "Correggi indirizzo e rimetti
+                  // in coda" (visibile sotto), che rifà davvero l'invio.
+                  const hasTrackingId = !!lastAttempt?.postalTrackingId;
+                  return (
+                    <ActionButton
+                      className="btn btn-sm btn-outline-secondary"
+                      disabled={!hasTrackingId}
+                      onAction={handleRefreshPostalStatus}
+                      title={
+                        hasTrackingId
+                          ? "Interroga di nuovo GlobalCom per lo stato dell'ultimo invio — utile se una raccomandata in Errore è stata corretta manualmente sul portale GlobalCom e non viene più ripollata in automatico"
+                          : "Nessun IDPRO GlobalCom su questo tentativo — mai trasmesso realmente, niente da ricontrollare. Usa \"Correggi indirizzo e rimetti in coda\" per inviarlo davvero."
+                      }
+                    >
+                      <RefreshCw className="me-1" size={14} />
+                      Ricontrolla stato GlobalCom
+                    </ActionButton>
+                  );
+                })()}
+                      {(() => {
+                        // SEND: il tasto sta in ogni blocco raccomandata della sezione Verifica su Poste.
+                        if (shownDetail.campaign.channelType !== 'POSTAL') return null;
+                        const lastPostal = [...shownDetail.attempts].filter(a => a.channelType === 'POSTAL').sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
+                        if (!lastPostal) return null;
+                        // Sempre disponibile se c'è un codice tracciabile, anche a esito finale.
+                        if (!(lastPostal.posteVerification || (isPosteTrackableService(shownDetail.campaign.postalServiceType) && lastPostal.postalAcceptanceId))) return null;
                         return (
-                          <ActionButton
-                            className="btn btn-sm btn-outline-secondary"
-                            disabled={!hasTrackingId}
-                            onAction={handleRefreshPostalStatus}
-                            title={
-                              hasTrackingId
-                                ? "Interroga di nuovo GlobalCom per lo stato dell'ultimo invio — utile se una raccomandata in Errore è stata corretta manualmente sul portale GlobalCom e non viene più ripollata in automatico"
-                                : "Nessun IDPRO GlobalCom su questo tentativo — mai trasmesso realmente, niente da ricontrollare. Usa \"Correggi indirizzo e rimetti in coda\" per inviarlo davvero."
-                            }
-                          >
+                          <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" disabled={posteChecking !== null && posteChecking !== 'postal'} onAction={() => handlePosteCheckRecipient()}>
                             <RefreshCw className="me-1" size={14} />
-                            Ricontrolla stato GlobalCom
+                            Verifica ora su Poste
                           </ActionButton>
                         );
                       })()}
-                            {(() => {
-                              // SEND: il tasto sta in ogni blocco raccomandata della sezione Verifica su Poste.
-                              if (notifDetail.campaign.channelType !== 'POSTAL') return null;
-                              const lastPostal = [...notifDetail.attempts].filter(a => a.channelType === 'POSTAL').sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
-                              if (!lastPostal) return null;
-                              // Sempre disponibile se c'è un codice tracciabile, anche a esito finale.
-                              if (!(lastPostal.posteVerification || (isPosteTrackableService(notifDetail.campaign.postalServiceType) && lastPostal.postalAcceptanceId))) return null;
-                              return (
-                                <ActionButton className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" disabled={posteChecking !== null && posteChecking !== 'postal'} onAction={() => handlePosteCheckRecipient()}>
-                                  <RefreshCw className="me-1" size={14} />
-                                  Verifica ora su Poste
-                                </ActionButton>
-                              );
-                            })()}
-                          </div>
-                        </aside>
+                    </div>
+                  </aside>
+                </div>
+              </div>
+
+              {(shownDetail.campaign.channelType === 'POSTAL' || shownDetail.campaign.channelType === 'SEND')
+                && shownDetail.attempts.length > 0
+                && (() => {
+                  const last = shownDetail.attempts[shownDetail.attempts.length - 1];
+                  // Un attempt "Riuscito" può nascondere un errore di consegna reale
+                  // post-accettazione (es. GlobalCom "Impossibile validare l'indirizzo",
+                  // CodiceErrore valorizzato ma status resta SUCCESS) — stesso criterio già
+                  // usato per la colonna Errore: il valore di codiceErrore, non lo status.
+                  const hasDeliveryError = (last.postalStatusHistory || []).some((h) => h.codiceErrore && h.codiceErrore !== '0');
+                  // Un "Riuscito" POSTAL che non riceve MAI un postal_status (nemmeno
+                  // "Rimandato"/transitorio) entro un tempo ragionevole è di fatto appeso —
+                  // sync gira ogni minuto (postal-status-sync.service.ts), 30 minuti senza
+                  // nessun aggiornamento è ben oltre qualunque latenza normale GlobalCom.
+                  // Copre sia il caso dedup fittizio (bug corretto in postal.strategy.ts,
+                  // isGoodExistingSubmission) sia un IDPRO mai davvero assegnato — senza
+                  // questo controllo il bottone "Correggi indirizzo e rimetti in coda"
+                  // spariva proprio sui casi che ne hanno più bisogno (l'ultimo attempt,
+                  // quello davvero bloccato, non ha uno storico errore proprio).
+                  const POSTAL_STUCK_TIMEOUT_MS = 30 * 60 * 1000;
+                  const isStuckPending =
+                    last.channelType === 'POSTAL' &&
+                    last.status === 'success' &&
+                    !last.postalStatus &&
+                    // Valutato a ogni render come prima dell'estrazione (il polling ogni 3 s ridisegna).
+                    // eslint-disable-next-line react-hooks/purity
+                    Date.now() - new Date(last.createdAt).getTime() > POSTAL_STUCK_TIMEOUT_MS;
+                  return last.status === 'failed' || hasDeliveryError || isStuckPending;
+                })() && (
+                <div className="card border-warning mb-4">
+                  <div className="card-header bg-warning-subtle d-flex align-items-center justify-content-between">
+                    <span className="fw-bold small"><MapPin className="me-1" size={16} />Correggi indirizzo e rimetti in coda</span>
+                    {!addressEditOpen && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-dark"
+                        onClick={() => {
+                          // Prepopola con l'indirizzo/nominativo già presenti (mai vuoto se
+                          // già risolvibile) — solo un vero indirizzo mai mappato resta vuoto.
+                          const pa = shownDetail?.recipient.physicalAddress;
+                          setAddressEditForm({
+                            address: pa?.address || '',
+                            municipality: pa?.municipality || '',
+                            zip: pa?.zip || '',
+                            province: pa?.province || '',
+                            country: pa?.foreignState || 'Italia',
+                            fullName: shownDetail?.recipient.fullName || '',
+                          });
+                          setAddressEditOpen(true);
+                        }}
+                      >
+                        <Pencil className="me-1" size={16} />Modifica
+                      </button>
+                    )}
+                  </div>
+                  {addressEditOpen && (
+                    <div className="card-body">
+                      <div className="d-flex justify-content-end mb-2">
+                        <ActionButton
+                          className="btn btn-sm btn-outline-primary"
+                          onAction={runAddressEditAnprCheck}
+                        >
+                          {/^\d{11}$/.test((shownDetail?.recipient.codiceFiscale || '').trim()) ? (
+                            <><Search className="me-1" size={16} />Carica da Registro Imprese</>
+                          ) : (
+                            <><Search className="me-1" size={16} />Verifica ANPR</>
+                          )}
+                        </ActionButton>
+                      </div>
+                      <div className="row g-2">
+                        <div className="col-12">
+                          <label className="form-label small mb-1">Nominativo</label>
+                          <input type="text" className="form-control form-control-sm" value={addressEditForm.fullName} onChange={(e) => setAddressEditForm(f => ({ ...f, fullName: e.target.value }))} />
+                        </div>
+                        <div className="col-12">
+                          <label className="form-label small mb-1">Via/Indirizzo *</label>
+                          <input type="text" className="form-control form-control-sm" value={addressEditForm.address} onChange={(e) => setAddressEditForm(f => ({ ...f, address: e.target.value }))} />
+                        </div>
+                        <div className="col-md-6">
+                          <label className="form-label small mb-1">Comune *</label>
+                          <input type="text" className="form-control form-control-sm" value={addressEditForm.municipality} onChange={(e) => setAddressEditForm(f => ({ ...f, municipality: e.target.value }))} />
+                        </div>
+                        <div className="col-md-3">
+                          <label className="form-label small mb-1">CAP</label>
+                          <input type="text" className="form-control form-control-sm" value={addressEditForm.zip} onChange={(e) => setAddressEditForm(f => ({ ...f, zip: e.target.value }))} />
+                        </div>
+                        <div className="col-md-3">
+                          <label className="form-label small mb-1">Provincia</label>
+                          <input type="text" className="form-control form-control-sm" value={addressEditForm.province} onChange={(e) => setAddressEditForm(f => ({ ...f, province: e.target.value }))} disabled={addressEditForm.country !== 'Italia'} />
+                        </div>
+                        <div className="col-md-6">
+                          <label className="form-label small mb-1">Paese</label>
+                          <select className="form-select form-select-sm" value={addressEditForm.country} onChange={(e) => setAddressEditForm(f => ({ ...f, country: e.target.value }))}>
+                            {addressEditForm.country !== 'Italia' && !(COUNTRIES as readonly string[]).includes(addressEditForm.country) && (
+                              <option value={addressEditForm.country}>{addressEditForm.country} (verifica manuale)</option>
+                            )}
+                            {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="d-flex justify-content-end gap-2 mt-3">
+                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setAddressEditOpen(false)}>Annulla</button>
+                        <ActionButton className="btn btn-sm btn-warning" onAction={handleSaveAddressAndRetry}>
+                          <RotateCcw className="me-1" size={16} />Salva e rimetti in coda
+                        </ActionButton>
                       </div>
                     </div>
+                  )}
+                </div>
+              )}
 
-                    {(notifDetail.campaign.channelType === 'POSTAL' || notifDetail.campaign.channelType === 'SEND')
-                      && notifDetail.attempts.length > 0
-                      && (() => {
-                        const last = notifDetail.attempts[notifDetail.attempts.length - 1];
-                        // Un attempt "Riuscito" può nascondere un errore di consegna reale
-                        // post-accettazione (es. GlobalCom "Impossibile validare l'indirizzo",
-                        // CodiceErrore valorizzato ma status resta SUCCESS) — stesso criterio già
-                        // usato per la colonna Errore: il valore di codiceErrore, non lo status.
-                        const hasDeliveryError = (last.postalStatusHistory || []).some((h) => h.codiceErrore && h.codiceErrore !== '0');
-                        // Un "Riuscito" POSTAL che non riceve MAI un postal_status (nemmeno
-                        // "Rimandato"/transitorio) entro un tempo ragionevole è di fatto appeso —
-                        // sync gira ogni minuto (postal-status-sync.service.ts), 30 minuti senza
-                        // nessun aggiornamento è ben oltre qualunque latenza normale GlobalCom.
-                        // Copre sia il caso dedup fittizio (bug corretto in postal.strategy.ts,
-                        // isGoodExistingSubmission) sia un IDPRO mai davvero assegnato — senza
-                        // questo controllo il bottone "Correggi indirizzo e rimetti in coda"
-                        // spariva proprio sui casi che ne hanno più bisogno (l'ultimo attempt,
-                        // quello davvero bloccato, non ha uno storico errore proprio).
-                        const POSTAL_STUCK_TIMEOUT_MS = 30 * 60 * 1000;
-                        const isStuckPending =
-                          last.channelType === 'POSTAL' &&
-                          last.status === 'success' &&
-                          !last.postalStatus &&
-                          // Valutato a ogni render come prima dell'estrazione (il polling ogni 3 s ridisegna).
-                          // eslint-disable-next-line react-hooks/purity
-                          Date.now() - new Date(last.createdAt).getTime() > POSTAL_STUCK_TIMEOUT_MS;
-                        return last.status === 'failed' || hasDeliveryError || isStuckPending;
-                      })() && (
-                      <div className="card border-warning mb-4">
-                        <div className="card-header bg-warning-subtle d-flex align-items-center justify-content-between">
-                          <span className="fw-bold small"><MapPin className="me-1" size={16} />Correggi indirizzo e rimetti in coda</span>
-                          {!addressEditOpen && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-dark"
-                              onClick={() => {
-                                // Prepopola con l'indirizzo/nominativo già presenti (mai vuoto se
-                                // già risolvibile) — solo un vero indirizzo mai mappato resta vuoto.
-                                const pa = notifDetail?.recipient.physicalAddress;
-                                setAddressEditForm({
-                                  address: pa?.address || '',
-                                  municipality: pa?.municipality || '',
-                                  zip: pa?.zip || '',
-                                  province: pa?.province || '',
-                                  country: pa?.foreignState || 'Italia',
-                                  fullName: notifDetail?.recipient.fullName || '',
-                                });
-                                setAddressEditOpen(true);
-                              }}
-                            >
-                              <Pencil className="me-1" size={16} />Modifica
-                            </button>
-                          )}
-                        </div>
-                        {addressEditOpen && (
-                          <div className="card-body">
-                            <div className="d-flex justify-content-end mb-2">
-                              <ActionButton
-                                className="btn btn-sm btn-outline-primary"
-                                onAction={runAddressEditAnprCheck}
-                              >
-                                {/^\d{11}$/.test((notifDetail?.recipient.codiceFiscale || '').trim()) ? (
-                                  <><Search className="me-1" size={16} />Carica da Registro Imprese</>
-                                ) : (
-                                  <><Search className="me-1" size={16} />Verifica ANPR</>
-                                )}
-                              </ActionButton>
-                            </div>
-                            <div className="row g-2">
-                              <div className="col-12">
-                                <label className="form-label small mb-1">Nominativo</label>
-                                <input type="text" className="form-control form-control-sm" value={addressEditForm.fullName} onChange={(e) => setAddressEditForm(f => ({ ...f, fullName: e.target.value }))} />
-                              </div>
-                              <div className="col-12">
-                                <label className="form-label small mb-1">Via/Indirizzo *</label>
-                                <input type="text" className="form-control form-control-sm" value={addressEditForm.address} onChange={(e) => setAddressEditForm(f => ({ ...f, address: e.target.value }))} />
-                              </div>
-                              <div className="col-md-6">
-                                <label className="form-label small mb-1">Comune *</label>
-                                <input type="text" className="form-control form-control-sm" value={addressEditForm.municipality} onChange={(e) => setAddressEditForm(f => ({ ...f, municipality: e.target.value }))} />
-                              </div>
-                              <div className="col-md-3">
-                                <label className="form-label small mb-1">CAP</label>
-                                <input type="text" className="form-control form-control-sm" value={addressEditForm.zip} onChange={(e) => setAddressEditForm(f => ({ ...f, zip: e.target.value }))} />
-                              </div>
-                              <div className="col-md-3">
-                                <label className="form-label small mb-1">Provincia</label>
-                                <input type="text" className="form-control form-control-sm" value={addressEditForm.province} onChange={(e) => setAddressEditForm(f => ({ ...f, province: e.target.value }))} disabled={addressEditForm.country !== 'Italia'} />
-                              </div>
-                              <div className="col-md-6">
-                                <label className="form-label small mb-1">Paese</label>
-                                <select className="form-select form-select-sm" value={addressEditForm.country} onChange={(e) => setAddressEditForm(f => ({ ...f, country: e.target.value }))}>
-                                  {addressEditForm.country !== 'Italia' && !(COUNTRIES as readonly string[]).includes(addressEditForm.country) && (
-                                    <option value={addressEditForm.country}>{addressEditForm.country} (verifica manuale)</option>
-                                  )}
-                                  {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
-                                </select>
-                              </div>
-                            </div>
-                            <div className="d-flex justify-content-end gap-2 mt-3">
-                              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setAddressEditOpen(false)}>Annulla</button>
-                              <ActionButton className="btn btn-sm btn-warning" onAction={handleSaveAddressAndRetry}>
-                                <RotateCcw className="me-1" size={16} />Salva e rimetti in coda
-                              </ActionButton>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {notifDetail.campaign.channelType === 'SEND' && (
-                    <details className="nd-more nd-scope" open>
-                      <summary>Documenti SEND</summary>
-                      <div className="nd-more-body">
-                    {notifDetail.sendCancel && (
-                      <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-                        {notifDetail.sendCancel.requestedAt && notifDetail.sendCancel.allowed ? (
-                          <span className="small text-muted">
-                            Annullamento richiesto a SEND il {new Date(notifDetail.sendCancel.requestedAt).toLocaleString('it-IT')}: in attesa della conferma.
-                          </span>
-                        ) : notifDetail.sendCancel.allowed ? (
-                          <ConfirmButton
-                            className="btn btn-sm btn-outline-danger"
-                            confirmLabel="Confermi l'annullo su SEND?"
-                            warning={cancelSendPrompt}
-                            onConfirm={cancelSendNotification}
-                            successToast={SEND_CANCEL_OK}
-                          >
-                            <Ban className="me-1" size={16} />
-                            Annulla notifica su SEND
-                          </ConfirmButton>
-                        ) : notifDetail.sendCancel.blockedReason && !notifDetail.sendCancel.requestedAt ? (
-                          <span className="small text-muted">{notifDetail.sendCancel.blockedReason}</span>
-                        ) : null}
-                      </div>
-                    )}
-                    {notifDetail.campaign.channelType === 'SEND' && (
-                      <>
-                        <h6 className="fw-bold small d-flex align-items-center justify-content-between">
-                          Documenti disponibili (SEND)
-                          <ActionButton
-                            className="btn btn-sm btn-outline-primary"
-                            onAction={loadSendLegalFacts}
-                          >
-                            <RotateCw className="me-1" size={16} />Carica documenti
-                          </ActionButton>
-                        </h6>
-                        {sendLegalFacts !== null && (
-                          sendLegalFacts.length === 0 ? (
-                            <div className="text-muted small mb-4">Nessun documento disponibile al momento.</div>
-                          ) : (
-                            <div className="table-responsive">
-                              <table className="table table-sm mb-4">
-                                <thead><tr><th>Documento</th><th></th></tr></thead>
-                                <tbody>
-                                  {sendLegalFacts.map((item) => (
-                                    <tr key={item.legalFactId}>
-                                      <td className="small">{sendDocumentLabel(item)}</td>
-                                      <td className="small text-end">
-                                        {sendLegalFactRetry[item.legalFactId] ? (
-                                          <span className="text-muted">
-                                            {sendLegalFactRetry[item.legalFactId].error
-                                              ? sendLegalFactRetry[item.legalFactId].error
-                                              : `Non ancora disponibile, riprova tra ${sendLegalFactRetry[item.legalFactId].retryAfterSeconds ?? '?'}s`}
-                                          </span>
-                                        ) : (
-                                          <ActionButton
-                                            className="btn btn-sm btn-outline-secondary"
-                                            onAction={() => downloadSendLegalFact(item.legalFactId)}
-                                          >
-                                            <Download className="me-1" size={16} />Scarica
-                                          </ActionButton>
-                                        )}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          )
-                        )}
-                      </>
-                    )}
-
-                      </div>
-                    </details>
-                    )}
-                    <details className="nd-more nd-scope">
-                      <summary>Messaggio inviato</summary>
-                      <div className="nd-more-body">
-                    {(() => {
-                      const isLetterlessChannel = notifDetail.campaign.channelType === 'SEND' || notifDetail.campaign.channelType === 'POSTAL';
-                      return (
-                        <>
-                          <h6 className="fw-bold small">{isLetterlessChannel ? 'Oggetto Inviato' : 'Anteprima Messaggio Inviato'}</h6>
-                          <div className="mb-2 small text-muted"><strong>Oggetto:</strong> {notifDetail.preview.subject}</div>
-                          {!isLetterlessChannel && (
-                            notifDetail.preview.bodyHtml ? (
-                              <div className="bg-white border rounded overflow-hidden" style={{ padding: '4px' }} dangerouslySetInnerHTML={{ __html: notifDetail.preview.bodyHtml }} />
-                            ) : notifDetail.preview.bodyMarkdown ? (
-                              <div className="bg-white border rounded p-3" data-color-mode="light">
-                                <MDEditor.Markdown source={notifDetail.preview.bodyMarkdown} />
-                              </div>
-                            ) : (
-                              <div className="text-muted small">Nessuna anteprima disponibile.</div>
-                            )
-                          )}
-                        </>
-                      );
-                    })()}
-                    {notifDetail.appIoPreview && (
-                      <>
-                        <h6 className="fw-bold small mt-3"><Smartphone className="me-2 text-primary" size={16} />Messaggio App IO Inviato</h6>
-                        <div className="mb-2 small text-muted"><strong>Oggetto:</strong> {notifDetail.appIoPreview.subject}</div>
-                        <div className="bg-white border rounded p-3" data-color-mode="light">
-                          <MDEditor.Markdown source={notifDetail.appIoPreview.bodyMarkdown ?? ''} />
-                        </div>
-                      </>
-                    )}
-                      </div>
-                    </details>
-                    <details className="nd-more nd-scope">
-                      <summary>Dettagli tecnici dei tentativi</summary>
-                      <div className="nd-more-body">
-                    <div className="table-responsive">
-                      <table className="table table-sm mb-4">
-                        <thead>
-                          <tr>
-                            <th>#</th><th>Stato</th><th>Canale</th><th>Data</th>
-                            {(notifDetail.attempts.some((a) => a.protocolNumber || a.appIoMessageId || (a.appIo?.attempted && a.appIo.messageId))) && <th>Protocollo</th>}
-                            {notifDetail.campaign.channelType === 'SEND' && (
-                              <><th>IUN</th><th>Stato SEND</th><th title={SEND_STATUS_SINCE_TITLE}>Stato SEND dal</th></>
-                            )}
-                            {notifDetail.campaign.channelType === 'POSTAL' && (
-                              <><th>Stato Documento</th><th>Recapito Poste</th><th>Aggiornato il</th></>
-                            )}
-                            <th>Errore</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(() => {
-                            const anyProtocolloOrAppIo = notifDetail.attempts.some((a) => a.protocolNumber || a.appIoMessageId || (a.appIo?.attempted && a.appIo.messageId));
-                            const fallbackProto = notifDetail.attempts.find((a) => a.protocolNumber);
-                            return notifDetail.attempts.map((a) => {
-                              const protoStr = a.protocolNumber
-                                ? `${a.protocolNumber}/${a.protocolYear}`
-                                : (fallbackProto ? `${fallbackProto.protocolNumber}/${fallbackProto.protocolYear}` : '—');
-                              return (
-                              <React.Fragment key={a.attemptNumber}>
-                                <tr>
-                                  <td>{a.attemptNumber}</td>
-                                  <td><StatusBadge status={a.status} /></td>
-                                  <td className="small"><ChannelBadge channel={a.channelType} /></td>
-                                  <td className="small text-muted">{new Date(a.createdAt).toLocaleString('it-IT')}</td>
-                                  {anyProtocolloOrAppIo && (
-                                    <td className="small fw-mono">
-                                      {(() => {
-                                        if (a.protocolNumber) return protoStr;
-                                        // Fallback all'ID App IO SOLO se questo attempt è App IO come
-                                        // canale primario (nessuna riga sintetica separata in quel
-                                        // caso, vedi sotto) — altrimenti la co-consegna ha già la sua
-                                        // riga dedicata subito dopo: bug reale corretto, la riga PEC/
-                                        // EMAIL/POSTAL/SEND mostrava lo stesso ID App IO spacciato per
-                                        // "Protocollo" solo perché quella campagna non ne ha uno vero.
-                                        const msgId = a.channelType === 'APP_IO'
-                                          ? (a.appIoMessageId || (a.appIo?.attempted && a.appIo.messageId ? a.appIo.messageId : null))
-                                          : null;
-                                        if (!msgId) return protoStr;
-                                        return (
-                                          <span className="d-inline-flex align-items-center" title={`ID Messaggio App IO: ${msgId}`}>
-                                            {msgId.slice(0, 5)}...
-                                            <button
-                                              type="button"
-                                              className="btn btn-sm btn-link p-0 ms-1"
-                                              title={`Copia ID Messaggio App IO (${msgId})`}
-                                              onClick={() => {
-                                                navigator.clipboard.writeText(msgId);
-                                                setIdproCopiedFor(a.attemptNumber);
-                                                setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber ? null : prev)), 1500);
-                                              }}
-                                            >
-                                              {idproCopiedFor === a.attemptNumber ? <Check size={14} className="text-success" /> : <Copy size={14} />}
-                                            </button>
-                                          </span>
-                                        );
-                                      })()}
-                                    </td>
-                                  )}
-                                {notifDetail.campaign.channelType === 'SEND' && (
-                                  <>
-                                    <td className="small fw-mono">{a.iun || '—'}</td>
-                                    <td className="small"><SendStatusBadge status={a.sendStatus} /></td>
-                                    <SendStatusSinceCell since={a.sendStatusSince ?? a.sendStatusUpdatedAt} lastCheckedAt={a.sendLastCheckedAt} />
-                                  </>
-                                )}
-                                {notifDetail.campaign.channelType === 'POSTAL' && (
-                                  a.channelType === 'POSTAL' ? (
-                                    <>
-                                      <td className="small">
-                                        <PostalStatusBadge status={a.postalStatus} />
-                                        {a.postalTrackingId && (
-                                          <button
-                                            type="button"
-                                            className="btn btn-sm btn-link p-0 ms-1"
-                                            title={`Copia IDPRO (${a.postalTrackingId})`}
-                                            onClick={() => {
-                                              navigator.clipboard.writeText(a.postalTrackingId!);
-                                              setIdproCopiedFor(a.attemptNumber);
-                                              setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber ? null : prev)), 1500);
-                                            }}
-                                          >
-                                            {idproCopiedFor === a.attemptNumber ? <Check size={14} className="text-success" /> : <Copy size={14} />}
-                                          </button>
-                                        )}
-                                        {!a.postalTrackingId && (
-                                          <button
-                                            type="button"
-                                            className="btn btn-sm btn-link p-0 ms-1"
-                                            title="Nessun IDPRO salvato — aggancia manualmente se l'invio è arrivato davvero a GlobalCom"
-                                            onClick={() => { setTrackingIdEditValue(''); setTrackingIdEditOpenFor(trackingIdEditOpenFor === a.attemptNumber ? null : a.attemptNumber); }}
-                                          >
-                                            <Link size={14} />
-                                          </button>
-                                        )}
-                                      </td>
-                                      <td className="small">
-                                        <PostalDeliveryStatusBadge status={a.postalDeliveryStatus} code={a.postalDeliveryCode} acceptanceId={a.postalAcceptanceId} />
-                                        {a.postalDeliveryDate && (
-                                          <div className="text-muted" style={{ fontSize: '0.75rem' }}>
-                                            Esito GlobalCom: {new Date(a.postalDeliveryDate).toLocaleString('it-IT')}
-                                          </div>
-                                        )}
-                                        {(a.posteVerification?.status === 'delivered' || a.posteVerification?.status === 'returned') && (
-                                          <div className={a.posteVerification.status === 'delivered' ? 'text-success' : 'text-muted'} style={{ fontSize: '0.75rem' }}>
-                                            Esito Poste: {a.posteVerification.status === 'delivered' ? 'consegnata' : 'restituita al mittente'}
-                                            {(a.posteVerification.outcomeAt ?? a.posteVerification.deliveredAt) && ` il ${new Date((a.posteVerification.outcomeAt ?? a.posteVerification.deliveredAt)!).toLocaleString('it-IT')}`}
-                                          </div>
-                                        )}
-                                      </td>
-                                      <td className="small text-muted">{a.postalStatusUpdatedAt ? new Date(a.postalStatusUpdatedAt).toLocaleString('it-IT') : '—'}</td>
-                                    </>
+              {shownDetail.campaign.channelType === 'SEND' && (
+              <details className="nd-more nd-scope" open>
+                <summary>Documenti SEND</summary>
+                <div className="nd-more-body">
+              {shownDetail.sendCancel && (
+                <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                  {shownDetail.sendCancel.requestedAt && shownDetail.sendCancel.allowed ? (
+                    <span className="small text-muted">
+                      Annullamento richiesto a SEND il {new Date(shownDetail.sendCancel.requestedAt).toLocaleString('it-IT')}: in attesa della conferma.
+                    </span>
+                  ) : shownDetail.sendCancel.allowed ? (
+                    <ConfirmButton
+                      className="btn btn-sm btn-outline-danger"
+                      confirmLabel="Confermi l'annullo su SEND?"
+                      warning={cancelSendPrompt}
+                      onConfirm={cancelSendNotification}
+                      successToast={SEND_CANCEL_OK}
+                    >
+                      <Ban className="me-1" size={16} />
+                      Annulla notifica su SEND
+                    </ConfirmButton>
+                  ) : shownDetail.sendCancel.blockedReason && !shownDetail.sendCancel.requestedAt ? (
+                    <span className="small text-muted">{shownDetail.sendCancel.blockedReason}</span>
+                  ) : null}
+                </div>
+              )}
+              {shownDetail.campaign.channelType === 'SEND' && (
+                <>
+                  <h6 className="fw-bold small d-flex align-items-center justify-content-between">
+                    Documenti disponibili (SEND)
+                    <ActionButton
+                      className="btn btn-sm btn-outline-primary"
+                      onAction={loadSendLegalFacts}
+                    >
+                      <RotateCw className="me-1" size={16} />Carica documenti
+                    </ActionButton>
+                  </h6>
+                  {sendLegalFacts !== null && (
+                    sendLegalFacts.length === 0 ? (
+                      <div className="text-muted small mb-4">Nessun documento disponibile al momento.</div>
+                    ) : (
+                      <div className="table-responsive">
+                        <table className="table table-sm mb-4">
+                          <thead><tr><th>Documento</th><th></th></tr></thead>
+                          <tbody>
+                            {sendLegalFacts.map((item) => (
+                              <tr key={item.legalFactId}>
+                                <td className="small">{sendDocumentLabel(item)}</td>
+                                <td className="small text-end">
+                                  {sendLegalFactRetry[item.legalFactId] ? (
+                                    <span className="text-muted">
+                                      {sendLegalFactRetry[item.legalFactId].error
+                                        ? sendLegalFactRetry[item.legalFactId].error
+                                        : `Non ancora disponibile, riprova tra ${sendLegalFactRetry[item.legalFactId].retryAfterSeconds ?? '?'}s`}
+                                    </span>
                                   ) : (
-                                    <>
-                                      <td className="small">
-                                        {a.channelType === 'PEC' ? (
-                                          <span className="badge bg-info-subtle text-info-emphasis border"><MailOpen className="me-1" size={14} />Sostituito da PEC</span>
-                                        ) : '—'}
-                                      </td>
-                                      <td className="small text-muted">—</td>
-                                      <td className="small text-muted">—</td>
-                                    </>
-                                  )
-                                )}
-                                <td className="small text-danger text-break" style={{ maxWidth: '350px' }}>
-                                  {a.errorMessage || (() => {
-                                    const lastWithError = [...(a.postalStatusHistory || [])].reverse().find((h) => h.codiceErrore !== '0' && (h.codiceErrore || h.descrizione));
-                                    return lastWithError
-                                      ? `GlobalCom ${lastWithError.codiceErrore ? `(${lastWithError.codiceErrore})` : ''}: ${lastWithError.descrizione || ''}`
-                                      : '—';
-                                  })()}
+                                    <ActionButton
+                                      className="btn btn-sm btn-outline-secondary"
+                                      onAction={() => downloadSendLegalFact(item.legalFactId)}
+                                    >
+                                      <Download className="me-1" size={16} />Scarica
+                                    </ActionButton>
+                                  )}
                                 </td>
                               </tr>
-                              {trackingIdEditOpenFor === a.attemptNumber && (
-                                <tr>
-                                  <td
-                                    colSpan={4 + (anyProtocolloOrAppIo ? 1 : 0) + (notifDetail.campaign.channelType === 'SEND' ? 3 : notifDetail.campaign.channelType === 'POSTAL' ? 3 : 0) + 1}
-                                    className="bg-light"
-                                  >
-                                    <div className="d-flex align-items-center gap-2 py-1">
-                                      <Link size={14} className="text-muted flex-shrink-0" />
-                                      <span className="small text-muted flex-shrink-0">IDPRO tentativo #{a.attemptNumber}:</span>
-                                      <input
-                                        type="text"
-                                        className="form-control form-control-sm"
-                                        style={{ maxWidth: 260 }}
-                                        placeholder="es. SOA_..."
-                                        value={trackingIdEditValue}
-                                        onChange={(e) => setTrackingIdEditValue(e.target.value)}
-                                      />
-                                      <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setTrackingIdEditOpenFor(null)}>Annulla</button>
-                                      <ActionButton className="btn btn-sm btn-info" onAction={() => handleAttachPostalTrackingId(a.attemptNumber)}>
-                                        Aggancia e verifica
-                                      </ActionButton>
-                                    </div>
-                                  </td>
-                                </tr>
-                              )}
-                              {/* Co-consegna App IO come tentativo a parte: non ha senso quando
-                                  QUESTO attempt è già su App IO — ma con App IO canale primario
-                                  + destinatario dirottato da INAD (attempt.channelType diventa
-                                  PEC), la co-consegna App IO in parallelo È un tentativo separato
-                                  reale e va mostrata (bug reale: gate sulla campagna nascondeva
-                                  anche un fallimento App IO — es. pagoPA intestato ad altro ente —
-                                  che restava invisibile, "muore silente"). */}
-                              {a.channelType !== 'APP_IO' && a.appIo.attempted && (
-                                <tr>
-                                  <td>{a.attemptNumber}</td>
-                                  <td><StatusBadge status={a.appIo.success ? 'success' : 'failed'} /></td>
-                                  <td className="small"><ChannelBadge channel="APP_IO" /></td>
-                                  <td className="small text-muted">{new Date(a.createdAt).toLocaleString('it-IT')}</td>
-                                  {anyProtocolloOrAppIo && (
-                                    <td className="small fw-mono">
-                                      {(() => {
-                                        const msgId = a.appIo.messageId;
-                                        if (!msgId) return '—';
-                                        return (
-                                          <span className="d-inline-flex align-items-center" title={`ID Messaggio App IO: ${msgId}`}>
-                                            {msgId.slice(0, 5)}...
-                                            <button
-                                              type="button"
-                                              className="btn btn-sm btn-link p-0 ms-1"
-                                              title={`Copia ID Messaggio App IO (${msgId})`}
-                                              onClick={() => {
-                                                navigator.clipboard.writeText(msgId);
-                                                setIdproCopiedFor(a.attemptNumber + 9000);
-                                                setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber + 9000 ? null : prev)), 1500);
-                                              }}
-                                            >
-                                              {idproCopiedFor === a.attemptNumber + 9000 ? <Check size={14} className="text-success" /> : <Copy size={14} />}
-                                            </button>
-                                          </span>
-                                        );
-                                      })()}
-                                    </td>
-                                  )}
-                                  {notifDetail.campaign.channelType === 'SEND' && (
-                                    <>
-                                      <td>—</td>
-                                      <td>—</td>
-                                      <td>—</td>
-                                    </>
-                                  )}
-                                  {notifDetail.campaign.channelType === 'POSTAL' && (
-                                    <>
-                                      <td>—</td>
-                                      <td>—</td>
-                                    </>
-                                  )}
-                                  <td className="small text-danger text-break" style={{ maxWidth: '350px' }}>{a.appIo.success ? '—' : (a.appIo.error || 'Non consegnato')}</td>
-                                </tr>
-                              )}
-                            </React.Fragment>
-                          );
-                        });
-                          })()}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {notifDetail.downloads.length > 0 && (
-                      <>
-                        <h6 className="fw-bold small">Download</h6>
-                        <div className="table-responsive">
-                          <table className="table table-sm mb-4">
-                            <thead><tr><th>Canale</th><th>Allegato</th><th>Data</th></tr></thead>
-                            <tbody>
-                              {notifDetail.downloads.map((d, idx) => (
-                                <tr key={idx}>
-                                  <td className="small"><ChannelBadge channel={d.channel} /></td>
-                                  <td className="small">#{d.attachmentIndex + 1}</td>
-                                  <td className="small text-muted">{new Date(d.downloadedAt).toLocaleString('it-IT')}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </>
-                    )}
-
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
-                    </details>
+                    )
+                  )}
+                </>
+              )}
+
+                </div>
+              </details>
+              )}
+              <details className="nd-more nd-scope">
+                <summary>Messaggio inviato</summary>
+                <div className="nd-more-body">
+              {(() => {
+                const isLetterlessChannel = shownDetail.campaign.channelType === 'SEND' || shownDetail.campaign.channelType === 'POSTAL';
+                return (
+                  <>
+                    <h6 className="fw-bold small">{isLetterlessChannel ? 'Oggetto Inviato' : 'Anteprima Messaggio Inviato'}</h6>
+                    <div className="mb-2 small text-muted"><strong>Oggetto:</strong> {shownDetail.preview.subject}</div>
+                    {!isLetterlessChannel && (
+                      shownDetail.preview.bodyHtml ? (
+                        <div className="bg-white border rounded overflow-hidden" style={{ padding: '4px' }} dangerouslySetInnerHTML={{ __html: shownDetail.preview.bodyHtml }} />
+                      ) : shownDetail.preview.bodyMarkdown ? (
+                        <div className="bg-white border rounded p-3" data-color-mode="light">
+                          <MDEditor.Markdown source={shownDetail.preview.bodyMarkdown} />
+                        </div>
+                      ) : (
+                        <div className="text-muted small">Nessuna anteprima disponibile.</div>
+                      )
+                    )}
                   </>
-                )}
+                );
+              })()}
+              {shownDetail.appIoPreview && (
+                <>
+                  <h6 className="fw-bold small mt-3"><Smartphone className="me-2 text-primary" size={16} />Messaggio App IO Inviato</h6>
+                  <div className="mb-2 small text-muted"><strong>Oggetto:</strong> {shownDetail.appIoPreview.subject}</div>
+                  <div className="bg-white border rounded p-3" data-color-mode="light">
+                    <MDEditor.Markdown source={shownDetail.appIoPreview.bodyMarkdown ?? ''} />
+                  </div>
+                </>
+              )}
+                </div>
+              </details>
+              <details className="nd-more nd-scope">
+                <summary>Dettagli tecnici dei tentativi</summary>
+                <div className="nd-more-body">
+              <div className="table-responsive">
+                <table className="table table-sm mb-4">
+                  <thead>
+                    <tr>
+                      <th>#</th><th>Stato</th><th>Canale</th><th>Data</th>
+                      {(shownDetail.attempts.some((a) => a.protocolNumber || a.appIoMessageId || (a.appIo?.attempted && a.appIo.messageId))) && <th>Protocollo</th>}
+                      {shownDetail.campaign.channelType === 'SEND' && (
+                        <><th>IUN</th><th>Stato SEND</th><th title={SEND_STATUS_SINCE_TITLE}>Stato SEND dal</th></>
+                      )}
+                      {shownDetail.campaign.channelType === 'POSTAL' && (
+                        <><th>Stato Documento</th><th>Recapito Poste</th><th>Aggiornato il</th></>
+                      )}
+                      <th>Errore</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(() => {
+                      const anyProtocolloOrAppIo = shownDetail.attempts.some((a) => a.protocolNumber || a.appIoMessageId || (a.appIo?.attempted && a.appIo.messageId));
+                      const fallbackProto = shownDetail.attempts.find((a) => a.protocolNumber);
+                      return shownDetail.attempts.map((a) => {
+                        const protoStr = a.protocolNumber
+                          ? `${a.protocolNumber}/${a.protocolYear}`
+                          : (fallbackProto ? `${fallbackProto.protocolNumber}/${fallbackProto.protocolYear}` : '—');
+                        return (
+                        <React.Fragment key={a.attemptNumber}>
+                          <tr>
+                            <td>{a.attemptNumber}</td>
+                            <td><StatusBadge status={a.status} /></td>
+                            <td className="small"><ChannelBadge channel={a.channelType} /></td>
+                            <td className="small text-muted">{new Date(a.createdAt).toLocaleString('it-IT')}</td>
+                            {anyProtocolloOrAppIo && (
+                              <td className="small fw-mono">
+                                {(() => {
+                                  if (a.protocolNumber) return protoStr;
+                                  // Fallback all'ID App IO SOLO se questo attempt è App IO come
+                                  // canale primario (nessuna riga sintetica separata in quel
+                                  // caso, vedi sotto) — altrimenti la co-consegna ha già la sua
+                                  // riga dedicata subito dopo: bug reale corretto, la riga PEC/
+                                  // EMAIL/POSTAL/SEND mostrava lo stesso ID App IO spacciato per
+                                  // "Protocollo" solo perché quella campagna non ne ha uno vero.
+                                  const msgId = a.channelType === 'APP_IO'
+                                    ? (a.appIoMessageId || (a.appIo?.attempted && a.appIo.messageId ? a.appIo.messageId : null))
+                                    : null;
+                                  if (!msgId) return protoStr;
+                                  return (
+                                    <span className="d-inline-flex align-items-center" title={`ID Messaggio App IO: ${msgId}`}>
+                                      {msgId.slice(0, 5)}...
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-link p-0 ms-1"
+                                        title={`Copia ID Messaggio App IO (${msgId})`}
+                                        onClick={() => {
+                                          navigator.clipboard.writeText(msgId);
+                                          setIdproCopiedFor(a.attemptNumber);
+                                          setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber ? null : prev)), 1500);
+                                        }}
+                                      >
+                                        {idproCopiedFor === a.attemptNumber ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                                      </button>
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                            )}
+                          {shownDetail.campaign.channelType === 'SEND' && (
+                            <>
+                              <td className="small fw-mono">{a.iun || '—'}</td>
+                              <td className="small"><SendStatusBadge status={a.sendStatus} /></td>
+                              <SendStatusSinceCell since={a.sendStatusSince ?? a.sendStatusUpdatedAt} lastCheckedAt={a.sendLastCheckedAt} />
+                            </>
+                          )}
+                          {shownDetail.campaign.channelType === 'POSTAL' && (
+                            a.channelType === 'POSTAL' ? (
+                              <>
+                                <td className="small">
+                                  <PostalStatusBadge status={a.postalStatus} />
+                                  {a.postalTrackingId && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-link p-0 ms-1"
+                                      title={`Copia IDPRO (${a.postalTrackingId})`}
+                                      onClick={() => {
+                                        navigator.clipboard.writeText(a.postalTrackingId!);
+                                        setIdproCopiedFor(a.attemptNumber);
+                                        setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber ? null : prev)), 1500);
+                                      }}
+                                    >
+                                      {idproCopiedFor === a.attemptNumber ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                                    </button>
+                                  )}
+                                  {!a.postalTrackingId && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-link p-0 ms-1"
+                                      title="Nessun IDPRO salvato — aggancia manualmente se l'invio è arrivato davvero a GlobalCom"
+                                      onClick={() => { setTrackingIdEditValue(''); setTrackingIdEditOpenFor(trackingIdEditOpenFor === a.attemptNumber ? null : a.attemptNumber); }}
+                                    >
+                                      <Link size={14} />
+                                    </button>
+                                  )}
+                                </td>
+                                <td className="small">
+                                  <PostalDeliveryStatusBadge status={a.postalDeliveryStatus} code={a.postalDeliveryCode} acceptanceId={a.postalAcceptanceId} />
+                                  {a.postalDeliveryDate && (
+                                    <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                                      Esito GlobalCom: {new Date(a.postalDeliveryDate).toLocaleString('it-IT')}
+                                    </div>
+                                  )}
+                                  {(a.posteVerification?.status === 'delivered' || a.posteVerification?.status === 'returned') && (
+                                    <div className={a.posteVerification.status === 'delivered' ? 'text-success' : 'text-muted'} style={{ fontSize: '0.75rem' }}>
+                                      Esito Poste: {a.posteVerification.status === 'delivered' ? 'consegnata' : 'restituita al mittente'}
+                                      {(a.posteVerification.outcomeAt ?? a.posteVerification.deliveredAt) && ` il ${new Date((a.posteVerification.outcomeAt ?? a.posteVerification.deliveredAt)!).toLocaleString('it-IT')}`}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="small text-muted">{a.postalStatusUpdatedAt ? new Date(a.postalStatusUpdatedAt).toLocaleString('it-IT') : '—'}</td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="small">
+                                  {a.channelType === 'PEC' ? (
+                                    <span className="badge bg-info-subtle text-info-emphasis border"><MailOpen className="me-1" size={14} />Sostituito da PEC</span>
+                                  ) : '—'}
+                                </td>
+                                <td className="small text-muted">—</td>
+                                <td className="small text-muted">—</td>
+                              </>
+                            )
+                          )}
+                          <td className="small text-danger text-break" style={{ maxWidth: '350px' }}>
+                            {a.errorMessage || (() => {
+                              const lastWithError = [...(a.postalStatusHistory || [])].reverse().find((h) => h.codiceErrore !== '0' && (h.codiceErrore || h.descrizione));
+                              return lastWithError
+                                ? `GlobalCom ${lastWithError.codiceErrore ? `(${lastWithError.codiceErrore})` : ''}: ${lastWithError.descrizione || ''}`
+                                : '—';
+                            })()}
+                          </td>
+                        </tr>
+                        {trackingIdEditOpenFor === a.attemptNumber && (
+                          <tr>
+                            <td
+                              colSpan={4 + (anyProtocolloOrAppIo ? 1 : 0) + (shownDetail.campaign.channelType === 'SEND' ? 3 : shownDetail.campaign.channelType === 'POSTAL' ? 3 : 0) + 1}
+                              className="bg-light"
+                            >
+                              <div className="d-flex align-items-center gap-2 py-1">
+                                <Link size={14} className="text-muted flex-shrink-0" />
+                                <span className="small text-muted flex-shrink-0">IDPRO tentativo #{a.attemptNumber}:</span>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  style={{ maxWidth: 260 }}
+                                  placeholder="es. SOA_..."
+                                  value={trackingIdEditValue}
+                                  onChange={(e) => setTrackingIdEditValue(e.target.value)}
+                                />
+                                <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setTrackingIdEditOpenFor(null)}>Annulla</button>
+                                <ActionButton className="btn btn-sm btn-info" onAction={() => handleAttachPostalTrackingId(a.attemptNumber)}>
+                                  Aggancia e verifica
+                                </ActionButton>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        {/* Co-consegna App IO come tentativo a parte: non ha senso quando
+                            QUESTO attempt è già su App IO — ma con App IO canale primario
+                            + destinatario dirottato da INAD (attempt.channelType diventa
+                            PEC), la co-consegna App IO in parallelo È un tentativo separato
+                            reale e va mostrata (bug reale: gate sulla campagna nascondeva
+                            anche un fallimento App IO — es. pagoPA intestato ad altro ente —
+                            che restava invisibile, "muore silente"). */}
+                        {a.channelType !== 'APP_IO' && a.appIo.attempted && (
+                          <tr>
+                            <td>{a.attemptNumber}</td>
+                            <td><StatusBadge status={a.appIo.success ? 'success' : 'failed'} /></td>
+                            <td className="small"><ChannelBadge channel="APP_IO" /></td>
+                            <td className="small text-muted">{new Date(a.createdAt).toLocaleString('it-IT')}</td>
+                            {anyProtocolloOrAppIo && (
+                              <td className="small fw-mono">
+                                {(() => {
+                                  const msgId = a.appIo.messageId;
+                                  if (!msgId) return '—';
+                                  return (
+                                    <span className="d-inline-flex align-items-center" title={`ID Messaggio App IO: ${msgId}`}>
+                                      {msgId.slice(0, 5)}...
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-link p-0 ms-1"
+                                        title={`Copia ID Messaggio App IO (${msgId})`}
+                                        onClick={() => {
+                                          navigator.clipboard.writeText(msgId);
+                                          setIdproCopiedFor(a.attemptNumber + 9000);
+                                          setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber + 9000 ? null : prev)), 1500);
+                                        }}
+                                      >
+                                        {idproCopiedFor === a.attemptNumber + 9000 ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                                      </button>
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                            )}
+                            {shownDetail.campaign.channelType === 'SEND' && (
+                              <>
+                                <td>—</td>
+                                <td>—</td>
+                                <td>—</td>
+                              </>
+                            )}
+                            {shownDetail.campaign.channelType === 'POSTAL' && (
+                              <>
+                                <td>—</td>
+                                <td>—</td>
+                              </>
+                            )}
+                            <td className="small text-danger text-break" style={{ maxWidth: '350px' }}>{a.appIo.success ? '—' : (a.appIo.error || 'Non consegnato')}</td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  });
+                    })()}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          </div>
+
+              {shownDetail.downloads.length > 0 && (
+                <>
+                  <h6 className="fw-bold small">Download</h6>
+                  <div className="table-responsive">
+                    <table className="table table-sm mb-4">
+                      <thead><tr><th>Canale</th><th>Allegato</th><th>Data</th></tr></thead>
+                      <tbody>
+                        {shownDetail.downloads.map((d, idx) => (
+                          <tr key={idx}>
+                            <td className="small"><ChannelBadge channel={d.channel} /></td>
+                            <td className="small">#{d.attachmentIndex + 1}</td>
+                            <td className="small text-muted">{new Date(d.downloadedAt).toLocaleString('it-IT')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+
+                </div>
+              </details>
+            </>
+          )}
         </div>
-      )}
+      </ModalShell>
     </NotificationDetailContext>
   );
 }

@@ -1391,9 +1391,7 @@ export function SettingsView() {
                       </button>
                       <div className="form-text small text-muted">Salva prima le impostazioni: la prova firma un PDF di test con i parametri salvati e mostra il firmatario.</div>
                     </div>
-                    {remoteSignTestOpen && (
-                      <RemoteSignModal apiFetch={apiFetch} mode={{ kind: 'test' }} onClose={() => setRemoteSignTestOpen(false)} />
-                    )}
+                    <RemoteSignModal open={remoteSignTestOpen} apiFetch={apiFetch} mode={{ kind: 'test' }} onClose={() => setRemoteSignTestOpen(false)} />
                   </div>
                 )}
                 {activeSettingsTab === 'oidc' && (

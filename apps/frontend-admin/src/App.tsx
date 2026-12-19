@@ -38,6 +38,7 @@ import { useWizardStore } from './stores/wizard';
 import { useViewMemory } from './stores/view-memory';
 import { SendStatusBadge } from './ui/badges';
 import { ToastHost } from './components/ui/ToastHost';
+import { useLastNonNull } from './components/ui/use-last-non-null';
 
 export function App(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(localStorage.getItem('comunicapa_token'));
@@ -198,6 +199,8 @@ export function App(): React.JSX.Element {
     resetWizard, setWizSingleMode, unsignedDecision, wizCampaignId, wizSavedAfterLeavingRef,
     wizSingleMode,
   } = wizard;
+  // Decisione allegato non firmato: dati di prima durante l'uscita animata.
+  const lastUnsignedDecision = useLastNonNull(unsignedDecision);
 
   // Admin sempre autorizzato; un 'user' solo se presente nell'elenco
   // caricato al login (canUsePostal) — gate solo UX, il controllo reale
@@ -777,9 +780,7 @@ export function App(): React.JSX.Element {
 
           {/* Abbinamento OCR da CSV: fuori dalla vista del dettaglio, durante
               la scrittura resta aperta anche uscendo (esito visibile). */}
-          {detail.ocrImportOpen && (
-            <OcrImportModal campaign={detail.campaign} writingRef={detail.ocrImportWritingRef} onClose={() => detail.setOcrImportOpen(false)} />
-          )}
+          <OcrImportModal open={detail.ocrImportOpen} campaign={detail.campaign} writingRef={detail.ocrImportWritingRef} onClose={() => detail.setOcrImportOpen(false)} />
 
           {view === 'ricerca-iun-send' && sendIunLookup === 'unknown' && (
             <div className="text-center text-muted py-5"><Loader2 className="icon-spin me-1" size={16} />Caricamento…</div>
@@ -845,16 +846,17 @@ export function App(): React.JSX.Element {
         </div>
       )}
 
-      {unsignedDecision && (
-        <UnsignedDecisionModal
-          apiFetch={apiFetch}
-          campaignId={unsignedDecision.campaignId}
-          status={unsignedDecision.status}
-          arubaEnabled={unsignedDecision.arubaEnabled}
-          signatureRequired={unsignedDecision.signatureRequired}
-          onDecision={unsignedDecision.resolve}
-        />
-      )}
+      <UnsignedDecisionModal
+        open={unsignedDecision !== null}
+        decision={lastUnsignedDecision && {
+          apiFetch,
+          campaignId: lastUnsignedDecision.campaignId,
+          status: lastUnsignedDecision.status,
+          arubaEnabled: lastUnsignedDecision.arubaEnabled,
+          signatureRequired: lastUnsignedDecision.signatureRequired,
+          onDecision: lastUnsignedDecision.resolve,
+        }}
+      />
     </div>
     <ToastHost />
     </AppContext>

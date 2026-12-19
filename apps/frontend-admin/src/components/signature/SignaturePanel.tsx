@@ -249,14 +249,13 @@ export function SignaturePanel({
         </div>
       )}
 
-      {modalOpen && (
-        <RemoteSignModal
-          apiFetch={apiFetch}
-          mode={{ kind: 'campaign', campaignId }}
-          onClose={() => setModalOpen(false)}
-          onStarted={() => setRemoteSignStartedAt(Date.now())}
-        />
-      )}
+      <RemoteSignModal
+        open={modalOpen}
+        apiFetch={apiFetch}
+        mode={{ kind: 'campaign', campaignId }}
+        onClose={() => setModalOpen(false)}
+        onStarted={() => setRemoteSignStartedAt(Date.now())}
+      />
     </div>
   );
 }

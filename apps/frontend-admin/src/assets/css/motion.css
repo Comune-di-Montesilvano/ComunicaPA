@@ -189,6 +189,85 @@
 @keyframes mo-toast-in  { from { transform: translateX(110%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes mo-toast-out { from { transform: none; opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
 
+/* ---------- Finestre (ModalShell) ---------- */
+/* Sfondo unico sfocato su ::before (il click sul pseudo-elemento ha come target
+   .mshell: useBackdropClose funziona); la finestra sopra, position: relative. */
+.mshell {
+  position: fixed;
+  inset: 0;
+  z-index: 2000; /* sotto avvisi (10000) e avvertimento armato (10001) */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mshell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, .28);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: mo-overlay-in var(--motion-base) var(--ease-out) both;
+}
+.mshell.is-closing { pointer-events: none; }
+.mshell.is-closing::before { animation: mo-overlay-out var(--motion-base) var(--ease-out) forwards; }
+.mshell-dialog,
+.mshell-panel { position: relative; outline: none; }
+
+/* Centrata: entrata a molla, uscita in dissolvenza */
+.mshell-dialog { animation: mo-modal-in var(--motion-enter) var(--ease-spring) both; }
+.mshell.is-closing .mshell-dialog { animation: mo-modal-out var(--motion-base) var(--ease-out) forwards; }
+.mshell-md { width: min(640px, calc(100% - 2rem)); }
+.mshell-lg { width: min(960px, calc(100% - 2rem)); }
+.mshell-xl { width: min(1140px, calc(100% - 2rem)); }
+.mshell .modal-content {
+  border: 1px solid var(--bo-border, #e2e7ee);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, .22);
+}
+
+/* Laterale: pannello da destra a tutta altezza, scroll interno al corpo */
+.mshell-side { overflow: hidden; }
+.mshell-panel {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: min(1100px, 94vw);
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  box-shadow: -12px 0 32px rgba(15, 23, 42, .18);
+  animation: mo-panel-in var(--motion-enter) var(--ease-spring) both;
+}
+/* Il rimbalzo della molla sposta il pannello oltre il bordo: niente fessura a destra */
+.mshell-panel::after {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0; left: 100%;
+  width: 48px;
+  background: #fff;
+}
+.mshell.is-closing .mshell-panel { animation: mo-panel-out var(--motion-base) var(--ease-out) forwards; }
+.mshell-panel > .modal-header { flex: none; }
+.mshell-panel > .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+/* Percorso della notifica: le voci entrano in sequenza, 50 ms l'una */
+.mshell-panel .nd-timeline > li { animation: mo-fade-up var(--motion-base) var(--ease-out) backwards; }
+.mshell-panel .nd-timeline > li:nth-child(2)  { animation-delay: 50ms; }
+.mshell-panel .nd-timeline > li:nth-child(3)  { animation-delay: 100ms; }
+.mshell-panel .nd-timeline > li:nth-child(4)  { animation-delay: 150ms; }
+.mshell-panel .nd-timeline > li:nth-child(5)  { animation-delay: 200ms; }
+.mshell-panel .nd-timeline > li:nth-child(6)  { animation-delay: 250ms; }
+.mshell-panel .nd-timeline > li:nth-child(7)  { animation-delay: 300ms; }
+.mshell-panel .nd-timeline > li:nth-child(8)  { animation-delay: 350ms; }
+.mshell-panel .nd-timeline > li:nth-child(9)  { animation-delay: 400ms; }
+.mshell-panel .nd-timeline > li:nth-child(n+10) { animation-delay: 450ms; }
+
+@keyframes mo-overlay-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mo-overlay-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes mo-modal-in  { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes mo-modal-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.98); } }
+@keyframes mo-panel-in  { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes mo-panel-out { from { transform: none; opacity: 1; } to { transform: translateX(100%); opacity: .6; } }
+
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -210,6 +289,13 @@
   .act-btn.is-armed::after { animation-duration: var(--arm-delay) !important; }
   .act-btn.is-armed.is-ready::after { animation-duration: var(--arm-timeout) !important; }
   .act-spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+  /* Finestre: solo dissolvenza breve (ModalShell smonta dopo 120 ms) */
+  .mshell::before,
+  .mshell-dialog,
+  .mshell-panel { animation: mo-overlay-in 120ms var(--ease-out) both !important; }
+  .mshell.is-closing::before,
+  .mshell.is-closing .mshell-dialog,
+  .mshell.is-closing .mshell-panel { animation: mo-overlay-out 120ms var(--ease-out) forwards !important; }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {

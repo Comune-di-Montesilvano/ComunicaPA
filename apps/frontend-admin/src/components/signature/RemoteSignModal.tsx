@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Loader2, PenLine } from 'lucide-react';
 import { ARUBA_USER_STORAGE_KEY } from './types';
 import type { ApiFetch } from './types';
 import { errorMessage } from '../../error-message';
+import { ModalShell } from '../ui/ModalShell';
 
 type Mode = { kind: 'campaign'; campaignId: string } | { kind: 'test' };
 
 interface Props {
+  open: boolean;
   apiFetch: ApiFetch;
   mode: Mode;
   onClose: () => void;
@@ -26,14 +27,28 @@ function saveUser(user: string): void {
  * OTP MAI salvati (svuotati alla chiusura). In mode campaign avvia il job e
  * si chiude: l'avanzamento lo mostra RemoteSignProgress nella campagna, per
  * chiunque la stia guardando. In mode test esegue la Prova firma.
- * Renderizzata in un portal su document.body: sicura anche dentro una <form>.
+ * Renderizzata in un portal su document.body (ModalShell): sicura anche dentro una <form>.
+ * Bloccata durante la POST che apre la sessione OTP: Esc, sfondo e × non chiudono.
  */
-export function RemoteSignModal({ apiFetch, mode, onClose, onStarted }: Props) {
+export function RemoteSignModal({ open, ...props }: Props) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <ModalShell open={open} onClose={props.onClose} locked={busy} size="md" labelledBy="remote-sign-title">
+      <RemoteSignBody {...props} busy={busy} setBusy={setBusy} />
+    </ModalShell>
+  );
+}
+
+// Corpo montato solo mentre la finestra è presente: a ogni apertura stato nuovo
+// (password e OTP mai conservati).
+function RemoteSignBody({ apiFetch, mode, onClose, onStarted, busy, setBusy }: Omit<Props, 'open'> & {
+  busy: boolean;
+  setBusy(busy: boolean): void;
+}) {
   const [user, setUser] = useState(readSavedUser);
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [otpDomain, setOtpDomain] = useState('firma');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<string | null>(null);
   // apiFetch del chiamante non e' memoizzato: via ref per non resettare il polling a ogni render.
@@ -99,47 +114,42 @@ export function RemoteSignModal({ apiFetch, mode, onClose, onStarted }: Props) {
     }
   };
 
-  return createPortal(
-    <div className="modal d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.4)' }}>
-      <div className="modal-dialog">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h5 className="modal-title d-flex align-items-center gap-2"><PenLine size={18} /> {mode.kind === 'test' ? 'Prova firma remota Aruba' : 'Firma con Aruba'}</h5>
-            <button type="button" className="btn-close" aria-label="Chiudi" onClick={close} disabled={busy} />
-          </div>
-          <div className="modal-body">
-            {error && <div className="alert alert-danger">{error}</div>}
-            {testResult && <div className="alert alert-success">{testResult}</div>}
-            <form id="remote-sign-form" onSubmit={submit} autoComplete="off">
-              <div className="mb-2">
-                <label className="form-label small fw-bold" htmlFor="rs_user">Utente firma remota</label>
-                <input id="rs_user" className="form-control form-control-sm" value={user} onChange={(e) => setUser(e.target.value)} required autoComplete="off" />
-              </div>
-              <div className="mb-2">
-                <label className="form-label small fw-bold" htmlFor="rs_password">Password</label>
-                <input id="rs_password" type="password" className="form-control form-control-sm" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" />
-              </div>
-              <div className="mb-2">
-                <label className="form-label small fw-bold" htmlFor="rs_otp_domain">Dominio OTP</label>
-                <input id="rs_otp_domain" className="form-control form-control-sm" value={otpDomain} onChange={(e) => setOtpDomain(e.target.value)} required maxLength={64} autoComplete="off" />
-                <div className="form-text small">Puoi modificarlo per questa firma; il valore preconfigurato resta invariato.</div>
-              </div>
-              <div className="mb-2">
-                <label className="form-label small fw-bold" htmlFor="rs_otp">OTP</label>
-                <input id="rs_otp" className="form-control form-control-sm" inputMode="numeric" pattern="\d{6,8}" value={otp} onChange={(e) => setOtp(e.target.value)} required autoComplete="one-time-code" />
-                <div className="form-text small">Genera l'OTP per ultimo: dura pochi secondi. Un solo OTP firma tutto il lotto.{mode.kind === 'campaign' ? ' Avviata la firma, la finestra si chiude e l\'avanzamento compare nella campagna.' : ''}</div>
-              </div>
-            </form>
-          </div>
-          <div className="modal-footer">
-            <button type="button" className="btn btn-outline-secondary" onClick={close} disabled={busy}>Chiudi</button>
-            <button type="submit" form="remote-sign-form" className="btn btn-primary" disabled={busy}>
-              {busy ? <Loader2 className="icon-spin" size={16} /> : null} {mode.kind === 'test' ? 'Prova firma' : 'Firma'}
-            </button>
-          </div>
-        </div>
+  return (
+    <>
+      <div className="modal-header">
+        <h5 id="remote-sign-title" className="modal-title d-flex align-items-center gap-2"><PenLine size={18} /> {mode.kind === 'test' ? 'Prova firma remota Aruba' : 'Firma con Aruba'}</h5>
+        <button type="button" className="btn-close" aria-label="Chiudi" onClick={close} disabled={busy} />
       </div>
-    </div>,
-    document.body,
+      <div className="modal-body">
+        {error && <div className="alert alert-danger">{error}</div>}
+        {testResult && <div className="alert alert-success">{testResult}</div>}
+        <form id="remote-sign-form" onSubmit={submit} autoComplete="off">
+          <div className="mb-2">
+            <label className="form-label small fw-bold" htmlFor="rs_user">Utente firma remota</label>
+            <input id="rs_user" className="form-control form-control-sm" value={user} onChange={(e) => setUser(e.target.value)} required autoComplete="off" />
+          </div>
+          <div className="mb-2">
+            <label className="form-label small fw-bold" htmlFor="rs_password">Password</label>
+            <input id="rs_password" type="password" className="form-control form-control-sm" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" />
+          </div>
+          <div className="mb-2">
+            <label className="form-label small fw-bold" htmlFor="rs_otp_domain">Dominio OTP</label>
+            <input id="rs_otp_domain" className="form-control form-control-sm" value={otpDomain} onChange={(e) => setOtpDomain(e.target.value)} required maxLength={64} autoComplete="off" />
+            <div className="form-text small">Puoi modificarlo per questa firma; il valore preconfigurato resta invariato.</div>
+          </div>
+          <div className="mb-2">
+            <label className="form-label small fw-bold" htmlFor="rs_otp">OTP</label>
+            <input id="rs_otp" className="form-control form-control-sm" inputMode="numeric" pattern="\d{6,8}" value={otp} onChange={(e) => setOtp(e.target.value)} required autoComplete="one-time-code" />
+            <div className="form-text small">Genera l'OTP per ultimo: dura pochi secondi. Un solo OTP firma tutto il lotto.{mode.kind === 'campaign' ? ' Avviata la firma, la finestra si chiude e l\'avanzamento compare nella campagna.' : ''}</div>
+          </div>
+        </form>
+      </div>
+      <div className="modal-footer">
+        <button type="button" className="btn btn-outline-secondary" onClick={close} disabled={busy}>Chiudi</button>
+        <button type="submit" form="remote-sign-form" className="btn btn-primary" disabled={busy}>
+          {busy ? <Loader2 className="icon-spin" size={16} /> : null} {mode.kind === 'test' ? 'Prova firma' : 'Firma'}
+        </button>
+      </div>
+    </>
   );
 }
