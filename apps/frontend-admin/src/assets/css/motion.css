@@ -411,7 +411,8 @@ html.vt-page .wiz-navbar { view-transition-name: none; }
 }
 /* Avanti spento: il clic passa al contenitore, che mostra gli errori sotto i campi */
 .wiz-navbar .wiz-next-wrap { position: relative; display: inline-flex; pointer-events: auto; }
-.wiz-navbar .wiz-next-wrap .btn:disabled { pointer-events: none; }
+.wiz-navbar .wiz-next-wrap .btn:disabled,
+.wiz-navbar .wiz-next-wrap .btn[aria-disabled="true"] { pointer-events: none; }
 /* Gli avvisi nell'angolo salgono sopra la barra: non coprono "Avanti" */
 /* --bottom-bar-h: altezza misurata della barra (useBottomBarOffset, ResizeObserver) */
 body:has(.wiz-navbar, .set-savebar) .toast-stack { bottom: calc(var(--bottom-bar-h, 64px) + 20px); }

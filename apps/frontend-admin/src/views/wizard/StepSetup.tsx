@@ -438,7 +438,9 @@ export function StepSetup(): React.JSX.Element {
       )}
     </div>
     <WizardNavBar>
-      {/* Il bottone spento non riceve clic: li raccoglie il contenitore e mostra gli errori sotto i campi */}
+      {/* Con campi mancanti "Avanti" è spento solo in apparenza (aria-disabled, niente `disabled`):
+          resta raggiungibile con Tab. Il clic del mouse (pointer-events: none) e Invio/Spazio
+          arrivano al contenitore, che mostra gli errori sotto i campi e il fumetto */}
       <span className="wiz-next-wrap" onClick={() => { if (missing.length > 0) { fieldErrors.attempt(); missingHint.show(); } }}>
         {/* Il motivo per cui "Avanti" è spento: fumetto sopra il bottone, sparisce dopo 10 s
             o appena non manca più niente; torna se cambia cosa manca o con un clic su Avanti */}
@@ -446,9 +448,10 @@ export function StepSetup(): React.JSX.Element {
           {missingHint.visible ? missingText : ''}
         </span>
         <button
-          className="btn btn-primary"
-          onClick={() => setWizStep(2)}
-          disabled={missing.length > 0}
+          type="button"
+          className={missing.length > 0 ? 'btn btn-primary disabled' : 'btn btn-primary'}
+          onClick={() => { if (missing.length === 0) setWizStep(2); }}
+          aria-disabled={missing.length > 0 || undefined}
         >
           Avanti <ArrowRight className="ms-1" />
         </button>
