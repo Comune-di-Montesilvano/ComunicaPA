@@ -24,6 +24,9 @@ import { ApiAuthError } from '../../api';
 import { notify } from '../../notify';
 import { STATUS_META, SEND_STATUS_META, POSTAL_STATUS_META, POSTAL_DELIVERY_STATUS_META, postalBadgeExtra, formatEuroCents, SEND_STATUS_SINCE_TITLE } from '../../format';
 import type { CampaignChannelConfig } from '../../stores/campaigns';
+import { useRubberBand } from '../../lib/use-rubber-band';
+import { rowStagger, useRowsAnimation } from '../../lib/use-rows-animation';
+import { useSkeletonHandoff } from '../../lib/use-skeleton-handoff';
 import { ChannelBadge, StatusBadge, SendStatusBadge, SendStatusSinceCell, PostalDeliveryStatusBadge } from '../../ui/badges';
 import { useApp, useNotificationDetail } from '../../app-context';
 import { campaignAllFailed, campaignDeleteLocked, campaignIsLegalValue, deleteCampaignPrompt, handleDeleteCampaign } from '../../campaign-actions';
@@ -875,6 +878,7 @@ export function CampaignDetailView(): React.JSX.Element {
     }
   };
   const handlePageChange = (newPage: number) => {
+    rows.trigger(recipientsPageNum, newPage);
     setRecipientsPageNum(newPage);
     if (selectedCampaignId) {
       fetchRecipientsPage(
@@ -1101,15 +1105,36 @@ export function CampaignDetailView(): React.JSX.Element {
     }
   };
 
+  const rows = useRowsAnimation(recipientsPage);
+  const handoff = useSkeletonHandoff(loadingCampaignDetail && !campaign);
+  const [recipientsScroller, setRecipientsScroller] = useState<HTMLDivElement | null>(null);
+  useRubberBand(recipientsScroller);
+
   return (
     <>
-      <div>
+      <div className={handoff}>
         {/* Il ritorno all'elenco è il link «Lista Campagne» del titolo in alto. */}
 
         {loadingCampaignDetail && !campaign ? (
-          <div className="text-center py-5">
-            <Loader2 className="icon-spin text-primary mb-2" size={24} />
-            <div>Caricamento dati campagna...</div>
+          <div role="status" aria-label="Caricamento dati campagna">
+            <div className="card shadow-sm mb-3">
+              <div className="card-body">
+                <span className="sk mb-3" style={{ width: '40%', height: 22 }} />
+                <span className="sk mb-2" style={{ width: '70%', height: 14 }} />
+                <span className="sk" style={{ width: '55%', height: 14 }} />
+              </div>
+            </div>
+            <div className="card shadow-sm">
+              <div className="card-body">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="d-flex align-items-center gap-3 py-2">
+                    <span className="sk" style={{ width: '28%', height: 14 }} />
+                    <span className="sk" style={{ width: '18%', height: 14 }} />
+                    <span className="sk ms-auto" style={{ width: 80, height: 18, borderRadius: 9 }} />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         ) : detailError ? (
           <div className="alert alert-danger"><AlertTriangle /> {detailError}</div>
@@ -1835,7 +1860,7 @@ export function CampaignDetailView(): React.JSX.Element {
                     const hasCost = (campaignCost?.totalCostCents ?? 0) > 0;
                     return (
                     <>
-                      <div className="table-responsive" style={{ maxHeight: 'max(420px, calc(100vh - 260px))', overflowY: 'auto' }}>
+                      <div ref={setRecipientsScroller} className="table-responsive" style={{ maxHeight: 'max(420px, calc(100vh - 260px))', overflowY: 'auto', overscrollBehavior: 'none' }}>
                         <table className="table table-sm table-striped table-hover align-middle mb-0" style={{ fontSize: '0.8rem' }}>
                           <thead className="table-light sticky-top">
                             <tr>
@@ -2039,8 +2064,8 @@ export function CampaignDetailView(): React.JSX.Element {
                                )}
                              </tr>
                           </thead>
-                          <tbody>
-                            {recipientsPage.items.map((r) => {
+                          <tbody key={rows.key} className={rows.className}>
+                            {recipientsPage.items.map((r, rowIdx) => {
                               const downloadCell = ((campaign.channelConfig?.attachments?.length ?? 0) > 0) ? (
                                 <td className="text-center fw-bold">
                                   {r.downloadCount ? (
@@ -2064,7 +2089,7 @@ export function CampaignDetailView(): React.JSX.Element {
                                 </td>
                               ) : null;
                               return (
-                              <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => openNotificationDetail(r.id)}>
+                              <tr key={r.id} style={{ cursor: 'pointer', ...rowStagger(rowIdx) }} onClick={() => openNotificationDetail(r.id)}>
                                 <td>
                                   <div className="fw-bold text-dark">{r.fullName || <span className="text-muted">N/D</span>}</div>
                                   <div className="small text-muted fw-mono">{r.codiceFiscale}</div>

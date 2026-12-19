@@ -5,7 +5,7 @@
 
 import type React from 'react';
 import { useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Link, List, Loader2, Pencil, RefreshCw, Reply, Search, Trash2, Wand2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Link, List, Pencil, RefreshCw, Reply, Search, Trash2, Wand2, X } from 'lucide-react';
 import { rethrowAction } from '../action-error';
 import { useApp } from '../app-context';
 import { campaignDeleteLocked, deleteCampaignPrompt, handleDeleteCampaign } from '../campaign-actions';
@@ -13,6 +13,8 @@ import { ActionButton } from '../components/ui/ActionButton';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { channelLabel, getChannelMeta } from '../data/channels';
 import { STATUS_META, postalBadgeExtra } from '../format';
+import { rowStagger, useRowsAnimation } from '../lib/use-rows-animation';
+import { useSkeletonHandoff } from '../lib/use-skeleton-handoff';
 import { sendTaxonomyLabel } from '../send-taxonomy';
 import type { Campaign } from '../stores/campaigns';
 import { ChannelBadge, StatusBadge } from '../ui/badges';
@@ -112,6 +114,7 @@ const aggregateCampaignGroups = (source: Campaign[]): Campaign[] => {
 export function CampaignListView() {
   const { role, username, apiFetch, navigate, captureEpoch, wizard, detail, campaignsStore, memory } = useApp();
   const { campaigns, loadingCampaigns, dashboardError, fetchCampaigns } = campaignsStore;
+  const handoff = useSkeletonHandoff(loadingCampaigns && campaigns.length === 0);
   const { prefillWizardFrom } = wizard;
   const { selectedCampaignId } = detail;
   const {
@@ -250,6 +253,7 @@ export function CampaignListView() {
   const totalPages = Math.ceil(totalItems / CAMPAIGN_PAGE_SIZE) || 1;
   const currentPage = Math.min(campaignPage, totalPages);
   const paginated = grouped.slice((currentPage - 1) * CAMPAIGN_PAGE_SIZE, currentPage * CAMPAIGN_PAGE_SIZE);
+  const rows = useRowsAnimation(currentPage);
 
   return (
     <div className="row g-4">
@@ -433,16 +437,23 @@ export function CampaignListView() {
               <div className="alert alert-danger m-3">{dashboardError}</div>
             )}
             {loadingCampaigns && campaigns.length === 0 ? (
-              <div className="text-center py-5">
-                <Loader2 className="icon-spin text-primary mb-2" size={32} />
-                <div>Caricamento campagne...</div>
+              <div className="p-3" role="status" aria-label="Caricamento campagne">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="d-flex align-items-center gap-3 py-3 border-bottom">
+                    <span className="sk" style={{ width: '32%', height: 16 }} />
+                    <span className="sk" style={{ width: 70, height: 16 }} />
+                    <span className="sk ms-auto" style={{ width: 60, height: 16 }} />
+                    <span className="sk" style={{ width: 80, height: 20, borderRadius: 10 }} />
+                    <span className="sk" style={{ width: 90, height: 16 }} />
+                  </div>
+                ))}
               </div>
             ) : totalItems === 0 ? (
-              <div className="text-center py-5 text-muted">
+              <div className={`text-center py-5 text-muted ${handoff ?? ''}`}>
                 {campaigns.length === 0 ? 'Nessuna campagna presente.' : 'Nessuna campagna corrisponde ai filtri impostati.'}
               </div>
             ) : (
-              <div className="table-responsive">
+              <div className={`table-responsive ${handoff ?? ''}`}>
                 <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.84rem' }}>
                   <thead className="table-light">
                     <tr>
@@ -454,8 +465,8 @@ export function CampaignListView() {
                       <th className="text-end">Azioni</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {paginated.map((c) => {
+                  <tbody key={rows.key} className={rows.className}>
+                    {paginated.map((c, rowIdx) => {
                       const isParentOfPair = !c.isTest && grouped.some(x => x.isTest && x.parentCampaignId === c.id);
                       const isChildOfPair = c.isTest && !!c.parentCampaignId && grouped.some(x => x.id === c.parentCampaignId);
                       const pairStyle: React.CSSProperties = (isParentOfPair || isChildOfPair) ? { backgroundColor: '#f4f7fc' } : {};
@@ -467,7 +478,7 @@ export function CampaignListView() {
 
                       if (isChildOfPair) {
                         return (
-                          <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
+                          <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle, ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                             <td
                               colSpan={6}
                               className="text-primary"
@@ -483,7 +494,7 @@ export function CampaignListView() {
                       }
 
                       return (
-                        <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
+                        <tr key={c.id} data-campaign-id={c.id} className={highlightCampaignId === c.id ? 'highlight-row' : undefined} style={{ cursor: 'pointer', ...pairStyle, ...rowStagger(rowIdx) }} onClick={() => { navigate({ view: 'campaign-detail', campaignId: c.id }); }}>
                           <td className="fw-bold text-primary" style={{ ...cellStyle, borderLeft: pairBorderLeft }}>
                             {isParentOfPair && <span title="Collegata a una campagna di prova"><Link className="text-primary me-2" /></span>}
                             {c.name}
@@ -583,7 +594,7 @@ export function CampaignListView() {
                   <li className={`page-item ${currentPage === 1 ? 'disabled' : ''}`}>
                     <button
                       className="page-link border-0 rounded-circle me-1"
-                      onClick={() => setCampaignPage(p => Math.max(p - 1, 1))}
+                      onClick={() => { rows.trigger(currentPage, Math.max(currentPage - 1, 1)); setCampaignPage(p => Math.max(p - 1, 1)); }}
                       disabled={currentPage === 1}
                     >
                       <ChevronLeft size={16} />
@@ -599,7 +610,7 @@ export function CampaignListView() {
                           className={`page-link border-0 rounded-circle mx-1 ${
                             currentPage === p ? 'bg-primary text-white' : 'text-dark bg-transparent'
                           }`}
-                          onClick={() => setCampaignPage(p)}
+                          onClick={() => { rows.trigger(currentPage, p); setCampaignPage(p); }}
                         >
                           {p}
                         </button>
@@ -609,7 +620,7 @@ export function CampaignListView() {
                   <li className={`page-item ${currentPage >= totalPages ? 'disabled' : ''}`}>
                     <button
                       className="page-link border-0 rounded-circle ms-1"
-                      onClick={() => setCampaignPage(p => Math.min(p + 1, totalPages))}
+                      onClick={() => { rows.trigger(currentPage, Math.min(currentPage + 1, totalPages)); setCampaignPage(p => Math.min(p + 1, totalPages)); }}
                       disabled={currentPage >= totalPages}
                     >
                       <ChevronRight size={16} />

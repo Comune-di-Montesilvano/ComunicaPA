@@ -155,6 +155,18 @@
   animation: mo-shimmer 1.4s linear infinite;
 }
 
+/* ---------- Cambio pagina nelle tabelle (use-rows-animation) ---------- */
+.rows-next > tr,
+.rows-prev > tr {
+  animation: var(--row-anim) var(--motion-base) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+.rows-next > tr { --row-anim: mo-row-next; }
+.rows-prev > tr { --row-anim: mo-row-prev; }
+
+/* ---------- Dal scheletro al contenuto (solo primo caricamento) ---------- */
+.sk-in { animation: mo-fade-up var(--motion-base) var(--ease-out); }
+
 /* ---------- Rimbalzo elastico a fine scorrimento (use-rubber-band) ---------- */
 .rb-active > *,
 .rb-release > * { transform: translateY(var(--rb, 0px)); }

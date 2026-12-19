@@ -39,8 +39,11 @@ export function useRubberBand(el: HTMLElement | null): void {
       releaseTimer = setTimeout(() => el.classList.remove('rb-release'), RELEASE_MS);
     };
 
+    // Contenitore che non scorre (contenuto più corto): la rotella deve restare alla pagina
+    const scrollable = () => el.scrollHeight > el.clientHeight + 1;
+
     const onWheel = (e: WheelEvent) => {
-      if (reduced() || e.ctrlKey) return;
+      if (reduced() || e.ctrlKey || !scrollable()) return;
       const pullingTop = e.deltaY < 0 && atTop();
       const pullingBottom = e.deltaY > 0 && atBottom();
       if (!pullingTop && !pullingBottom) {
@@ -56,7 +59,7 @@ export function useRubberBand(el: HTMLElement | null): void {
       touchY = e.touches[0]?.clientY ?? null;
     };
     const onTouchMove = (e: TouchEvent) => {
-      if (reduced() || touchY === null) return;
+      if (reduced() || touchY === null || !scrollable()) return;
       const y = e.touches[0]?.clientY;
       if (y === undefined) return;
       const dy = y - touchY;

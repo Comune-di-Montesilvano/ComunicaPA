@@ -147,9 +147,14 @@ export function MotoriTab() {
       )}
 
       {loadingEngines && engines.length === 0 ? (
-        <div className="text-center py-5 text-muted">
-          <Loader2 className="icon-spin mb-3" size={24} />
-          <div>Caricamento stato motori...</div>
+        <div className="d-flex flex-column gap-3" role="status" aria-label="Caricamento stato motori">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="card shadow-sm"><div className="card-body d-flex align-items-center gap-3">
+              <span className="sk" style={{ width: 36, height: 28 }} />
+              <span className="sk" style={{ width: '30%', height: 16 }} />
+              <span className="sk ms-auto" style={{ width: 90, height: 20, borderRadius: 10 }} />
+            </div></div>
+          ))}
         </div>
       ) : (
         <div className="d-flex flex-column gap-3">
