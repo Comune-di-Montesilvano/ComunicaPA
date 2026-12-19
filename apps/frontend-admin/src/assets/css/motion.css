@@ -1,0 +1,96 @@
+/* ============================================================================
+   ComunicaPA — Backoffice operatori: animazioni e micro-interazioni
+   Importato per ultimo (main.tsx). Token in tokens.css (--motion-*, --ease-*).
+   Si anima solo transform/opacity (e backdrop-filter sugli overlay); tutto si
+   spegne con prefers-reduced-motion (unico blocco, in fondo).
+   ============================================================================ */
+
+/* ---------- Keyframes ---------- */
+@keyframes mo-shake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-6px); }
+  40%      { transform: translateX(5px); }
+  60%      { transform: translateX(-4px); }
+  80%      { transform: translateX(2px); }
+}
+@keyframes mo-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes mo-draw {
+  from { stroke-dashoffset: 24; }
+  to   { stroke-dashoffset: 0; }
+}
+@keyframes mo-pop {
+  0%   { transform: scale(.6); opacity: 0; }
+  60%  { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes mo-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mo-slide-in-right {
+  from { transform: translateX(24px); opacity: 0; }
+  to   { transform: none;             opacity: 1; }
+}
+/* Cambio pagina nelle liste: la riga entra dal lato da cui si arriva */
+@keyframes mo-row-next {
+  from { transform: translateX(24px); opacity: 0; }
+  to   { transform: none;             opacity: 1; }
+}
+@keyframes mo-row-prev {
+  from { transform: translateX(-24px); opacity: 0; }
+  to   { transform: none;              opacity: 1; }
+}
+@keyframes mo-shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+
+/* ---------- Pulsanti: pressione e rilascio a molla ---------- */
+/* Solo transform: nessuno spostamento di layout. Disabilitati: nessun effetto. */
+.btn {
+  transition: transform 420ms var(--ease-spring);
+}
+.btn:active:not(:disabled):not(.disabled) {
+  transform: scale(.94);
+  transition-duration: 80ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* ---------- Skeleton di caricamento ---------- */
+.sk {
+  display: block;
+  min-height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef2f7 0%, #f8fafc 50%, #eef2f7 100%);
+  background-size: 200% 100%;
+  animation: mo-shimmer 1.4s linear infinite;
+}
+
+/* ---------- Rimbalzo elastico a fine scorrimento (use-rubber-band) ---------- */
+.rb-active > *,
+.rb-release > * { transform: translateY(var(--rb, 0px)); }
+.rb-release > * { transition: transform 480ms var(--ease-spring); }
+
+/* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    transition-delay: 0ms !important;
+  }
+  .btn:active:not(:disabled):not(.disabled) { transform: none; }
+  /* Indicatori di attesa: restano in rotazione (un cerchio fermo sembrerebbe bloccato) */
+  .spinner-border, .icon-spin, .stx-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

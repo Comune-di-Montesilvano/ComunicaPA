@@ -1,0 +1,86 @@
+import { flushSync } from 'react-dom';
+
+type Named = { style: { viewTransitionName: string } };
+type ClassTarget = { classList: { add: (c: string) => void; remove: (c: string) => void } };
+
+/** Dipendenze dal browser, iniettabili per i test (ambiente node, niente DOM). */
+export interface TransitionEnv {
+  startViewTransition?: (cb: () => void) => { finished?: Promise<unknown> } | void;
+  prefersReducedMotion: boolean;
+  flushSync: (fn: () => void) => void;
+  /** <html>: riceve `rootClass` per la durata della transizione. */
+  root?: ClassTarget;
+}
+
+export interface TransitionOptions {
+  /** "Stesso oggetto che si espande": elemento di partenza (nome solo nello snapshot "prima"). */
+  el?: Named | null;
+  /** Nome della transizione condivisa (`view-transition-name`). */
+  name?: string;
+  /** Elemento d'arrivo, cercato dopo l'update: riceve il nome solo per la durata della transizione. */
+  target?: () => Named | null;
+  /** Classe su <html> durante la transizione (es. direzione `vt-tab-forward`), per regole CSS dedicate. */
+  rootClass?: string;
+}
+
+export function browserTransitionEnv(): TransitionEnv {
+  if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return { prefersReducedMotion: true, flushSync: (fn) => fn() };
+  }
+  return {
+    startViewTransition: typeof document.startViewTransition === 'function'
+      ? (cb) => document.startViewTransition(cb) as { finished: Promise<unknown> }
+      : undefined,
+    prefersReducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    flushSync: (fn) => flushSync(fn),
+    root: document.documentElement,
+  };
+}
+
+/**
+ * Esegue `update` dentro una View Transition quando il browser la supporta e
+ * l'utente non ha chiesto movimento ridotto; altrimenti subito. I nomi di
+ * transizione e la classe su <html> esistono solo per la durata della
+ * transizione: nessun nome resta duplicato o permanente (che aborterebbe o
+ * sporcherebbe le transizioni successive).
+ */
+export function withViewTransition(
+  update: () => void,
+  opts: TransitionOptions = {},
+  env: TransitionEnv = browserTransitionEnv(),
+): void {
+  if (!env.startViewTransition || env.prefersReducedMotion) {
+    update();
+    return;
+  }
+  const { el = null, name, rootClass } = opts;
+  let done = false;
+  let target: Named | null = null;
+  const run = (): void => {
+    if (done) return;
+    done = true;
+    if (el) el.style.viewTransitionName = '';
+    env.flushSync(update);
+    target = opts.target?.() ?? null;
+    if (target && name) target.style.viewTransitionName = name;
+  };
+  const cleanup = (): void => {
+    if (target) target.style.viewTransitionName = '';
+    if (rootClass) env.root?.classList.remove(rootClass);
+  };
+  if (el && name) el.style.viewTransitionName = name;
+  if (rootClass) env.root?.classList.add(rootClass);
+  try {
+    const t = env.startViewTransition(run);
+    const finished = t ? t.finished : undefined;
+    if (finished) finished.then(cleanup, cleanup);
+    else cleanup();
+  } catch {
+    cleanup();
+    if (el) el.style.viewTransitionName = '';
+    if (!done) {
+      done = true;
+      update();
+    }
+  }
+}
