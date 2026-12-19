@@ -46,6 +46,7 @@ export function createToastStore(deps: ToastStoreDeps = {}) {
   const arm = (t: Toast) => {
     clearFor(t.id);
     // Gli errori (e gli avvisi sticky) restano finché l'operatore non li chiude
+    // o (solo gli errori) finché non cambia vista: dismissErrors
     if (t.kind === 'error' || t.sticky) return;
     timers.set(t.id, setTimer(() => dismiss(t.id), TOAST_AUTO_DISMISS_MS));
   };
@@ -85,11 +86,22 @@ export function createToastStore(deps: ToastStoreDeps = {}) {
     emit();
   }
 
+  // Cambio vista voluto dall'operatore: gli errori appartengono alla vista dove sono
+  // nati e non lo seguono altrove. Info/successo (anche sticky) restano.
+  function dismissErrors(): void {
+    const errors = list.filter((t) => t.kind === 'error');
+    if (errors.length === 0) return;
+    for (const t of errors) clearFor(t.id);
+    list = list.filter((t) => t.kind !== 'error');
+    emit();
+  }
+
   return {
     error: (message: string) => push('error', message),
     info: (message: string, opts?: NotifyOptions) => push('info', message, opts),
     success: (message: string, opts?: NotifyOptions) => push('success', message, opts),
     dismiss,
+    dismissErrors,
     subscribe(fn: (list: Toast[]) => void): () => void {
       listeners.add(fn);
       fn(list);

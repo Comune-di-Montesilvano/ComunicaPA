@@ -138,6 +138,27 @@ describe('notify store', () => {
     expect(s.list.map((t) => t.message)).toEqual(['e1', 'e2', 's1', 'nuovo']);
   });
 
+  it('dismissErrors: chiude gli errori, restano info/successo e sticky', () => {
+    const s = setup();
+    s.store.error('Errore ANPR');
+    s.store.info('Nota', { sticky: true });
+    s.store.success('Salvato');
+    s.store.dismissErrors();
+    expect(s.list.map((t) => t.message)).toEqual(['Nota', 'Salvato']);
+    s.clock.advance(TOAST_AUTO_DISMISS_MS);
+    expect(s.list.map((t) => t.message)).toEqual(['Nota']);
+  });
+
+  it('dismissErrors senza errori: nessuna emissione', () => {
+    const s = setup();
+    s.store.info('Nota', { sticky: true });
+    let calls = 0;
+    s.store.subscribe(() => { calls++; });
+    calls = 0;
+    s.store.dismissErrors();
+    expect(calls).toBe(0);
+  });
+
   it('subscribe riceve subito lo stato e unsubscribe funziona', () => {
     const clock = fakeClock();
     const store = createToastStore(clock);

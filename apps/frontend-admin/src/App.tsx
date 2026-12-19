@@ -500,6 +500,9 @@ export function App(): React.JSX.Element {
     const prev = routeRef.current;
     const prevKey = routeKey(prev);
     if (!opts.keepEpoch && (routeKey(next) !== prevKey || decision.resetWizard || decision.resetViewState)) navEpoch.current++;
+    // Cambio vista scelto dall'operatore: gli errori della vista lasciata non lo seguono.
+    // Mai sui rinvii automatici ('auto'): spesso arrivano subito dopo l'errore da mostrare.
+    if (origin === 'click' && routeKey(next) !== prevKey) notify.dismissErrors();
     routeRef.current = next;
     const history = browserHistory();
     const path = routeToPath(next);
@@ -580,6 +583,7 @@ export function App(): React.JSX.Element {
       const prev = routeRef.current;
       routeRef.current = next;
       navEpoch.current++;
+      notify.dismissErrors();
       if (shouldAnimateRoute(prev, next, 'pop')) withViewTransition(() => { if (routeRef.current === next) setRoute(next); }, { rootClass: 'vt-page' });
       else setRoute(next);
     });
