@@ -141,7 +141,20 @@ Sono mie scelte, non dell'utente:
 1. **`warning` dinamico.** `warning` accetta anche una funzione `() => ReactNode`, valutata al primo clic. Copre i testi costruiti al momento, es. il numero di destinatari in `CampaignDetailView` o il prompt variabile di `campaign-actions.ts`.
 2. **Ogni `confirm` diventa un `ConfirmButton`, anche nei bottoni di riga ripetuti.** Da armato il bottone si allarga sul posto e l'avvertimento compare sotto la riga o il gruppo di bottoni. Se il controllo oggi non è un `<button>` (link, voce di menu), lo diventa. Conferme dentro una callback o uno store (es. `ResendScanView` annulla verifica, wizard): il `ConfirmButton` va sul bottone che avvia la callback. Se è vincolata a una condizione, la callback espone "serve conferma?" e il bottone si arma solo in quel caso.
 3. **Successo su un bottone che sparisce** (cambio vista, riga eliminata): `ActionButton` capisce di essere smontato prima del `done` e ripiega su `notify.success` con lo stesso testo di oggi. Niente spunta persa in silenzio.
-4. **Uscita animata.** Solo per il pannello del dettaglio notifica e per gli avvisi. Le altre modali hanno solo l'entrata a molla e lo sfondo sfocato, senza toccare il modo in cui vengono montate e smontate.
+4. **Uscita animata per tutte le modali (deciso dall'utente) con una cornice comune `ModalShell`.** Prop: `open: boolean`, `onClose()`, `variant: 'center' | 'side'` (`side` = pannello da destra, per il dettaglio notifica), `locked?: boolean` (mentre è vero Esc, sfondo e × non chiudono), `labelledBy`/`aria-label`, `size` per la larghezza. `ModalShell` gestisce:
+   - sfondo sfocato unico (sostituisce i grigi in linea 0.4/0.5);
+   - entrata a molla e uscita `--ease-out`;
+   - Esc e `useBackdropClose`;
+   - focus nel pannello all'apertura e ritorno all'elemento di partenza alla chiusura;
+   - presenza: resta montata `--motion-base` (220 ms) dopo `open=false`, poi si smonta. Con riduci movimento ~120 ms.
+
+   Le 5 finestre: `NotificationDetailProvider` (side), `OcrImportModal`, `UnsignedDecisionModal`, `RemoteSignModal`, `LegalAttentionPanel`. I 6 punti di apertura (App ×2, `SignaturePanel`, `UnsignedDecisionModal` → `RemoteSignModal`, `SettingsView` prova firma, `LegalAttentionCard`) passano da `{cond && <X/>}` a `<X open={cond}/>`.
+
+   `locked`:
+   - `OcrImportModal` mentre scrive: oggi c'è `ocrImportBusy` più `writingRef`, si mantiene.
+   - `RemoteSignModal` mentre è in corso la POST che apre la sessione OTP. La firma vera è asincrona nel backend, la finestra aspetta solo quella chiamata. Oggi Esc e sfondo non sono gestiti, è disabilitata solo la ×.
+
+   La logica di presenza (open → closing → unmounted, con timer) va in un modulo puro testabile in node.
 5. **View Transitions.** Partono per i cambi vista da sidebar, link interni e indietro/avanti del browser (`popstate`). Non partono al primo caricamento né sui deep link. La sidebar (`shell/Sidebar.tsx`) sta fuori dalle viste e resta montata, quindi la "pillola" della voce attiva può scivolare senza ristrutturare la shell.
 6. **E2E nella stessa PR.** Si adattano gli scenari che accettano dialog e si aggiunge lo scenario del doppio clic. Il run locale si fa sulle immagini del branch prima del merge, come per la v1.37.1.
 7. **Una sola PR e un solo rilascio**, con task in ordine: base, poi conferme, poi avvisi, poi il resto. Alla fine il controllo "zero `confirm(`/`alert(`" deve passare. Dagli store `notify.*` si chiama senza contesto di bottone (vedi tabella).
