@@ -131,3 +131,15 @@ export function isStrayClick(
   if (e.detail === 0 || !rect) return false;
   return !isInsideRect(e.clientX, e.clientY, rect);
 }
+
+/**
+ * Spostamento orizzontale (px) della scritta di conferma [left, right] per stare dentro
+ * [minX, maxX] (finestra o contenitore che taglia). Se è più larga dei limiti si allinea al
+ * bordo sinistro: l'inizio della domanda resta leggibile, mai spinta fuori dall'altro lato.
+ */
+export function labelShift(left: number, right: number, minX: number, maxX: number): number {
+  if (right - left > maxX - minX) return minX - left;
+  if (left < minX) return minX - left;
+  if (right > maxX) return maxX - right;
+  return 0;
+}

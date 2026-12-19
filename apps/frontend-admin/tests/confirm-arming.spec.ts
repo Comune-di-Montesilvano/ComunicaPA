@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createConfirmArming, ARM_DELAY_MS, ARM_TIMEOUT_MS, isInsideRect, isStrayClick, type ArmState } from '../src/confirm-arming';
+import { createConfirmArming, ARM_DELAY_MS, ARM_TIMEOUT_MS, isInsideRect, isStrayClick, labelShift, type ArmState } from '../src/confirm-arming';
 
 describe('createConfirmArming', () => {
   let states: ArmState[];
@@ -197,5 +197,21 @@ describe('clic sulla parte della scritta di conferma che esce dal bottone', () =
 
   it('isStrayClick: senza misura del bottone non annulla', () => {
     expect(isStrayClick({ detail: 1, clientX: 0, clientY: 0 }, null)).toBe(false);
+  });
+});
+
+describe('labelShift: scritta di conferma dentro il contenitore che la taglia', () => {
+  it('già dentro: nessuno spostamento', () => {
+    expect(labelShift(50, 150, 0, 300)).toBe(0);
+  });
+
+  it('esce a sinistra o a destra: rientra dal lato che esce', () => {
+    expect(labelShift(-20, 80, 0, 300)).toBe(20);
+    expect(labelShift(250, 350, 0, 300)).toBe(-50);
+  });
+
+  it('più larga del contenitore: allineata al bordo sinistro, mai spinta fuori a sinistra', () => {
+    expect(labelShift(100, 500, 0, 300)).toBe(-100);
+    expect(labelShift(-50, 350, 0, 300)).toBe(50);
   });
 });

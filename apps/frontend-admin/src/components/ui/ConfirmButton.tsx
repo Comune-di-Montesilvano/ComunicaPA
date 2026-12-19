@@ -5,6 +5,7 @@ import {
   ARM_TIMEOUT_MS,
   createConfirmArming,
   isStrayClick,
+  labelShift,
   type ArmState,
   type ConfirmArming,
 } from '../../confirm-arming';
@@ -200,7 +201,7 @@ export function ConfirmButton({
         break;
       }
     }
-    const shift = r.left < minX ? minX - r.left : r.right > maxX ? maxX - r.right : 0;
+    const shift = labelShift(r.left, r.right, minX, maxX);
     if (shift) lbl.style.marginLeft = `${Math.round(shift)}px`;
   }, [armed, confirmLabel]);
 
