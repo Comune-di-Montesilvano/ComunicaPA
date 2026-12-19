@@ -19,20 +19,21 @@ export interface SetupState {
   taxonomyCode: string;
 }
 
+// Stesso testo delle etichette dei campi nella pagina (senza l'asterisco).
 const LABEL: Record<SetupField, string> = {
-  name: 'nome campagna',
-  mailConfig: 'server di invio',
-  ioService: 'servizio App IO',
-  postalServiceType: 'tipo di spedizione',
-  taxonomy: 'tassonomia',
+  name: 'Nome della Campagna',
+  mailConfig: 'Server di Invio / Mittente',
+  ioService: 'Servizio App IO',
+  postalServiceType: 'Tipo di invio',
+  taxonomy: 'Tassonomia SEND',
 };
 
 /** Messaggio sotto il campo (la co-consegna App IO ha il suo, vedi StepSetup). */
 export const SETUP_FIELD_MESSAGE: Record<SetupField, string> = {
   name: 'Inserisci il nome della campagna.',
-  mailConfig: 'Scegli il server di invio.',
+  mailConfig: 'Scegli il server di invio / mittente.',
   ioService: 'Scegli il servizio App IO.',
-  postalServiceType: 'Scegli il tipo di spedizione.',
+  postalServiceType: 'Scegli il tipo di invio.',
   taxonomy: 'Scegli la tassonomia SEND.',
 };
 

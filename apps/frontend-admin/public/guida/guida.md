@@ -84,7 +84,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 
 In ogni passo i bottoni **Indietro**, **Salva bozza**, **Avanti** (e, all'ultimo passo, **Conferma ed Avvia Campagna**) restano fissi in basso a destra della finestra: visibili mentre scorri, senza dover tornare in cima o scendere in fondo alla pagina. Lo stesso vale per **Aggiungi destinatario** e **Conferma e Invia** nell'Invio Manuale.
 
-Al passo **Dettagli & Canale**, finché manca un campo obbligatorio **Avanti** resta spento e accanto compare cosa manca, ad esempio «Manca: nome campagna, server di invio». Se premi **Avanti** spento, o lasci vuoto un campo obbligatorio passando al successivo, il campo si colora di rosso con il messaggio sotto.
+Al passo **Dettagli & Canale**, finché manca un campo obbligatorio **Avanti** resta spento: sopra il bottone compare cosa manca, con i nomi dei campi, ad esempio «Manca: Nome della Campagna, Server di Invio / Mittente», e i campi mancanti hanno il bordo rosso. Se premi **Avanti** spento, o lasci vuoto un campo obbligatorio passando al successivo, sotto il campo compare anche il messaggio.
 
 Dopo il lancio lo stato si segue dal dettaglio della campagna (vedi «Seguire lo stato di una campagna»).
 

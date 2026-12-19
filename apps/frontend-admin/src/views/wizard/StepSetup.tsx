@@ -8,7 +8,7 @@ import { POSTAL_SERVICE_TYPE_META, isChannelAlwaysLegalValue, postalServiceTypeL
 import type { AppIoCoDeliveryMode, Campaign } from '../../stores/campaigns';
 import { useApp } from '../../app-context';
 import { FieldFeedback } from '../../components/ui/FieldFeedback';
-import { invalidClass, useFieldErrors } from '../../components/ui/use-field-errors';
+import { useFieldErrors } from '../../components/ui/use-field-errors';
 import { WizardNavBar } from './WizardNavBar';
 import { SETUP_FIELD_MESSAGE, missingSetupFields, type SetupField } from './setup-validation';
 
@@ -39,6 +39,8 @@ export function StepSetup(): React.JSX.Element {
   const isInvalid = (f: SetupField): boolean => fieldErrors.shown(f) && missing.some(m => m.field === f);
   /** Messaggio da mostrare sotto il campo, se è mancante e va segnalato. */
   const errorOf = (f: SetupField, text: string = SETUP_FIELD_MESSAGE[f]): string | undefined => (isInvalid(f) ? text : undefined);
+  // Campo mancante: sempre in risalto (bordo rosso), il messaggio sotto arriva dopo blur o tentativo.
+  const fieldClass = (f: SetupField, base: string): string => (missing.some(m => m.field === f) ? `${base} is-invalid` : base);
   return (
     <>
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
@@ -48,12 +50,12 @@ export function StepSetup(): React.JSX.Element {
         <label className="form-label small fw-bold">Nome della Campagna *</label>
         <input
           type="text"
-          className={invalidClass('form-control form-control-sm', errorOf('name'))}
+          className={fieldClass('name', 'form-control form-control-sm')}
           placeholder="Es: Avviso TARI 2026"
           value={wizName}
           onChange={e => setWizName(e.target.value)}
           onBlur={() => fieldErrors.touch('name')}
-          aria-invalid={isInvalid('name') || undefined}
+          aria-invalid={missing.some(m => m.field === 'name') || undefined}
           required
         />
         <FieldFeedback text={errorOf('name')} />
@@ -156,7 +158,7 @@ export function StepSetup(): React.JSX.Element {
           <div className="mb-3" onBlur={() => fieldErrors.touch('taxonomy')}>
             <label className="form-label small fw-bold">Tassonomia SEND *</label>
             <SearchableSelect
-              className={invalidClass('form-select form-select-sm', errorOf('taxonomy'))}
+              className={fieldClass('taxonomy', 'form-select form-select-sm')}
               value={wizTaxonomyCode}
               onChange={setWizTaxonomyCode}
               placeholder="-- Seleziona tassonomia --"
@@ -207,9 +209,9 @@ export function StepSetup(): React.JSX.Element {
           )}
           <div className="col-md-6">
             <label className="form-label small fw-bold">Tipo di invio *</label>
-            <select className={invalidClass('form-select', errorOf('postalServiceType'))} value={wizPostalServiceType} required disabled={enabledTypes.length === 0}
+            <select className={fieldClass('postalServiceType', 'form-select')} value={wizPostalServiceType} required disabled={enabledTypes.length === 0}
               onBlur={() => fieldErrors.touch('postalServiceType')}
-              aria-invalid={isInvalid('postalServiceType') || undefined}
+              aria-invalid={missing.some(m => m.field === 'postalServiceType') || undefined}
               onChange={(e) => {
                 const st = e.target.value;
                 setWizPostalServiceType(st);
@@ -333,7 +335,7 @@ export function StepSetup(): React.JSX.Element {
         <div className="mb-3" onBlur={() => fieldErrors.touch('mailConfig')}>
           <label className="form-label small fw-bold">Server di Invio / Mittente *</label>
           <SearchableSelect
-            className={invalidClass('form-select form-select-sm', errorOf('mailConfig'))}
+            className={fieldClass('mailConfig', 'form-select form-select-sm')}
             value={wizMailConfigId}
             onChange={setWizMailConfigId}
             placeholder="-- Seleziona Configurazione Mittente --"
@@ -391,7 +393,7 @@ export function StepSetup(): React.JSX.Element {
               <div className="mb-0" onBlur={() => fieldErrors.touch('ioService')}>
                 <label className="form-label small fw-bold">Servizio App IO *</label>
                 <SearchableSelect
-                  className={invalidClass('form-select form-select-sm', errorOf('ioService'))}
+                  className={fieldClass('ioService', 'form-select form-select-sm')}
                   value={wizAppIoServiceId}
                   onChange={setWizAppIoServiceId}
                   placeholder="-- Seleziona Servizio App IO --"
@@ -408,7 +410,7 @@ export function StepSetup(): React.JSX.Element {
         <div className="mb-4" onBlur={() => fieldErrors.touch('ioService')}>
           <label className="form-label small fw-bold text-dark">Servizio App IO Associato *</label>
           <SearchableSelect
-            className={invalidClass('form-select form-select-sm', errorOf('ioService'))}
+            className={fieldClass('ioService', 'form-select form-select-sm')}
             value={wizAppIoServiceId}
             onChange={setWizAppIoServiceId}
             placeholder="-- Seleziona Servizio App IO --"

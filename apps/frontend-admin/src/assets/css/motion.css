@@ -685,6 +685,18 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
   select:not([multiple]):not([size]),
   select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
   select:not([multiple]):not([size]) { display: flex !important; align-items: center; }
+  /* Il testo scelto resta su una riga (troncato con …), come le select native: il nome
+     completo si legge nell'elenco aperto */
+  select:not([multiple]):not([size]) selectedcontent,
+  select:not([multiple]):not([size]) > button {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  select:not([multiple]):not([size]) { white-space: nowrap; overflow: clip; overflow-clip-margin: content-box; }
+  select:not([multiple]):not([size])::picker(select) { white-space: normal; }
   select:not([multiple]):not([size])::picker-icon { display: none; }
   select:not([multiple]):not([size])::picker(select) {
     border: 1px solid var(--bo-border, #e2e7ee);

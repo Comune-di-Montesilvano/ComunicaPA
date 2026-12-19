@@ -81,8 +81,10 @@ html {
     color: #fff !important;
 }
 
+/* 100% e non 100vw: con la barra di scorrimento verticale 100vw è più largo della
+   finestra e compare una barra orizzontale che copre i bottoni fissi in fondo */
 body:not(.bo-shell) {
-  width: 100vw;
+  width: 100%;
   overflow-x: hidden;
 }
 

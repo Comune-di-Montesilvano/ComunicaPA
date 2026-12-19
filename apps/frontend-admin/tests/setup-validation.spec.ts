@@ -21,7 +21,7 @@ describe('missingSetupFields', () => {
   });
 
   it('nome vuoto → name, con etichetta italiana', () => {
-    expect(missingSetupFields({ ...complete, name: '' })).toEqual([{ field: 'name', label: 'nome campagna' }]);
+    expect(missingSetupFields({ ...complete, name: '' })).toEqual([{ field: 'name', label: 'Nome della Campagna' }]);
   });
 
   it('EMAIL e PEC senza server di invio → mailConfig', () => {
@@ -50,20 +50,20 @@ describe('missingSetupFields', () => {
 
   it('POSTAL senza tipo di spedizione → postalServiceType', () => {
     expect(missingSetupFields({ ...complete, channel: 'POSTAL', postalServiceType: '' }))
-      .toEqual([{ field: 'postalServiceType', label: 'tipo di spedizione' }]);
+      .toEqual([{ field: 'postalServiceType', label: 'Tipo di invio' }]);
   });
 
   it('SEND senza tassonomia → taxonomy', () => {
     expect(missingSetupFields({ ...complete, channel: 'SEND', taxonomyCode: '' }))
-      .toEqual([{ field: 'taxonomy', label: 'tassonomia' }]);
+      .toEqual([{ field: 'taxonomy', label: 'Tassonomia SEND' }]);
   });
 
   it('ordine = ordine dei campi nella pagina', () => {
     expect(missingSetupFields({ ...complete, name: '', mailConfigId: '', appIoMode: 'parallel' }))
       .toEqual([
-        { field: 'name', label: 'nome campagna' },
-        { field: 'mailConfig', label: 'server di invio' },
-        { field: 'ioService', label: 'servizio App IO' },
+        { field: 'name', label: 'Nome della Campagna' },
+        { field: 'mailConfig', label: 'Server di Invio / Mittente' },
+        { field: 'ioService', label: 'Servizio App IO' },
       ]);
     expect(fields({ name: '', channel: 'SEND', taxonomyCode: '' })).toEqual(['name', 'taxonomy']);
     expect(fields({ name: '', channel: 'POSTAL', postalServiceType: '', appIoMode: 'parallel' }))
