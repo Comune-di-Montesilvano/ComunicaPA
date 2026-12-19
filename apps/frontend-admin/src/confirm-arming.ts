@@ -105,3 +105,29 @@ export function createConfirmArming(opts: ConfirmArmingOptions): ConfirmArming {
     },
   };
 }
+
+export interface HitRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Il punto (x, y) cade nel rettangolo, bordi compresi. */
+export function isInsideRect(x: number, y: number, rect: HitRect): boolean {
+  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+}
+
+/**
+ * Da armato la scritta di conferma è più larga del bottone e copre i vicini: un clic
+ * del puntatore fuori dal rettangolo del bottone (misura a riposo, bloccata da armato)
+ * è un clic "di passaggio" e annulla invece di confermare. Invio/Spazio (detail 0,
+ * coordinate non significative) confermano sempre.
+ */
+export function isStrayClick(
+  e: { detail: number; clientX: number; clientY: number },
+  rect: HitRect | null,
+): boolean {
+  if (e.detail === 0 || !rect) return false;
+  return !isInsideRect(e.clientX, e.clientY, rect);
+}

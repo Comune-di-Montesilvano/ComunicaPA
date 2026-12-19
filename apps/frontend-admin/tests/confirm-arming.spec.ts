@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createConfirmArming, ARM_DELAY_MS, ARM_TIMEOUT_MS, type ArmState } from '../src/confirm-arming';
+import { createConfirmArming, ARM_DELAY_MS, ARM_TIMEOUT_MS, isInsideRect, isStrayClick, type ArmState } from '../src/confirm-arming';
 
 describe('createConfirmArming', () => {
   let states: ArmState[];
@@ -164,5 +164,38 @@ describe('createConfirmArming', () => {
     a.pause();
     a.click();
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('clic sulla parte della scritta di conferma che esce dal bottone', () => {
+  const rect = { left: 100, top: 50, right: 180, bottom: 82 };
+
+  it('isInsideRect: dentro, sui bordi e fuori', () => {
+    expect(isInsideRect(140, 60, rect)).toBe(true);
+    expect(isInsideRect(100, 50, rect)).toBe(true);
+    expect(isInsideRect(180, 82, rect)).toBe(true);
+    expect(isInsideRect(99, 60, rect)).toBe(false);
+    expect(isInsideRect(181, 60, rect)).toBe(false);
+    expect(isInsideRect(140, 49, rect)).toBe(false);
+    expect(isInsideRect(140, 83, rect)).toBe(false);
+  });
+
+  it('isStrayClick: clic del puntatore fuori dal bottone = annulla', () => {
+    expect(isStrayClick({ detail: 1, clientX: 60, clientY: 60 }, rect)).toBe(true);
+    expect(isStrayClick({ detail: 1, clientX: 220, clientY: 60 }, rect)).toBe(true);
+  });
+
+  it('isStrayClick: clic del puntatore dentro il bottone = conferma', () => {
+    expect(isStrayClick({ detail: 1, clientX: 140, clientY: 60 }, rect)).toBe(false);
+    expect(isStrayClick({ detail: 2, clientX: 101, clientY: 81 }, rect)).toBe(false);
+  });
+
+  it('isStrayClick: Invio/Spazio (detail 0, coordinate 0) confermano sempre', () => {
+    expect(isStrayClick({ detail: 0, clientX: 0, clientY: 0 }, rect)).toBe(false);
+    expect(isStrayClick({ detail: 0, clientX: 500, clientY: 500 }, rect)).toBe(false);
+  });
+
+  it('isStrayClick: senza misura del bottone non annulla', () => {
+    expect(isStrayClick({ detail: 1, clientX: 0, clientY: 0 }, null)).toBe(false);
   });
 });

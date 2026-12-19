@@ -1,6 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ARM_DELAY_MS, ARM_TIMEOUT_MS, createConfirmArming, type ArmState, type ConfirmArming } from '../../confirm-arming';
+import {
+  ARM_DELAY_MS,
+  ARM_TIMEOUT_MS,
+  createConfirmArming,
+  isStrayClick,
+  type ArmState,
+  type ConfirmArming,
+} from '../../confirm-arming';
 import { ActionIndicators } from './ActionButton';
 import { actionClasses, useActionRunner } from './use-action-runner';
 
@@ -197,8 +204,14 @@ export function ConfirmButton({
     if (shift) lbl.style.marginLeft = `${Math.round(shift)}px`;
   }, [armed, confirmLabel]);
 
-  const handleClick = () => {
+  const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     if (phase !== 'idle') return;
+    // Armato, clic sulla parte della scritta rossa che sporge sopra i bottoni vicini:
+    // l'operatore mirava a un altro bottone, quindi si annulla e non si conferma.
+    if (arm !== 'idle' && isStrayClick(e, e.currentTarget.getBoundingClientRect())) {
+      armingRef.current?.cancel();
+      return;
+    }
     if (arm === 'idle' && when && !when()) {
       void run(onConfirm);
       return;
