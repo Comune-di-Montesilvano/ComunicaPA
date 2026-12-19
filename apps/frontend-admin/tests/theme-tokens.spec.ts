@@ -154,6 +154,23 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ['--bo-alert-danger-ink', '--bo-alert-danger'], ['--bo-alert-danger-ink', '--bo-surface'],
   ...['--bo-surface', '--bo-elev-2', '--bo-elev-3', '--bo-elev-4']
     .map((bg): [string, string] => ['--bo-accent-text', bg]),
+  // animazioni, dettagli e statistiche (Task 4)
+  ['--bo-on-toast', '--bo-elev-4'], // avvisi nell'angolo
+  ['--bo-ink-control', '--bo-elev-4'], // popover delle tappe SEND, sopra la finestra
+  ['--bo-accent-text', '--bo-accent-tint'], // voce scelta della select aperta
+  ...['--bo-surface', '--bo-elev-2', '--bo-elev-3', '--bo-item-hover', '--bo-item-active']
+    .map((bg): [string, string] => ['--bo-ink-muted', bg]),
+  ['--bo-ink-control', '--bo-item-hover'], ['--bo-ink-control', '--bo-item-active'],
+  ['--bo-ink-3-tint', '--bo-surface-soft'], ['--bo-ink-3-tint', '--bo-option-selected'],
+  ['--bo-link-bright', '--bo-elev-3'],
+  ['--bo-ok-text', '--bo-elev-3'], ['--bo-ko-text', '--bo-elev-3'], ['--bo-warn-text', '--bo-elev-3'],
+  ['--bo-good-text', '--bo-surface'], ['--bo-bad-text', '--bo-surface'],
+  ['--bo-good-text', '--bo-pill-ok'], ['--bo-run-text', '--bo-pill-run'], ['--bo-run-text', '--bo-drop-hover'],
+  ['--bo-error-ink', '--bo-pill-bad'], ['--bo-on-pill-warning', '--bo-pill-warning'],
+  ['--bo-on-pill-idle', '--bo-pill-idle'],
+  ['--bo-on-chip-ok', '--bo-pill-ok'], ['--bo-on-chip-ok', '--bo-chip-ok-hover'],
+  ['--bo-on-hero', '--bo-hero-from'], ['--bo-on-hero', '--bo-hero-to'],
+  ['--bo-hero-from', '--bo-on-hero'], ['--bo-hero-from', '--bo-hero-btn-hover'], // bottone bianco della fascia
 ];
 // Bordi dei campi e componenti: 3:1
 const BORDER_PAIRS: Array<[string, string]> = [
@@ -164,6 +181,15 @@ const BORDER_PAIRS: Array<[string, string]> = [
   ['--bo-field-border', '--bo-elev-3'], // campi nelle finestre
   ['--bo-stemma-focus', '--bo-input'], // campo del login a fuoco
   ['--bo-ink-icon', '--bo-surface'], ['--bo-ink-icon', '--bo-elev-3'], // icona di chiusura
+  ...['--bo-input', '--bo-surface', '--bo-elev-3'].map((bg): [string, string] => ['--bo-check-line', bg]), // caselle
+  ['--bo-switch-line', '--bo-surface'], ['--bo-switch-line', '--bo-elev-3'], // interruttori
+  ['--bo-toast-muted', '--bo-elev-4'], // × degli avvisi
+  ['--bo-danger', '--bo-elev-4'], // bordo dell'avviso di errore
+  // segmenti dell'esito (card) e segni per fonte del percorso (finestra)
+  ...['--bo-tone-green', '--bo-tone-amber', '--bo-tone-navy', '--bo-tone-purple', '--bo-ko-text']
+    .map((t): [string, string] => [t, '--bo-surface']),
+  ...['--bo-tone-green', '--bo-tone-navy', '--bo-tone-plum', '--bo-tone-gold', '--bo-tone-teal', '--bo-primary', '--bo-ink-muted']
+    .map((t): [string, string] => [t, '--bo-elev-3']),
 ];
 // Controlli disattivati: esenti da WCAG 1.4.3, soglia di leggibilità 3:1
 const DISABLED_PAIRS: Array<[string, string]> = [
@@ -192,6 +218,20 @@ const ROLES = [
     `--bo-${s}`, `--bo-${s}-hover`, `--bo-on-${s}`, `--bo-${s}-soft`, `--bo-on-${s}-soft`,
   ]),
   '--bo-neutral', '--bo-on-neutral', '--bo-overlay', '--bo-focus',
+  '--bo-elev-rim', '--bo-shadow-float', '--bo-shadow-float-off', '--bo-float-shade', '--bo-shadow-toast',
+  '--bo-shadow-confirm', '--bo-shadow-pop', '--bo-shadow-menu', '--bo-shadow-picker', '--bo-shadow-tip',
+  '--bo-veil', '--bo-highlight', '--bo-accent-tint', '--bo-on-toast', '--bo-toast-muted', '--bo-toast-line',
+  '--bo-check-line', '--bo-check-mark', '--bo-check-dash', '--bo-select-arrow',
+  '--bo-switch-line', '--bo-switch-track', '--bo-switch-knob', '--bo-switch-knob-on', '--bo-switch-shade',
+  '--bo-skeleton', '--bo-option-selected', '--bo-ink-3-tint', '--bo-ink-muted', '--bo-rule',
+  '--bo-item-hover', '--bo-item-active', '--bo-item-disabled', '--bo-link-bright',
+  '--bo-ok-text', '--bo-ko-text', '--bo-warn-text',
+  ...['green', 'amber', 'navy', 'purple', 'plum', 'gold', 'teal', 'muted'].map((t) => `--bo-tone-${t}`),
+  '--bo-attention', '--bo-good-text', '--bo-bad-text', '--bo-error-ink', '--bo-run-text',
+  '--bo-pill-ok', '--bo-pill-run', '--bo-pill-bad', '--bo-pill-warning', '--bo-on-pill-warning', '--bo-pill-warning-line',
+  '--bo-pill-idle', '--bo-on-pill-idle', '--bo-chip-ok-line', '--bo-on-chip-ok', '--bo-chip-ok-hover',
+  '--bo-hero-from', '--bo-hero-to', '--bo-on-hero', '--bo-hero-btn-hover', '--bo-online',
+  '--bo-bright-line', '--bo-drop-hover', '--bo-drop-filled', '--bo-row-open', '--bo-icon-tile',
 ];
 
 // Colori di oggi (backoffice-shell.css :root e tabella dello spec); i valori
@@ -306,6 +346,75 @@ const LIGHT_TODAY: Vars = {
   '--bo-on-neutral': '#ffffff',
   '--bo-overlay': 'rgba(15, 23, 42, 0.28)', // .mshell::before
   '--bo-focus': 'rgba(0, 102, 204, 0.14)', // alone dei campi a fuoco
+  // animazioni, dettagli e statistiche: colori di oggi in motion.css, campaign-detail.css,
+  // notification-detail.css, statistics.css
+  '--bo-elev-rim': 'transparent', // filo alto dei livelli 2-4: nessun pixel nuovo in chiaro
+  '--bo-shadow-float': '0 6px 18px rgba(23, 50, 77, 0.18), 0 1px 3px rgba(23, 50, 77, 0.12)',
+  '--bo-shadow-float-off': '0 2px 8px rgba(23, 50, 77, 0.10)',
+  '--bo-float-shade': 'rgba(23, 50, 77, 0.12)',
+  '--bo-shadow-toast': '0 8px 24px rgba(23, 50, 77, 0.18)',
+  '--bo-shadow-confirm': '0 4px 14px rgba(0, 0, 0, 0.15)',
+  '--bo-shadow-pop': '0 4px 14px rgba(0, 0, 0, 0.15)',
+  '--bo-shadow-menu': '0 8px 24px rgba(31, 42, 55, 0.12)',
+  '--bo-shadow-picker': '0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08)',
+  '--bo-shadow-tip': '0 4px 14px rgba(15, 27, 45, 0.08)',
+  '--bo-veil': '#17324d', // hover rgba(23, 50, 77, .08)
+  '--bo-accent-tint': 'rgba(0, 102, 204, 0.12)',
+  '--bo-on-toast': 'var(--ms-ink)',
+  '--bo-toast-muted': 'var(--ms-ink-soft)',
+  '--bo-toast-line': 'rgba(23, 50, 77, 0.12)',
+  '--bo-check-line': '#8996a8', // era #8A97A8 (2.97:1 su bianco), scurito al minimo
+  '--bo-switch-line': '#8496ad', // era #b7c2cf (1.8:1 su bianco), scurito al minimo per 3:1
+  '--bo-switch-track': '#e6ebf1',
+  '--bo-switch-knob': '#ffffff',
+  '--bo-switch-knob-on': '#ffffff',
+  '--bo-switch-shade': 'rgba(15, 23, 42, 0.28)',
+  '--bo-skeleton': '#eef2f7',
+  '--bo-option-selected': '#f3f8fe',
+  '--bo-ink-3-tint': '#657388', // era ink-3 (4.25:1 su #f3f8fe), scurito al minimo
+  '--bo-ink-muted': '#5B6675',
+  '--bo-rule': '#D5DAE3',
+  '--bo-item-hover': '#F1F3F7',
+  '--bo-item-active': '#E9ECF2',
+  '--bo-item-disabled': '#9AA3AF',
+  '--bo-link-bright': '#0d6efd',
+  '--bo-ok-text': 'var(--ms-green-700)',
+  '--bo-ko-text': '#B42318',
+  '--bo-warn-text': '#9A4D00',
+  '--bo-tone-green': 'var(--ms-green-600)',
+  '--bo-tone-amber': '#B45309',
+  '--bo-tone-navy': '#1F4E79',
+  '--bo-tone-purple': 'var(--ms-purple-500)',
+  '--bo-tone-plum': 'var(--ms-purple-600)',
+  '--bo-tone-gold': 'var(--ms-gold-700)',
+  '--bo-tone-teal': '#0B6E6E',
+  '--bo-tone-muted': '#AAB2BF',
+  '--bo-attention': '#E0A100',
+  '--bo-good-text': '#0f7a4d',
+  '--bo-bad-text': '#c0352b',
+  '--bo-error-ink': '#b02a21',
+  '--bo-run-text': '#1d5fae',
+  '--bo-pill-ok': '#e6f5ee',
+  '--bo-pill-run': '#e7f0fb',
+  '--bo-pill-bad': '#fdecea',
+  '--bo-pill-warning': '#fff6e0',
+  '--bo-on-pill-warning': '#8a5a00',
+  '--bo-pill-warning-line': '#f3dfae',
+  '--bo-pill-idle': '#eef1f5',
+  '--bo-on-pill-idle': '#616e83', // era ink-3 (4.0:1 su #eef1f5), scurito al minimo
+  '--bo-chip-ok-line': '#b7dfc9',
+  '--bo-on-chip-ok': '#0f6a43',
+  '--bo-chip-ok-hover': '#d6efe2',
+  '--bo-hero-from': 'var(--bi-navy)',
+  '--bo-hero-to': '#1f4d7a',
+  '--bo-on-hero': '#ffffff',
+  '--bo-hero-btn-hover': '#eef3f9',
+  '--bo-online': '#4ade80',
+  '--bo-bright-line': '#2a78d6',
+  '--bo-drop-hover': '#f1f6fd',
+  '--bo-drop-filled': '#f5f9fe',
+  '--bo-row-open': '#fbfcfe',
+  '--bo-icon-tile': '#eef3fa',
 };
 
 const DARK_SPEC: Vars = {

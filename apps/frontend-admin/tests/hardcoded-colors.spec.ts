@@ -9,10 +9,6 @@ import { describe, it, expect } from 'vitest';
 
 const PENDING_FILES: string[] = [
   'App.tsx',
-  'assets/css/campaign-detail.css',
-  'assets/css/motion.css',
-  'assets/css/notification-detail.css',
-  'assets/css/statistics.css',
   'components/DashboardView.tsx',
   'components/StatisticsView.tsx',
   'components/TemplateEditor.tsx',

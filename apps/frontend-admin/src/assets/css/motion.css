@@ -82,9 +82,9 @@
 .act-btn.is-done,
 .act-btn.is-done:hover,
 .act-btn.is-done:focus {
-  background: var(--ms-success, #008758) !important;
-  border-color: var(--ms-success, #008758) !important;
-  color: #fff !important;
+  background: var(--bo-success-fill) !important;
+  border-color: var(--bo-success-fill) !important;
+  color: var(--bo-on-success) !important;
 }
 .act-check {
   position: absolute;
@@ -93,7 +93,7 @@
   margin: -11px 0 0 -11px;
 }
 .act-check path {
-  stroke: #fff; stroke-width: 3; fill: none;
+  stroke: var(--bo-on-success); stroke-width: 3; fill: none;
   stroke-linecap: round; stroke-linejoin: round;
   stroke-dasharray: 24; stroke-dashoffset: 24;
   animation: mo-draw var(--motion-enter) var(--ease-out) forwards;
@@ -104,9 +104,9 @@
 .act-btn.is-armed,
 .act-btn.is-armed:hover,
 .act-btn.is-armed:focus {
-  background: var(--ms-danger, #D9364F) !important;
-  border-color: var(--ms-danger, #D9364F) !important;
-  color: #fff !important;
+  background: var(--bo-danger) !important;
+  border-color: var(--bo-danger) !important;
+  color: var(--bo-on-danger) !important;
 }
 /* Il bottone armato tiene la sua larghezza (gli altri non si spostano): la scritta di
    conferma è un'etichetta rossa che si allarga sopra il bottone, centrata (ConfirmButton
@@ -122,9 +122,9 @@
   display: inline-flex; align-items: center; justify-content: center;
   padding: 0 .9rem;
   border-radius: inherit;
-  background: var(--ms-danger, #D9364F);
-  color: #fff;
-  box-shadow: 0 6px 18px rgba(217, 54, 79, .28);
+  background: var(--bo-danger);
+  color: var(--bo-on-danger);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--bo-danger) 28%, transparent);
   overflow: hidden;
   white-space: nowrap;
   animation: mo-fade-up var(--motion-base) var(--ease-out);
@@ -133,7 +133,7 @@
   content: "";
   position: absolute; left: 0; top: 0;
   width: 100%; height: 100%;
-  background: rgba(255, 255, 255, .22);
+  background: color-mix(in srgb, var(--bo-highlight) 22%, transparent);
   transform-origin: left;
   animation: mo-arm-fill var(--arm-delay) linear forwards;
   pointer-events: none;
@@ -143,7 +143,7 @@
 .act-btn.is-armed.is-ready { animation: mo-ready-pop var(--motion-enter) var(--ease-spring); }
 .act-btn.is-armed.is-ready .act-lbl::after {
   top: auto; bottom: 0; height: 3px;
-  background: rgba(0, 0, 0, .18);
+  background: color-mix(in srgb, var(--bo-shadow-ink) 18%, transparent);
   animation: mo-arm-drain var(--arm-timeout) linear forwards;
 }
 @keyframes mo-arm-fill  { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -161,15 +161,15 @@
   min-width: min(260px, calc(100vw - 16px));
   max-width: min(420px, calc(100vw - 16px));
   padding: 8px 12px;
-  background: #fff;
+  background: var(--bo-elev-3);
   border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .15);
+  box-shadow: inset 0 1px 0 var(--bo-elev-rim), var(--bo-shadow-confirm);
   font-size: 13px;
   font-weight: 400;
   line-height: 1.4;
   white-space: pre-line; /* i testi delle conferme hanno a capo (\n\n) */
   text-align: left;
-  color: var(--ms-danger, #D9364F);
+  color: var(--bo-danger-text);
   animation: mo-fade-up var(--motion-base) var(--ease-out);
 }
 
@@ -178,7 +178,7 @@
   display: block;
   min-height: 12px;
   border-radius: 6px;
-  background: linear-gradient(90deg, #eef2f7 0%, #f8fafc 50%, #eef2f7 100%);
+  background: linear-gradient(90deg, var(--bo-skeleton) 0%, var(--bo-surface-soft) 50%, var(--bo-skeleton) 100%);
   background-size: 200% 100%;
   animation: mo-shimmer 1.4s linear infinite;
 }
@@ -208,24 +208,24 @@
 }
 .toast-item {
   pointer-events: auto; display: flex; align-items: flex-start; gap: 10px;
-  padding: 12px 14px; background: #fff; color: var(--ms-ink, #17324D);
-  border: 1px solid rgba(23, 50, 77, .12); border-left: 4px solid var(--ms-ink-soft, #425A76);
-  border-radius: 10px; box-shadow: 0 8px 24px rgba(23, 50, 77, .18);
+  padding: 12px 14px; background: var(--bo-elev-4); color: var(--bo-on-toast);
+  border: 1px solid var(--bo-toast-line); border-left: 4px solid var(--bo-toast-muted);
+  border-radius: 10px; box-shadow: inset 0 1px 0 var(--bo-elev-rim), var(--bo-shadow-toast);
   font-size: 14px; line-height: 1.4;
   animation: mo-toast-in var(--motion-enter) var(--ease-spring);
 }
 .toast-item.is-leaving { animation: mo-toast-out var(--motion-base) var(--ease-out) forwards; pointer-events: none; }
-.toast-error   { border-color: var(--ms-danger); border-left-color: var(--ms-danger); }
-.toast-error .toast-icon { color: var(--ms-danger); }
-.toast-success { border-left-color: var(--ms-success); }
-.toast-success .toast-icon { color: var(--ms-success); }
+.toast-error   { border-color: var(--bo-danger); border-left-color: var(--bo-danger); }
+.toast-error .toast-icon { color: var(--bo-danger-text); }
+.toast-success { border-left-color: var(--bo-success-fill); }
+.toast-success .toast-icon { color: var(--bo-success-fill); }
 .toast-icon { flex: none; margin-top: 1px; }
 .toast-text { flex: 1; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .toast-close {
   flex: none; border: 0; background: none; padding: 2px; border-radius: 6px;
-  color: var(--ms-ink-soft, #425A76); cursor: pointer; line-height: 0;
+  color: var(--bo-toast-muted); cursor: pointer; line-height: 0;
 }
-.toast-close:hover { background: rgba(23, 50, 77, .08); }
+.toast-close:hover { background: color-mix(in srgb, var(--bo-veil) 8%, transparent); }
 @keyframes mo-toast-in  { from { transform: translateX(110%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes mo-toast-out { from { transform: none; opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
 
@@ -243,7 +243,7 @@
   content: "";
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, .28);
+  background: var(--bo-overlay);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   animation: mo-overlay-in var(--motion-base) var(--ease-out) both;
@@ -268,8 +268,9 @@
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 3rem);
-  border: 1px solid var(--bo-border, #e2e7ee);
-  box-shadow: 0 18px 48px rgba(15, 23, 42, .22);
+  border: 1px solid var(--bo-border);
+  border-top-color: var(--bo-elev-edge); /* luce dall'alto del livello 3 (in chiaro = bordo) */
+  box-shadow: var(--bo-shadow-3);
 }
 .mshell-dialog > .modal-content > .modal-header,
 .mshell-dialog > .modal-content > .modal-footer { flex: none; }
@@ -400,10 +401,10 @@ html.vt-page .wiz-navbar { view-transition-name: none; }
   pointer-events: none;
   padding: .3rem .7rem;
   border-radius: 999px;
-  background: #fff;
-  color: var(--danger);
+  background: var(--bo-elev-4);
+  color: var(--bo-danger-text);
   font-size: .8125rem;
-  box-shadow: 0 6px 18px rgba(23, 50, 77, .18), 0 1px 3px rgba(23, 50, 77, .12);
+  box-shadow: inset 0 1px 0 var(--bo-elev-rim), var(--bo-shadow-float);
 }
 .wiz-missing::after {
   content: "";
@@ -411,8 +412,8 @@ html.vt-page .wiz-navbar { view-transition-name: none; }
   right: 1.25rem;
   top: 100%;
   border: 6px solid transparent;
-  border-top-color: #fff;
-  filter: drop-shadow(0 2px 1px rgba(23, 50, 77, .12));
+  border-top-color: var(--bo-elev-4);
+  filter: drop-shadow(0 2px 1px var(--bo-float-shade));
 }
 .wiz-missing:empty::after { content: none; }
 /* Vuota: fuori vista ma ancora nell'albero di accessibilità (live region pronta ad annunciare) */
@@ -444,19 +445,19 @@ body:has(.mshell) .toast-stack { top: 20px; bottom: auto; }
   align-items: center;
   gap: .55rem;
   padding: .5rem .75rem;
-  border: 1px solid var(--bo-border, #e2e7ee);
+  border: 1px solid var(--bo-border);
   border-radius: var(--bo-radius-sm, .375rem);
-  background: #fff;
+  background: var(--bo-surface);
   font-size: .875rem;
   cursor: pointer;
   transition: border-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 .wiz-postal-opt .form-check-input { margin: 0; }
-.wiz-postal-opt > svg { color: var(--brand-primary, #0066cc); flex: none; }
+.wiz-postal-opt > svg { color: var(--bo-accent); flex: none; }
 .wiz-postal-opt > span { display: flex; flex-direction: column; line-height: 1.2; }
-.wiz-postal-opt small { color: var(--bs-secondary-color, #64748b); font-size: .75rem; }
-.wiz-postal-opt:has(input:checked) { border-color: var(--brand-primary, #0066cc); background: #f3f8fe; }
-.wiz-postal-opt.is-static { cursor: default; background: #f8fafc; }
+.wiz-postal-opt small { color: var(--bo-ink-3-tint); font-size: .75rem; }
+.wiz-postal-opt:has(input:checked) { border-color: var(--bo-accent); background: var(--bo-option-selected); }
+.wiz-postal-opt.is-static { cursor: default; background: var(--bo-surface-soft); }
 
 /* ---------- Pagina: un solo rimbalzo ---------- */
 /* Il rimbalzo elastico è di use-rubber-band: quello nativo (touch, Safari) si spegne,
@@ -467,8 +468,8 @@ html, body { overscroll-behavior-y: none; }
 /* Con la spunta, un anello verde si allarga e svanisce intorno al bottone. */
 .act-btn.is-done { animation: mo-pulse-ring 600ms var(--ease-out); }
 @keyframes mo-pulse-ring {
-  from { box-shadow: 0 0 0 0 rgba(0, 135, 88, .45); }
-  to   { box-shadow: 0 0 0 10px rgba(0, 135, 88, 0); }
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bo-success-fill) 45%, transparent); }
+  to   { box-shadow: 0 0 0 10px transparent; }
 }
 
 /* ---------- Rincorsa sui bottoni di invio e lancio ---------- */
@@ -512,7 +513,7 @@ html, body { overscroll-behavior-y: none; }
   border-radius: 8px;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.mshell .btn-close:hover { background: rgba(23, 50, 77, .08); }
+.mshell .btn-close:hover { background: color-mix(in srgb, var(--bo-veil) 8%, transparent); }
 .mshell .btn-close:not(:has(svg))::before,
 .mshell .btn-close:not(:has(svg))::after { top: 17px; left: 11px; }
 .mshell .btn-close:has(svg)::before,
@@ -538,9 +539,9 @@ html, body { overscroll-behavior-y: none; }
   width: 2.25rem; height: 1.25rem;
   margin: 0;
   border-radius: 999px;
-  border: 1px solid #b7c2cf;
-  background-color: #e6ebf1;
-  background-image: radial-gradient(closest-side, #fff 76%, rgba(15, 23, 42, .28) 84%, rgba(15, 23, 42, 0) 96%);
+  border: 1px solid var(--bo-switch-line);
+  background-color: var(--bo-switch-track);
+  background-image: radial-gradient(closest-side, var(--bo-switch-knob) 76%, var(--bo-switch-shade) 84%, transparent 96%);
   background-repeat: no-repeat;
   background-size: calc(1.25rem - 2px) calc(1.25rem - 2px);
   background-position: left center;
@@ -552,15 +553,16 @@ html, body { overscroll-behavior-y: none; }
     border-color var(--motion-base) var(--ease-out);
 }
 .form-switch .form-check-input:checked {
-  background-color: var(--brand-primary, #0066cc);
-  border-color: var(--brand-primary, #0066cc);
+  background-color: var(--bo-accent);
+  border-color: var(--bo-accent);
+  background-image: radial-gradient(closest-side, var(--bo-switch-knob-on) 76%, var(--bo-switch-shade) 84%, transparent 96%);
   background-position: right center;
 }
 .form-switch .form-check-input:active:not(:disabled) {
   background-size: calc(1.25rem + 4px) calc(1.25rem - 2px);
   transition-duration: 120ms, 120ms, var(--motion-base), var(--motion-base);
 }
-.form-switch .form-check-input:focus-visible { outline: 2px solid var(--brand-primary, #0066cc); outline-offset: 2px; }
+.form-switch .form-check-input:focus-visible { outline: 2px solid var(--bo-accent); outline-offset: 2px; }
 .form-switch .form-check-input:disabled { opacity: .5; cursor: default; }
 /* Colori forzati (contrasto elevato): il gradiente perderebbe i colori, pomello con colori di sistema */
 @media (forced-colors: active) {
@@ -588,7 +590,7 @@ html, body { overscroll-behavior-y: none; }
 }
 /* Impostazioni: sfondo tenue e filo a sinistra seguono la voce */
 .imp-nav .slide-ind {
-  background: rgba(0, 102, 204, 0.08);
+  background: var(--bo-accent-soft);
   border-left: 3px solid var(--bo-accent);
 }
 /* Voci trasparenti (come voleva bg-transparent, che qui non esiste: restava il grigio
@@ -597,7 +599,7 @@ html, body { overscroll-behavior-y: none; }
 .imp-nav.slide-host .nav-link.active { background: transparent; border-left-color: transparent; }
 /* Statistiche: periodo rapido (pillole) e Migliori/Peggiori */
 .stx-presets .slide-ind,
-.stx-tabs .slide-ind { background: var(--bo-accent, #17324d); }
+.stx-tabs .slide-ind { background: var(--bo-accent); }
 .stx-presets .slide-ind { border-radius: 999px; }
 .stx-presets.slide-host .stx-chip { position: relative; background: transparent; transition: color var(--motion-enter) var(--ease-in-out); }
 .stx-presets.slide-host .stx-chip::before {
@@ -641,14 +643,14 @@ input.list-search:focus-within { transform: scale(1.012); }
   content: "";
   position: absolute; inset: 0;
   z-index: -1;
-  background: rgba(255, 255, 255, .28);
+  background: color-mix(in srgb, var(--bo-highlight) 28%, transparent);
   transform-origin: left;
   transform: scaleX(var(--p, 0));
   transition: transform var(--motion-base) var(--ease-out);
 }
 .btn-outline-primary.btn-progress::before,
 .btn-outline-warning.btn-progress::before,
-.btn-outline-secondary.btn-progress::before { background: rgba(23, 50, 77, .14); }
+.btn-outline-secondary.btn-progress::before { background: color-mix(in srgb, var(--bo-veil) 14%, transparent); }
 .btn-progress .btn-progress-lbl { animation: mo-fade-up var(--motion-base) var(--ease-out); }
 
 /* ---------- Finestre: il contenuto si assesta 60 ms dopo il contenitore ---------- */
@@ -672,10 +674,10 @@ input.list-search:focus-within { transform: scale(1.012); }
 .wiz-navbar .btn:disabled,
 .set-savebar .btn:disabled {
   opacity: 1;
-  background-color: #EEF1F5 !important;
-  border-color: #D5DAE3 !important;
-  color: #7A8796 !important;
-  box-shadow: 0 2px 8px rgba(23, 50, 77, .10);
+  background-color: var(--bo-disabled-bg) !important;
+  border-color: var(--bo-disabled-border) !important;
+  color: var(--bo-disabled-ink) !important;
+  box-shadow: var(--bo-shadow-float-off);
 }
 
 /* Solo i bottoni ricevono il clic (anche spenti: il clic non deve finire sul contenuto
@@ -684,12 +686,12 @@ input.list-search:focus-within { transform: scale(1.012); }
 .wiz-navbar .btn,
 .set-savebar .btn {
   pointer-events: auto;
-  box-shadow: 0 6px 18px rgba(23, 50, 77, .18), 0 1px 3px rgba(23, 50, 77, .12);
+  box-shadow: var(--bo-shadow-float);
 }
 /* Non negli stati di esito/conferma: lì comandano i colori di .act-btn (spunta bianca su verde) */
 /* Solo a riposo: al passaggio del mouse resta il colore di hover della variante */
 .wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active):not(:focus-visible),
-.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active):not(:focus-visible) { background-color: #fff; }
+.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active):not(:focus-visible) { background-color: var(--bo-elev-2); }
 
 /* ---------- Caselle di spunta (non gli interruttori) ---------- */
 /* Quadrato arrotondato nei colori del Comune; spuntata: fondo pieno e segno bianco che
@@ -702,9 +704,9 @@ input[type="checkbox"]:not(.form-switch *) {
   height: 1.15rem;
   margin: 0;
   vertical-align: -.2em;
-  border: 1.5px solid #8A97A8;
+  border: 1.5px solid var(--bo-check-line);
   border-radius: .3rem;
-  background-color: #fff;
+  background-color: var(--bo-input);
   background-repeat: no-repeat;
   background-position: center;
   background-size: 0 0;
@@ -715,21 +717,21 @@ input[type="checkbox"]:not(.form-switch *) {
     background-size var(--motion-base) var(--ease-spring),
     box-shadow var(--motion-fast) var(--ease-out);
 }
-input[type="checkbox"]:not(.form-switch *):hover:not(:disabled) { border-color: var(--brand-primary, #0066cc); box-shadow: 0 0 0 3px rgba(0, 102, 204, .12); }
+input[type="checkbox"]:not(.form-switch *):hover:not(:disabled) { border-color: var(--bo-accent); box-shadow: 0 0 0 3px var(--bo-accent-tint); }
 input[type="checkbox"]:not(.form-switch *):checked,
 input[type="checkbox"]:not(.form-switch *):indeterminate {
-  border-color: var(--brand-primary, #0066cc);
-  background-color: var(--brand-primary, #0066cc);
+  border-color: var(--bo-accent);
+  background-color: var(--bo-accent);
   background-size: 78% 78%;
 }
 input[type="checkbox"]:not(.form-switch *):checked {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: var(--bo-check-mark);
 }
 input[type="checkbox"]:not(.form-switch *):indeterminate {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: var(--bo-check-dash);
 }
 input[type="checkbox"]:not(.form-switch *):active:not(:disabled) { transform: scale(.9); }
-input[type="checkbox"]:not(.form-switch *):focus-visible { outline: 2px solid var(--brand-primary, #0066cc); outline-offset: 2px; }
+input[type="checkbox"]:not(.form-switch *):focus-visible { outline: 2px solid var(--bo-accent); outline-offset: 2px; }
 input[type="checkbox"]:not(.form-switch *):disabled { opacity: .5; cursor: default; }
 /* Etichette: un po' d'aria tra casella e testo */
 .form-check:has(> input[type="checkbox"]) { display: flex; align-items: flex-start; gap: .55rem; }
@@ -741,19 +743,19 @@ input[type="checkbox"]:not(.form-switch *):disabled { opacity: .5; cursor: defau
 
 /* ---------- Select ---------- */
 /* Chiusa: stessa resa dei campi di testo, freccia sottile disegnata da noi (non quella
-   del sistema). I !important battono background:#fff !important di no-bootstrap-compat. */
+   del sistema). I !important battono il fondo !important dei campi di no-bootstrap-compat. */
 select:not([multiple]):not([size]) {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 2.25rem !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%235B6675' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-image: var(--bo-select-arrow) !important;
   background-repeat: no-repeat !important;
   background-position: right .7rem center !important;
   background-size: 14px 14px !important;
   cursor: pointer;
   transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
-select:not([multiple]):not([size]):hover:not(:disabled) { border-color: var(--bo-accent, #0066cc) !important; }
+select:not([multiple]):not([size]):hover:not(:disabled) { border-color: var(--bo-accent) !important; }
 select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
 
 /* Aperta: dove il browser lo consente (select personalizzabile, Chrome/Edge recenti) la
@@ -777,12 +779,13 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
   select:not([multiple]):not([size])::picker(select) { white-space: normal; }
   select:not([multiple]):not([size])::picker-icon { display: none; }
   select:not([multiple]):not([size])::picker(select) {
-    border: 1px solid var(--bo-border, #e2e7ee);
+    border: 1px solid var(--bo-border);
+    border-top-color: var(--bo-elev-edge); /* livello 2: luce dall'alto (in chiaro = bordo) */
     border-radius: var(--bo-radius-sm, .375rem);
     padding: 4px;
     margin-top: 4px;
-    background: #fff;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .08);
+    background: var(--bo-elev-2);
+    box-shadow: var(--bo-shadow-picker);
     max-height: min(320px, 60vh);
     transform-origin: top center;
     opacity: 0;
@@ -801,10 +804,10 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
     cursor: pointer;
   }
   select:not([multiple]):not([size]) option:hover,
-  select:not([multiple]):not([size]) option:focus-visible { background: rgba(0, 102, 204, .08); outline: none; }
-  select:not([multiple]):not([size]) option:checked { background: rgba(0, 102, 204, .12); color: var(--brand-primary, #0066cc); font-weight: 600; }
+  select:not([multiple]):not([size]) option:focus-visible { background: var(--bo-accent-soft); outline: none; }
+  select:not([multiple]):not([size]) option:checked { background: var(--bo-accent-tint); color: var(--bo-accent-text); font-weight: 600; }
   select:not([multiple]):not([size]) option::checkmark { display: none; }
-  select:not([multiple]):not([size]) option:disabled { color: #9aa5b4; cursor: default; }
+  select:not([multiple]):not([size]) option:disabled { color: var(--bo-item-disabled); cursor: default; }
 }
 @media (forced-colors: active) {
   select:not([multiple]):not([size]) { appearance: auto; -webkit-appearance: auto; background-image: none !important; }
@@ -819,7 +822,7 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
 @supports not selector(::-webkit-scrollbar) {
   .bo-nav { scrollbar-width: thin; scrollbar-color: transparent transparent; }
   .bo-nav:hover,
-  .bo-nav:focus-within { scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+  .bo-nav:focus-within { scrollbar-color: color-mix(in srgb, var(--bo-sidebar-strong) 28%, transparent) transparent; }
 }
 .bo-nav::-webkit-scrollbar { width: 8px; }
 .bo-nav::-webkit-scrollbar-track { background: transparent; }
@@ -831,8 +834,8 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
   background-clip: padding-box;
 }
 .bo-nav:hover::-webkit-scrollbar-thumb,
-.bo-nav:focus-within::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .28); }
-.bo-nav::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .45); }
+.bo-nav:focus-within::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--bo-sidebar-strong) 28%, transparent); }
+.bo-nav::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--bo-sidebar-strong) 45%, transparent); }
 
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {

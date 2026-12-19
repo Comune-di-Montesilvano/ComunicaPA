@@ -3,19 +3,20 @@
    propri, così il percorso si legge anche senza colori (forme distinte). */
 
 .nd-scope {
-  --nd-ink: #1F2A37;
-  --nd-muted: #5B6675;
-  --nd-rail: #D5DAE3;
-  --nd-invio: var(--ms-purple-600, #4A2A6E);
-  --nd-protocollo: #5B6675;
-  --nd-globalcom: #1F4E79;
-  --nd-poste: var(--ms-gold-700, #8E6F1F);
-  --nd-send: #0B6E6E;
-  --nd-appio: #0066CC;
-  --nd-cittadino: var(--ms-green-600, #2E7D32);
-  --nd-ok: var(--ms-green-700, #1B5E20);
-  --nd-ko: #B42318;
-  --nd-warn: #9A4D00;
+  --nd-ink: var(--bo-ink-control);
+  --nd-muted: var(--bo-ink-muted);
+  --nd-rail: var(--bo-rule);
+  --nd-invio: var(--bo-tone-plum);
+  --nd-protocollo: var(--bo-ink-muted);
+  --nd-globalcom: var(--bo-tone-navy);
+  --nd-poste: var(--bo-tone-gold);
+  --nd-send: var(--bo-tone-teal);
+  --nd-appio: var(--bo-primary);
+  --nd-cittadino: var(--bo-tone-green);
+  --nd-ok: var(--bo-ok-text);
+  --nd-ko: var(--bo-ko-text);
+  --nd-warn: var(--bo-warn-text);
+  --nd-paper: var(--bo-elev-3); /* fondo della finestra: anello dei segni, pallini vuoti */
 }
 
 /* ---------- Intestazione ---------- */
@@ -106,7 +107,7 @@
 .nd-title-logo { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .nd-source { font-size: 0.78rem; color: var(--nd-muted); }
 .nd-detail { font-size: 0.85rem; color: var(--nd-muted); overflow-wrap: anywhere; }
-.nd-link { display: inline-flex; align-items: center; gap: 3px; color: var(--bs-link-color, #0d6efd); text-decoration: underline; width: fit-content; }
+.nd-link { display: inline-flex; align-items: center; gap: 3px; color: var(--bo-link-bright); text-decoration: underline; width: fit-content; }
 .nd-tone-ko .nd-title, .nd-tone-ko .nd-detail { color: var(--nd-ko); }
 .nd-tone-ok .nd-title { color: var(--nd-ok); }
 .nd-tone-warn .nd-title { color: var(--nd-warn); }
@@ -120,7 +121,7 @@
   background: var(--nd-src, var(--nd-muted));
   position: relative;
   z-index: 1;
-  box-shadow: 0 0 0 3px #fff;
+  box-shadow: 0 0 0 3px var(--nd-paper);
 }
 .nd-src-invio { --nd-src: var(--nd-invio); }
 .nd-src-protocollo { --nd-src: var(--nd-protocollo); }
@@ -182,7 +183,7 @@
 .nd-perf-steps { position: relative; display: flex; list-style: none; margin: 1.1rem 0 0; padding: 0; }
 .nd-perf-step { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 0.25rem; font-size: 0.78rem; }
 .nd-perf-date { height: 1.1rem; margin-bottom: 0.3rem; font-weight: 700; color: var(--nd-ink); font-variant-numeric: tabular-nums; }
-.nd-perf-dot { width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 3px solid var(--nd-rail); }
+.nd-perf-dot { width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: var(--nd-paper); border: 3px solid var(--nd-rail); }
 .nd-perf-dot.done { background: var(--nd-ok); border-color: var(--nd-ok); }
 .nd-perf-dot.ko { background: var(--nd-ko); border-color: var(--nd-ko); }
 .nd-perf-dot.expected { border-color: var(--nd-ok); }
@@ -196,7 +197,7 @@
 /* Tacca corta sul binario: termina col bordo inferiore della linea e parte
    sotto la riga delle date (che finisce a 2.2rem dal top dell'etichetta),
    mai attraverso la data in grassetto di una tappa vicina; i pallini la coprono. */
-.nd-perf-today::after { content: ''; position: absolute; left: 50%; top: calc(2.5rem - 2.5px); width: 2px; height: 12px; margin-left: -1px; background: #E0A100; opacity: 0.55; }
+.nd-perf-today::after { content: ''; position: absolute; left: 50%; top: calc(2.5rem - 2.5px); width: 2px; height: 12px; margin-left: -1px; background: var(--bo-attention); opacity: 0.55; }
 .nd-perf-hint { margin: 0.6rem 0 0; font-size: 0.75rem; color: var(--nd-muted); }
 .nd-perf-note { margin: 0.6rem 0 0; font-size: 0.8rem; color: var(--nd-muted); max-width: 70ch; }
 @media (max-width: 575.98px) {
@@ -213,7 +214,7 @@
 .nd-perf-pop-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; cursor: help; text-decoration: none; }
 .nd-perf-pop-btn:focus-visible { outline: 2px solid var(--nd-ok); outline-offset: 2px; }
 .nd-perf-step-open { z-index: 5; }
-.nd-perf-pop { position: absolute; top: calc(100% + 0.4rem); left: 50%; transform: translateX(-50%); z-index: 10; width: max-content; max-width: min(280px, 80vw); padding: 0.6rem 0.75rem; background: #fff; color: var(--nd-ink); border: 1px solid var(--nd-rail); border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); font-size: 0.8rem; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
+.nd-perf-pop { position: absolute; top: calc(100% + 0.4rem); left: 50%; transform: translateX(-50%); z-index: 10; width: max-content; max-width: min(280px, 80vw); padding: 0.6rem 0.75rem; background: var(--bo-elev-4); color: var(--nd-ink); border: 1px solid var(--nd-rail); border-radius: 6px; box-shadow: inset 0 1px 0 var(--bo-elev-rim), var(--bo-shadow-pop); font-size: 0.8rem; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
 .nd-perf-pop-first .nd-perf-pop { left: 0; transform: none; }
 .nd-perf-pop-last .nd-perf-pop { left: auto; right: 0; transform: none; }
 @media (max-width: 575.98px) {
