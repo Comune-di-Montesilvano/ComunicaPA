@@ -82,7 +82,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP.
 7. **Anteprima e Invio**: controlla l'anteprima destinatario per destinatario. Per Email, PEC e App IO puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo, per controllare che il testo si legga bene. Per la Postalizzazione la prova c'è solo se sono attivi App IO o il controllo INAD, e **non spedisce mai la raccomandata**: arriva solo su App IO o via PEC, se il Codice Fiscale di prova ha un domicilio digitale su INAD. Per SEND l'invio di prova non c'è: ogni invio ha un costo e il contenuto è l'allegato, che controlli nell'anteprima.
 
-In ogni passo i bottoni **Indietro**, **Salva bozza**, **Avanti** (e, all'ultimo passo, **Conferma ed Avvia Campagna**) stanno in una barra fissa in fondo alla finestra: restano visibili mentre scorri, senza dover tornare in cima o scendere in fondo alla pagina. Lo stesso vale per **Aggiungi destinatario** e **Conferma e Invia** nell'Invio Manuale.
+In ogni passo i bottoni **Indietro**, **Salva bozza**, **Avanti** (e, all'ultimo passo, **Conferma ed Avvia Campagna**) restano fissi in basso a destra della finestra: visibili mentre scorri, senza dover tornare in cima o scendere in fondo alla pagina. Lo stesso vale per **Aggiungi destinatario** e **Conferma e Invia** nell'Invio Manuale.
 
 Dopo il lancio lo stato si segue dal dettaglio della campagna (vedi «Seguire lo stato di una campagna»).
 
@@ -301,9 +301,9 @@ Ogni pagina del portale ha il suo indirizzo (ad esempio `/campagne`, `/statistic
 ### Conferme, esiti e finestre
 
 - **Azioni irreversibili** (eliminare, annullare, avviare una campagna SEND con allegati non firmati, revocare una chiave…): il primo clic non esegue nulla. Il bottone cambia scritta in una domanda (ad esempio «Confermi l'eliminazione?») e sotto compare un avviso con le conseguenze. Dopo una breve pausa (circa mezzo secondo) premi **di nuovo lo stesso bottone** per confermare. Per lasciar perdere premi **Esc**, clicca altrove o aspetta qualche secondo: il bottone torna com'era. Un doppio clic veloce non conferma mai.
-- **Esito delle azioni**: quando l'azione riesce compare una spunta sul bottone stesso; se fallisce il bottone vibra. I messaggi compaiono in basso a destra: quelli informativi spariscono da soli dopo qualche secondo, gli **errori restano finché non li chiudi** con la ×, così non li perdi anche se cambi pagina.
+- **Esito delle azioni**: quando l'azione riesce compare una spunta sul bottone stesso; se fallisce il bottone vibra. I messaggi compaiono in basso a destra: quelli informativi spariscono da soli dopo qualche secondo, gli **errori restano finché non li chiudi** con la × o non passi a un'altra pagina.
 - **Finestre** (ad esempio il dettaglio di una notifica): si aprono dal punto in cui hai cliccato e si chiudono con **Esc**, con la **×** o cliccando fuori. Mentre un'operazione è in corso (ad esempio la scrittura degli OCR o la firma con Aruba) la finestra non si chiude finché non ha finito. Se dentro una finestra c'è un bottone in attesa di conferma, il primo Esc annulla solo la conferma, il secondo chiude la finestra.
-- **Bottoni sempre a portata**: nel wizard **Indietro**, **Salva bozza** e **Avanti** stanno nella barra fissa in fondo; in Impostazioni lo stesso vale per **Salva Impostazioni**.
+- **Bottoni sempre a portata**: nel wizard **Indietro**, **Salva bozza** e **Avanti** restano fissi in fondo alla finestra mentre scorri; in Impostazioni lo stesso vale per **Salva Impostazioni**.
 
 ## Regole e riferimenti
 
@@ -449,7 +449,7 @@ Ogni tentativo di aprire un allegato riservato resta registrato nel registro att
 
 ### Impostazioni (solo amministratori)
 
-Da **Impostazioni** gli amministratori configurano server Email e PEC, App IO, SEND, Postalizzazione (fornitore e utenti abilitati), verifica INAD e aspetto del portale. Le modifiche valgono subito, senza riavvii. Il bottone **Salva Impostazioni** sta in una barra fissa in fondo alla finestra: resta visibile mentre scorri la sezione.
+Da **Impostazioni** gli amministratori configurano server Email e PEC, App IO, SEND, Postalizzazione (fornitore e utenti abilitati), verifica INAD e aspetto del portale. Le modifiche valgono subito, senza riavvii. Il bottone **Salva Impostazioni** resta fisso in fondo alla finestra: visibile mentre scorri la sezione.
 
 In Impostazioni → SEND il campo **API Key ricerca IUN** abilita il menu **Ricerca IUN SEND**: va creata nel portale self-care di SEND come chiave separata e **senza gruppi**, così vede le notifiche di tutti gli uffici. Non usare né modificare la chiave di invio: se le si aggiungono gruppi, SEND inizia a chiedere il gruppo in ogni invio. Lasciando il campo vuoto la funzione scompare dal menu.
 
