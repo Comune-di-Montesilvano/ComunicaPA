@@ -335,10 +335,13 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
    useTheme.setMode su <html>. Durante il cambio nessun nome proprio: la pagina intera è
    una sola cattura, così topbar e sidebar cambiano colore insieme al resto. */
 html.vt-theme * { view-transition-name: none !important; }
-html.vt-theme::view-transition-old(root) { animation: none; z-index: 0; }
+/* mix-blend-mode normal: il predefinito plus-lighter sommerebbe le due catture
+   (cerchio slavato) invece di coprire il tema vecchio con quello nuovo. */
+html.vt-theme::view-transition-old(root) { animation: none; z-index: 0; mix-blend-mode: normal; }
 html.vt-theme::view-transition-new(root) {
   animation: mo-theme-ink 550ms var(--ease-out) both;
   z-index: 1;
+  mix-blend-mode: normal;
 }
 @keyframes mo-theme-ink {
   from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0)); }

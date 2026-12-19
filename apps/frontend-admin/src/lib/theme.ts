@@ -3,8 +3,8 @@
 // Scuro. Il tema effettivo va su <html> come data-theme + color-scheme.
 // Prima del primo paint lo applica public/theme-init.js, che duplica a mano
 // readThemeMode/resolveTheme: se cambi la logica qui, cambiala anche lì.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { withViewTransition } from './view-transition';
+import { useCallback, useEffect, useState } from 'react';
+import { browserTransitionEnv, withViewTransition, type TransitionEnv } from './view-transition';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type EffectiveTheme = 'light' | 'dark';
@@ -82,6 +82,60 @@ function darkQuery(): MediaQueryList | null {
   }
 }
 
+export interface ThemeChangerEnv {
+  systemDark(): boolean;
+  apply(theme: EffectiveTheme): void;
+  save(mode: ThemeMode): void;
+  setInkOrigin(origin: InkOrigin): void;
+  /** Letto a ogni cambio: movimento ridotto e supporto possono cambiare a pagina aperta. */
+  transition(): TransitionEnv;
+}
+
+export interface ThemeChanger {
+  readonly mode: ThemeMode;
+  /** Applica il tema della preferenza corrente (montaggio). */
+  init(): void;
+  /** Il sistema è passato a chiaro/scuro: in Automatico il tema segue subito. */
+  systemChanged(): void;
+  /** Nuova preferenza; con `origin` il tema nuovo si allarga da lì (macchia d'inchiostro). */
+  setMode(mode: ThemeMode, origin?: InkOrigin): void;
+}
+
+/**
+ * Logica del cambio tema, senza React né DOM (testabile). La transizione applica il
+ * tema della preferenza CORRENTE quando parte davvero (un frame dopo): due cambi
+ * rapidi finiscono sempre sull'ultimo. «Niente da cambiare» si decide sull'ultimo
+ * tema richiesto, non su data-theme (che una transizione in corso non ha ancora toccato).
+ */
+export function createThemeChanger(initialMode: ThemeMode, env: ThemeChangerEnv): ThemeChanger {
+  let mode = initialMode;
+  const current = (): EffectiveTheme => resolveTheme(mode, env.systemDark());
+  let requested = current();
+  return {
+    get mode() { return mode; },
+    init() {
+      requested = current();
+      env.apply(requested);
+    },
+    systemChanged() {
+      if (mode !== 'auto') return;
+      requested = current();
+      env.apply(requested);
+    },
+    setMode(m, origin) {
+      mode = m;
+      env.save(m);
+      const next = current();
+      if (next === requested) return; // es. Automatico con sistema scuro → Scuro
+      requested = next;
+      const t = env.transition();
+      const animates = !!t.startViewTransition && !t.prefersReducedMotion;
+      if (origin && animates) env.setInkOrigin(origin);
+      withViewTransition(() => env.apply(current()), origin ? { rootClass: 'vt-theme' } : {}, t);
+    },
+  };
+}
+
 /**
  * Preferenza, tema effettivo e cambio di preferenza. Il selettore si aggiorna subito;
  * solo i colori della pagina cambiano dentro la transizione. In Automatico segue il
@@ -95,36 +149,31 @@ export function useTheme(): {
 } {
   const [mode, setModeState] = useState<ThemeMode>(() => readThemeMode());
   const [systemDark, setSystemDark] = useState<boolean>(() => darkQuery()?.matches ?? false);
-  const modeRef = useRef(mode);
+  const [changer] = useState<ThemeChanger>(() => createThemeChanger(mode, {
+    systemDark: () => darkQuery()?.matches ?? false,
+    apply: (t) => applyTheme(t),
+    save: (m) => saveThemeMode(m),
+    setInkOrigin,
+    transition: browserTransitionEnv,
+  }));
 
   useEffect(() => {
+    changer.init();
     const mq = darkQuery();
-    applyTheme(resolveTheme(modeRef.current, mq?.matches ?? false));
     if (!mq) return;
     const onChange = (e: MediaQueryListEvent): void => {
       setSystemDark(e.matches);
-      if (modeRef.current === 'auto') applyTheme(resolveTheme('auto', e.matches));
+      changer.systemChanged();
     };
     setSystemDark(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
-  }, []);
+  }, [changer]);
 
   const setMode = useCallback((m: ThemeMode, origin?: InkOrigin): void => {
-    modeRef.current = m;
-    saveThemeMode(m);
+    changer.setMode(m, origin);
     setModeState(m);
-    const next = resolveTheme(m, darkQuery()?.matches ?? false);
-    // Stesso tema effettivo (es. Automatico con sistema scuro → Scuro): niente transizione.
-    if (typeof document !== 'undefined' && document.documentElement.dataset.theme === next) {
-      applyTheme(next);
-      return;
-    }
-    // Con un punto d'origine il tema nuovo si allarga da lì come una macchia d'inchiostro
-    // (motion.css, html.vt-theme); senza, la dissolvenza standard.
-    if (origin) setInkOrigin(origin);
-    withViewTransition(() => applyTheme(next), origin ? { rootClass: 'vt-theme' } : {});
-  }, []);
+  }, [changer]);
 
   return { mode, theme: resolveTheme(mode, systemDark), setMode };
 }

@@ -58,7 +58,7 @@ export function ThemeSwitch(): React.JSX.Element {
             title={label}
             tabIndex={active ? 0 : -1}
             className={`bo-theme-switch-option${active ? ' is-active' : ''}`}
-            onPointerDown={() => { if (i !== activeIndex) setLean(i > activeIndex ? 'right' : 'left'); }}
+            onPointerDown={(e) => { if (e.button === 0 && i !== activeIndex) setLean(i > activeIndex ? 'right' : 'left'); }}
             onClick={(e) => {
               if (active) return;
               // Clic col puntatore: dal punto premuto; clic da tastiera (detail 0): dal centro dell'icona

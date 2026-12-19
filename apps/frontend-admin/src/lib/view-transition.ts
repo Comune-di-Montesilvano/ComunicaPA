@@ -86,6 +86,15 @@ export function withViewTransition(
     env.root?.classList.remove(rootClass);
   };
   if (el && name) el.style.viewTransitionName = name;
+  // La transizione nuova sostituisce quella in corso: le classi di quella (es. vt-theme,
+  // che toglie i nomi di transizione) non devono restare addosso a questa.
+  if (env.root && owners) {
+    for (const c of [...owners.keys()]) {
+      if (c === rootClass) continue;
+      owners.delete(c);
+      env.root.classList.remove(c);
+    }
+  }
   if (rootClass && env.root && owners) {
     owners.set(rootClass, seq);
     env.root.classList.add(rootClass);

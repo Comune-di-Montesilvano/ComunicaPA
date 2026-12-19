@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import type { TransitionEnv } from '../src/lib/view-transition';
 import {
-  THEME_STORAGE_KEY, applyTheme, inkRadius, readThemeMode, resolveTheme, saveThemeMode,
+  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, readThemeMode, resolveTheme, saveThemeMode,
 } from '../src/lib/theme';
 
 function memoryStorage(initial?: string) {
@@ -141,5 +142,86 @@ describe('public/theme-init.js (prima del primo paint)', () => {
     const root = await runInit({ storage: memoryStorage() });
     expect(root.dataset.theme).toBe('light');
     expect(root.style.colorScheme).toBe('light');
+  });
+});
+
+describe('createThemeChanger (cambio tema con transizione)', () => {
+  function setup(initial: 'auto' | 'light' | 'dark', systemDark: boolean, opts: { reducedMotion?: boolean } = {}) {
+    const state = { systemDark };
+    const applied: string[] = [];
+    const saved: string[] = [];
+    const origins: Array<{ x: number; y: number }> = [];
+    const pending: Array<() => void> = [];
+    const transition: TransitionEnv = {
+      prefersReducedMotion: opts.reducedMotion ?? false,
+      flushSync: (fn) => fn(),
+      // Come il browser: il callback parte più tardi (dopo la cattura del frame)
+      startViewTransition: (cb) => { pending.push(cb); },
+    };
+    const changer = createThemeChanger(initial, {
+      systemDark: () => state.systemDark,
+      apply: (t) => applied.push(t),
+      save: (m) => saved.push(m),
+      setInkOrigin: (o) => origins.push(o),
+      transition: () => transition,
+    });
+    const flush = (): void => { pending.splice(0).forEach((cb) => cb()); };
+    return { changer, state, applied, saved, origins, pending, flush };
+  }
+
+  const o = { x: 10, y: 20 };
+
+  it('cambio con origine: transizione, origine impostata, tema applicato nel callback', () => {
+    const t = setup('light', false);
+    t.changer.setMode('dark', o);
+    expect(t.saved).toEqual(['dark']);
+    expect(t.origins).toEqual([o]);
+    expect(t.applied).toEqual([]);
+    t.flush();
+    expect(t.applied).toEqual(['dark']);
+  });
+
+  it('cambi rapidi (Automatico→Scuro→Chiaro) prima che parta la transizione: finisce chiaro', () => {
+    const t = setup('light', true);
+    t.changer.setMode('auto', o); // light → dark, in attesa
+    t.changer.setMode('dark', o); // stesso tema richiesto: nessuna nuova transizione
+    expect(t.pending).toHaveLength(1);
+    t.changer.setMode('light', o); // dark → light
+    expect(t.pending).toHaveLength(2);
+    t.pending[0]();
+    expect(t.applied[t.applied.length - 1]).toBe('light'); // la prima applica la preferenza corrente
+    t.flush();
+    expect(t.applied[t.applied.length - 1]).toBe('light');
+    expect(t.changer.mode).toBe('light');
+  });
+
+  it('stesso tema effettivo: niente transizione né origine', () => {
+    const t = setup('auto', true);
+    t.changer.setMode('dark', o);
+    expect(t.pending).toHaveLength(0);
+    expect(t.origins).toEqual([]);
+    expect(t.saved).toEqual(['dark']);
+  });
+
+  it('movimento ridotto: tema subito, origine non impostata', () => {
+    const t = setup('light', false, { reducedMotion: true });
+    t.changer.setMode('dark', o);
+    expect(t.applied).toEqual(['dark']);
+    expect(t.origins).toEqual([]);
+  });
+
+  it('sistema che cambia: Automatico segue, Chiaro forzato no', () => {
+    const t = setup('auto', false);
+    t.changer.init();
+    t.state.systemDark = true;
+    t.changer.systemChanged();
+    expect(t.applied).toEqual(['light', 'dark']);
+    t.changer.setMode('light', o);
+    t.flush();
+    t.state.systemDark = false;
+    t.changer.systemChanged();
+    t.state.systemDark = true;
+    t.changer.systemChanged();
+    expect(t.applied[t.applied.length - 1]).toBe('light');
   });
 });
