@@ -80,7 +80,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 3. **Caricamento File**: carica il CSV dei destinatari.
 4. **Mappatura & Validazione**: indica quale colonna contiene codice fiscale, nome, email o PEC, allegato. Per SEND e Posta anche le colonne dell'indirizzo (via, città, CAP, provincia, paese): via e città sono obbligatorie, la provincia per gli indirizzi italiani. Le righe con errori sono elencate con il motivo e restano fuori dall'invio.
 5. **Template & Anteprima**: scrivi oggetto e testo, con i segnaposto se servono (vedi sotto).
-6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP.
+6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP. Se al passo Mappatura non hai indicato nessuna colonna allegato, questo passo non compare: da **Template & Anteprima** si va direttamente ad **Anteprima e Invio** (che nella barra dei passi diventa il quinto).
 7. **Anteprima e Invio**: in cima, il riquadro **Cosa succede al lancio** riassume quanti destinatari validi partono, su quale canale (per la Posta anche quanti in Italia e quanti all'estero), mittente, fornitore e servizio App IO scelti, e se al lancio scattano la co-consegna App IO o il controllo INAD. Per Posta e SEND mostra anche una **stima del costo** al netto IVA, come fascia minimo–massimo ricavata dagli invii dello stesso tipo degli ultimi 6 mesi (vedi [Costi degli invii](#costi-degli-invii)). Poi controlla l'anteprima destinatario per destinatario. Per Email, PEC e App IO puoi fare un **Invio di prova** a un tuo indirizzo prima del lancio definitivo, per controllare che il testo si legga bene. Per la Postalizzazione la prova c'è solo se sono attivi App IO o il controllo INAD, e **non spedisce mai la raccomandata**: arriva solo su App IO o via PEC, se il Codice Fiscale di prova ha un domicilio digitale su INAD. Per SEND l'invio di prova non c'è: ogni invio ha un costo e il contenuto è l'allegato, che controlli nell'anteprima.
 
 In ogni passo i bottoni **Indietro**, **Salva bozza**, **Avanti** (e, all'ultimo passo, **Conferma ed Avvia Campagna**) restano fissi in basso a destra della finestra: visibili mentre scorri, senza dover tornare in cima o scendere in fondo alla pagina. Lo stesso vale per **Aggiungi destinatario** e **Conferma e Invia** nell'Invio Manuale.
@@ -94,7 +94,7 @@ Dopo il lancio lo stato si segue dal dettaglio della campagna (vedi «Seguire lo
 Nell'oggetto e nel testo puoi inserire segnaposto che vengono sostituiti, destinatario per destinatario, con il suo valore. Il formato usa sempre il doppio percento: `%%nome_segnaposto%%`. Un `%` singolo nel testo (es. "sconto del 60%") resta com'è.
 
 - Sempre disponibili: `%%nominativo%%`, `%%codice_fiscale%%`.
-- Con allegati: `%%elenco_allegati%%` oppure `%%allegato1%%`, `%%allegato2%%` e così via. Se ci sono allegati, il testo deve contenere `%%elenco_allegati%%` oppure tutti i singoli `%%allegatoN%%`, altrimenti il destinatario non può scaricarli. Questi segnaposto valgono solo nel testo: nell'oggetto il wizard non li accetta.
+- Con allegati: `%%elenco_allegati%%` oppure `%%allegato1%%`, `%%allegato2%%` e così via. Se ci sono allegati, il testo deve contenere `%%elenco_allegati%%` oppure tutti i singoli `%%allegatoN%%`, altrimenti il destinatario non può scaricarli. Questi segnaposto valgono solo nel testo: nell'oggetto il wizard non li accetta. Al contrario, se la campagna non ha allegati (o ne ha meno di quelli citati, es. `%%allegato3%%` con due allegati) il wizard mostra un messaggio e blocca il pulsante **Riepilogo**: togli il segnaposto dal testo, anche da quello App IO differenziato, oppure aggiungi gli allegati al passo Mappatura. I pulsanti «Elenco Allegati» e «Link: …» compaiono solo se c'è almeno un allegato con la colonna scelta. Lo stesso controllo blocca il lancio delle bozze già salvate.
 - Con la protocollazione: `%%numero_protocollo%%`.
 - Con pagoPA: numero avviso, importo e scadenza.
 - Nell'invio massivo: qualsiasi colonna del file non usata per CF, nome o email, scritta come `%%NomeColonna%%`, esattamente come nell'intestazione.
@@ -484,7 +484,8 @@ Sempre in Impostazioni → SEND, l'interruttore **Firma digitale obbligatoria su
 - un segnaposto degli allegati (`%%elenco_allegati%%`, `%%allegatoN%%`) scritto nell'oggetto invece che nel testo;
 - su SEND, oggetto oltre i 134 caratteri, anche in una sola riga della colonna CSV dell'oggetto;
 - su SEND e Posta, allegato mancante;
-- testo senza `%%elenco_allegati%%` (o senza tutti gli `%%allegatoN%%`) quando la campagna ha allegati.
+- testo senza `%%elenco_allegati%%` (o senza tutti gli `%%allegatoN%%`) quando la campagna ha allegati;
+- testo con `%%elenco_allegati%%` o `%%allegatoN%%` quando la campagna non ha allegati (o ne ha meno di N), per esempio dopo aver caricato un template pensato per una campagna con allegati.
 
 **Soluzione:** correggi il campo indicato, seguendo la tabella «Regole per canale».
 
