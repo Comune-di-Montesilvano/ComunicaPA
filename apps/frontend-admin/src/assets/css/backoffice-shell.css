@@ -4,21 +4,8 @@
   --bo-sidebar-width: 244px;
   --bo-sidebar-collapsed-width: 78px;
   --bo-topbar-height: 56px;
-  --bo-shell-bg: #f4f6fa;
-  --bo-surface: #ffffff;
-  --bo-surface-soft: #f8fafc;
-  --bo-ink-1: #0f1b2d;
-  --bo-ink-2: #38465b;
-  --bo-ink-3: #6b7a90;
-  --bo-border: #e2e7ee;
-  --bo-border-strong: #c9d1dc;
-  --bo-accent: var(--bi-navy);
-  --bo-accent-hover: var(--bi-navy-h);
-  --bo-sidebar-bg: var(--bi-navy);
-  --bo-sidebar-text: #d5dce5;
-  --bo-sidebar-muted: #8ea0b8;
-  --bo-sidebar-active: var(--bi-navy-h);
-  --bo-sidebar-accent: var(--bi-primary);
+  /* Colori: ruoli in theme.css (chiaro e scuro) */
+  --bo-shell-bg: var(--bo-bg);
   --bo-radius-sm: 4px;
   --bo-radius: 4px;    /* flat: stesso valore di sm, era 6px */
   --bo-radius-lg: 8px; /* ridotto da 10px */
@@ -798,7 +785,7 @@ body.bo-shell-guest .bo-footer {
 .bo-content-inner .input-group-text,
 .bo-content-inner .ts-control {
   min-height: 36px;
-  border-color: var(--bo-border-strong);
+  border-color: var(--bo-field-border);
   border-radius: var(--bo-radius-sm);
 }
 
