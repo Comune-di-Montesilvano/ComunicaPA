@@ -75,10 +75,13 @@
   border-radius: 50%;
   animation: mo-spin .7s linear infinite;
 }
-.act-btn.is-done {
-  background: var(--ms-success, #008758);
-  border-color: var(--ms-success, #008758);
-  color: #fff;
+/* !important: l'esito vince sui colori di hover/focus delle varianti (outline, compat) */
+.act-btn.is-done,
+.act-btn.is-done:hover,
+.act-btn.is-done:focus {
+  background: var(--ms-success, #008758) !important;
+  border-color: var(--ms-success, #008758) !important;
+  color: #fff !important;
 }
 .act-check {
   position: absolute;
@@ -95,10 +98,12 @@
 .act-btn.is-error { animation: mo-shake .4s; }
 
 /* Armato: sfondo di pericolo, etichetta che cambia, barra che si riempie in --arm-delay */
-.act-btn.is-armed {
-  background: var(--ms-danger, #D9364F);
-  border-color: var(--ms-danger, #D9364F);
-  color: #fff;
+.act-btn.is-armed,
+.act-btn.is-armed:hover,
+.act-btn.is-armed:focus {
+  background: var(--ms-danger, #D9364F) !important;
+  border-color: var(--ms-danger, #D9364F) !important;
+  color: #fff !important;
 }
 .act-btn.is-armed .act-lbl { animation: mo-fade-up var(--motion-base) var(--ease-out); }
 .act-btn.is-armed::after {
@@ -561,10 +566,11 @@ input.list-search:focus-within { transform: scale(1.012); }
   pointer-events: auto;
   box-shadow: 0 6px 18px rgba(23, 50, 77, .18), 0 1px 3px rgba(23, 50, 77, .12);
 }
-.wiz-navbar .btn[class*="btn-outline"],
-.set-savebar .btn[class*="btn-outline"] { background-color: #fff; }
-.wiz-navbar .btn[class*="btn-outline"]:hover,
-.set-savebar .btn[class*="btn-outline"]:hover { background-color: var(--bs-btn-hover-bg); }
+/* Non negli stati di esito/conferma: lì comandano i colori di .act-btn (spunta bianca su verde) */
+.wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed),
+.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed) { background-color: #fff; }
+.wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):hover,
+.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):hover { background-color: var(--bs-btn-hover-bg); }
 
 /* ---------- Caselle di spunta (non gli interruttori) ---------- */
 /* Quadrato arrotondato nei colori del Comune; spuntata: fondo pieno e segno bianco che
