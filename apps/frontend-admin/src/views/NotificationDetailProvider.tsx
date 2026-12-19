@@ -22,6 +22,7 @@ import { ATTACHMENT_RESTRICTED_MESSAGE } from '../components/signature/Signature
 import { ActionButton } from '../components/ui/ActionButton';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { IconSwap } from '../components/ui/IconSwap';
+import { useCopied } from '../components/ui/use-copied';
 import { getChannelMeta } from '../data/channels';
 import {
   POSTAL_STATUS_META, SEND_STATUS_META, SEND_STATUS_SINCE_TITLE, formatEuroCents, formatExternalErrorMessage,
@@ -82,7 +83,8 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
   const [posteChecking, setPosteChecking] = useState<string | null>(null);
   const [trackingIdEditOpenFor, setTrackingIdEditOpenFor] = useState<number | null>(null);
   const [trackingIdEditValue, setTrackingIdEditValue] = useState('');
-  const [idproCopiedFor, setIdproCopiedFor] = useState<number | null>(null);
+  // Copie dei codici nei tentativi (ID App IO, IDPRO): una chiave per bottone
+  const copied = useCopied();
   // External ID impostabile dal dettaglio notifica quando manca.
   const [notifExternalIdDraft, setNotifExternalIdDraft] = useState('');
   const [notifExternalIdSaving, setNotifExternalIdSaving] = useState(false);
@@ -1015,13 +1017,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                         type="button"
                                         className="btn btn-sm btn-link p-0 ms-1 hit-36"
                                         title={`Copia ID Messaggio App IO (${msgId})`}
-                                        onClick={() => {
-                                          navigator.clipboard.writeText(msgId);
-                                          setIdproCopiedFor(a.attemptNumber);
-                                          setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber ? null : prev)), 1500);
-                                        }}
+                                        onClick={() => copied.copy(msgId, `appio-${a.attemptNumber}`)}
                                       >
-                                        <IconSwap swapped={idproCopiedFor === a.attemptNumber} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
+                                        <IconSwap swapped={copied.isCopied(`appio-${a.attemptNumber}`)} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
                                       </button>
                                     </span>
                                   );
@@ -1045,13 +1043,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                       type="button"
                                       className="btn btn-sm btn-link p-0 ms-1 hit-36"
                                       title={`Copia IDPRO (${a.postalTrackingId})`}
-                                      onClick={() => {
-                                        navigator.clipboard.writeText(a.postalTrackingId!);
-                                        setIdproCopiedFor(a.attemptNumber);
-                                        setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber ? null : prev)), 1500);
-                                      }}
+                                      onClick={() => copied.copy(a.postalTrackingId!, `idpro-${a.attemptNumber}`)}
                                     >
-                                      <IconSwap swapped={idproCopiedFor === a.attemptNumber} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
+                                      <IconSwap swapped={copied.isCopied(`idpro-${a.attemptNumber}`)} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
                                     </button>
                                   )}
                                   {!a.postalTrackingId && (
@@ -1152,13 +1146,9 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                         type="button"
                                         className="btn btn-sm btn-link p-0 ms-1 hit-36"
                                         title={`Copia ID Messaggio App IO (${msgId})`}
-                                        onClick={() => {
-                                          navigator.clipboard.writeText(msgId);
-                                          setIdproCopiedFor(a.attemptNumber + 9000);
-                                          setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber + 9000 ? null : prev)), 1500);
-                                        }}
+                                        onClick={() => copied.copy(msgId, `appio-dettagli-${a.attemptNumber}`)}
                                       >
-                                        <IconSwap swapped={idproCopiedFor === a.attemptNumber + 9000} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
+                                        <IconSwap swapped={copied.isCopied(`appio-dettagli-${a.attemptNumber}`)} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
                                       </button>
                                     </span>
                                   );

@@ -418,34 +418,38 @@ html, body { overscroll-behavior-y: none; }
 }
 
 /* ---------- Interruttori (form-switch): schiaccia e allunga ---------- */
-/* Il pomello scorre a molla; mentre si preme si allarga verso il lato di arrivo. */
+/* Pomello disegnato come sfondo dell'input (gradiente radiale), niente pseudo-elementi
+   sull'<input>: funziona in ogni motore. Scorre a molla (background-position); mentre
+   si preme si allarga in un'ellisse (background-size), verso il lato di arrivo. */
 .form-switch .form-check-input {
   appearance: none;
   -webkit-appearance: none;
-  position: relative;
   flex: none;
   width: 2.25rem; height: 1.25rem;
+  margin: 0;
   border-radius: 999px;
   border: 1px solid #b7c2cf;
-  background: #e6ebf1;
+  background-color: #e6ebf1;
+  background-image: radial-gradient(closest-side, #fff 76%, rgba(15, 23, 42, .28) 84%, rgba(15, 23, 42, 0) 96%);
+  background-repeat: no-repeat;
+  background-size: calc(1.25rem - 2px) calc(1.25rem - 2px);
+  background-position: left center;
   cursor: pointer;
-  transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out);
+  transition:
+    background-position 360ms var(--ease-spring),
+    background-size 360ms var(--ease-spring),
+    background-color var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out);
 }
-.form-switch .form-check-input::before {
-  content: "";
-  position: absolute;
-  top: 2px; left: 2px;
-  width: calc(1.25rem - 6px); height: calc(1.25rem - 6px);
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, .3);
-  transform-origin: left center;
-  transition: transform 360ms var(--ease-spring);
+.form-switch .form-check-input:checked {
+  background-color: var(--brand-primary, #0066cc);
+  border-color: var(--brand-primary, #0066cc);
+  background-position: right center;
 }
-.form-switch .form-check-input:checked { background: var(--brand-primary, #0066cc); border-color: var(--brand-primary, #0066cc); }
-.form-switch .form-check-input:checked::before { transform: translateX(1rem); transform-origin: right center; }
-.form-switch .form-check-input:active:not(:disabled)::before { transform: scaleX(1.35); transition-duration: 120ms; }
-.form-switch .form-check-input:checked:active:not(:disabled)::before { transform: translateX(1rem) scaleX(1.35); }
+.form-switch .form-check-input:active:not(:disabled) {
+  background-size: calc(1.25rem + 4px) calc(1.25rem - 2px);
+  transition-duration: 120ms, 120ms, var(--motion-base), var(--motion-base);
+}
 .form-switch .form-check-input:focus-visible { outline: 2px solid var(--brand-primary, #0066cc); outline-offset: 2px; }
 .form-switch .form-check-input:disabled { opacity: .5; cursor: default; }
 
@@ -480,7 +484,7 @@ html, body { overscroll-behavior-y: none; }
 .stx-presets .slide-ind,
 .stx-tabs .slide-ind { background: var(--bo-accent, #17324d); }
 .stx-presets .slide-ind { border-radius: 999px; }
-.stx-presets.slide-host .stx-chip { position: relative; background: transparent; transition: color var(--motion-base) var(--ease-out); }
+.stx-presets.slide-host .stx-chip { position: relative; background: transparent; transition: color var(--motion-enter) var(--ease-in-out); }
 .stx-presets.slide-host .stx-chip::before {
   content: "";
   position: absolute; inset: 0;
@@ -491,7 +495,7 @@ html, body { overscroll-behavior-y: none; }
 .stx-presets.slide-host .stx-chip.is-active { border-color: transparent; }
 .stx-presets.slide-host .stx-chip.is-active::before { content: none; }
 .stx-tabs.slide-host { background: var(--stx-surface); }
-.stx-tabs.slide-host button { background: transparent; transition: color var(--motion-base) var(--ease-out); }
+.stx-tabs.slide-host button { background: transparent; transition: color var(--motion-enter) var(--ease-in-out); }
 
 /* ---------- Menu: si aprono dal bottone (scala .95 → 1, 180 ms) ---------- */
 /* Proprietà `scale` separata: non tocca il transform di posizionamento (es. translateX(-50%)) */
@@ -513,8 +517,10 @@ html, body { overscroll-behavior-y: none; }
   transition: transform var(--motion-enter) var(--ease-spring);
 }
 .list-search:focus-within { transform: scale(1.025); }
+/* Input seguito da un bottone nella stessa riga (destinatari): scala minore, non lo tocca */
+input.list-search:focus-within { transform: scale(1.012); }
 
-/* ---------- Bottone che diventa barra di avanzamento (ProgressButton) ---------- */
+/* ---------- Bottone che diventa barra di avanzamento (classe btn-progress, --p 0-1) ---------- */
 .btn-progress { position: relative; overflow: hidden; isolation: isolate; font-variant-numeric: tabular-nums; }
 .btn-progress::before {
   content: "";
@@ -593,8 +599,7 @@ html, body { overscroll-behavior-y: none; }
   .act-btn.is-done, .stx-card .recharts-wrapper, .mshell-dialog > .modal-content > * { animation: none !important; }
   .act-launch:active .act-lbl > svg:first-child, .act-launch:active > svg:first-child { transform: none !important; }
   .icon-swap > span { filter: none !important; transform: none !important; transition: opacity 120ms var(--ease-out) !important; }
-  .form-switch .form-check-input:active::before { transform: none !important; }
-  .form-switch .form-check-input:checked:active::before { transform: translateX(1rem) !important; }
+  .form-switch .form-check-input:active { background-size: calc(1.25rem - 2px) calc(1.25rem - 2px) !important; }
   .slide-ind[data-placed] { transition: opacity 120ms var(--ease-out) !important; }
   .cd-menu-list, .ss-menu, .nd-perf-pop { animation: mo-overlay-in 120ms var(--ease-out) !important; }
   .list-search:focus-within { transform: none; }

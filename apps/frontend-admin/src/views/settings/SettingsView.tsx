@@ -1537,9 +1537,10 @@ export function SettingsView() {
                             aria-label="Copia la Redirect URI negli appunti"
                             disabled={!settCitizenPublicUrl}
                             onClick={() => {
-                              copied.copy(`${settCitizenPublicUrl.replace(/\/+$/, '')}/oidc/callback`);
-                              setSettingsSavedMessage({ text: 'Redirect URI copiata negli appunti.', error: false });
-                              setTimeout(() => setSettingsSavedMessage(null), 3000);
+                              copied.copy(`${settCitizenPublicUrl.replace(/\/+$/, '')}/oidc/callback`, 'default', () => {
+                                setSettingsSavedMessage({ text: 'Redirect URI copiata negli appunti.', error: false });
+                                setTimeout(() => setSettingsSavedMessage(null), 3000);
+                              });
                             }}
                           >
                             <IconSwap swapped={copied.isCopied()} from={<Copy />} to={<Check />} />
