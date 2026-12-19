@@ -84,6 +84,8 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 
 In ogni passo i bottoni **Indietro**, **Salva bozza**, **Avanti** (e, all'ultimo passo, **Conferma ed Avvia Campagna**) restano fissi in basso a destra della finestra: visibili mentre scorri, senza dover tornare in cima o scendere in fondo alla pagina. Lo stesso vale per **Aggiungi destinatario** e **Conferma e Invia** nell'Invio Manuale.
 
+Al passo **Dettagli & Canale**, finché manca un campo obbligatorio **Avanti** resta spento e accanto compare cosa manca, ad esempio «Manca: nome campagna, server di invio». Se premi **Avanti** spento, o lasci vuoto un campo obbligatorio passando al successivo, il campo si colora di rosso con il messaggio sotto.
+
 Dopo il lancio lo stato si segue dal dettaglio della campagna (vedi «Seguire lo stato di una campagna»).
 
 ### Personalizzare oggetto e testo con i segnaposto
@@ -452,6 +454,8 @@ Ogni tentativo di aprire un allegato riservato resta registrato nel registro att
 ### Impostazioni (solo amministratori)
 
 Da **Impostazioni** gli amministratori configurano server Email e PEC, App IO, SEND, Postalizzazione (fornitore e utenti abilitati), verifica INAD e aspetto del portale. Le modifiche valgono subito, senza riavvii. Il bottone **Salva Impostazioni** resta fisso in fondo alla finestra: visibile mentre scorri la sezione.
+
+Nei moduli di server Email e PEC, servizi App IO e fornitore di Postalizzazione, un campo obbligatorio vuoto (o un mittente non valido) è segnalato in rosso con il messaggio sotto il campo, quando lo lasci o premi **Salva**: il salvataggio non parte finché non lo completi.
 
 In Impostazioni → SEND il campo **API Key ricerca IUN** abilita il menu **Ricerca IUN SEND**: va creata nel portale self-care di SEND come chiave separata e **senza gruppi**, così vede le notifiche di tutti gli uffici. Non usare né modificare la chiave di invio: se le si aggiungono gruppi, SEND inizia a chiedere il gruppo in ogni invio. Lasciando il campo vuoto la funzione scompare dal menu.
 

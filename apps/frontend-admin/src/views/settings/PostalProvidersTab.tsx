@@ -1,6 +1,9 @@
 import { Truck, CheckCircle2, AlertTriangle, Trash2, Plus, Server, User, TestTube, ToggleRight, ToggleLeft, Pencil, Users } from 'lucide-react';
 import { errorMessage } from '../../error-message';
 import { failAction } from '../../action-error';
+import { FieldFeedback } from '../../components/ui/FieldFeedback';
+import { invalidClass, useFieldErrors } from '../../components/ui/use-field-errors';
+import { missingPostalProviderFields, problemOf, type PostalProviderField } from './settings-validation';
 import { type PostalProviderItem } from '../../stores/app-config';
 import { useApp } from '../../app-context';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
@@ -73,8 +76,18 @@ export function PostalProvidersTab() {
     }
   };
 
+  // Campi obbligatori: messaggio sotto il campo (dopo il blur o il primo salvataggio)
+  const fieldErrors = useFieldErrors<PostalProviderField>();
+  const problems = editingPostalProvider ? missingPostalProviderFields(editingPostalProvider) : [];
+  const fieldError = (f: PostalProviderField): string | undefined => (fieldErrors.shown(f) ? problemOf(problems, f) : undefined);
+  const openEditor = (p: typeof editingPostalProvider): void => { setEditingPostalProvider(p); fieldErrors.reset(); };
+
   const handleSavePostalProvider = async () => {
     if (!editingPostalProvider || !token) return;
+    if (problems.length > 0) {
+      fieldErrors.attempt();
+      return;
+    }
     setPostalProviderBusyId(editingPostalProvider.id || 'new');
     setPostalProviderMsg(null);
 
@@ -233,7 +246,7 @@ export function PostalProvidersTab() {
             <button
               type="button"
               className="btn btn-sm btn-primary px-3 d-flex align-items-center gap-1"
-              onClick={() => setEditingPostalProvider({ ...EMPTY_POSTAL_PROVIDER })}
+              onClick={() => openEditor({ ...EMPTY_POSTAL_PROVIDER })}
             >
               <Plus /> Nuovo Provider
             </button>
@@ -328,7 +341,7 @@ export function PostalProvidersTab() {
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-primary px-2"
-                            onClick={() => setEditingPostalProvider(p)}
+                            onClick={() => openEditor(p)}
                             title="Modifica"
                           >
                             <Pencil className="me-1" size={14} />Modifica
@@ -450,24 +463,28 @@ export function PostalProvidersTab() {
               <label className="form-label small fw-bold">Nome Configurazione</label>
               <input
                 type="text"
-                className="form-control form-control-sm"
+                className={invalidClass('form-control form-control-sm', fieldError('name'))}
                 required
                 placeholder="Es. GlobalCom Ente"
                 value={editing.name || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, name: e.target.value })}
+                onBlur={() => fieldErrors.touch('name')}
               />
+              <FieldFeedback text={fieldError('name')} />
             </div>
 
             <div className="col-md-8">
               <label className="form-label small fw-bold">URL Web Service (WSDL)</label>
               <input
                 type="text"
-                className="form-control form-control-sm"
+                className={invalidClass('form-control form-control-sm', fieldError('baseUrl'))}
                 required
                 placeholder="https://<comune>.corrispondenzadigitale.it/gbcweb/GBCWebservice.asmx"
                 value={editing.baseUrl || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, baseUrl: e.target.value })}
+                onBlur={() => fieldErrors.touch('baseUrl')}
               />
+              <FieldFeedback text={fieldError('baseUrl')} />
             </div>
             <div className="col-md-4">
               <label className="form-label small fw-bold">Centro di Costo</label>
@@ -483,11 +500,13 @@ export function PostalProvidersTab() {
               <label className="form-label small fw-bold">Utente</label>
               <input
                 type="text"
-                className="form-control form-control-sm"
+                className={invalidClass('form-control form-control-sm', fieldError('username'))}
                 required
                 value={editing.username || ''}
                 onChange={(e) => setEditingPostalProvider({ ...editing, username: e.target.value })}
+                onBlur={() => fieldErrors.touch('username')}
               />
+              <FieldFeedback text={fieldError('username')} />
             </div>
             <div className="col-md-4">
               <label className="form-label small fw-bold">Password</label>
@@ -567,12 +586,12 @@ export function PostalProvidersTab() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={postalProviderBusyId === (editing.id || 'new') || !editing.name || !editing.baseUrl || !editing.username}
+              disabled={postalProviderBusyId === (editing.id || 'new')}
               onClick={() => handleSavePostalProvider()}
             >
               {postalProviderBusyId === (editing.id || 'new') ? 'Salvataggio…' : 'Salva'}
             </button>
-            <button type="button" className="btn btn-outline-secondary" onClick={() => setEditingPostalProvider(null)}>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => openEditor(null)}>
               Annulla
             </button>
           </div>

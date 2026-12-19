@@ -416,6 +416,18 @@ textarea.form-control:focus {
   box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.14);
 }
 
+/* Campo obbligatorio mancante: bordo rosso e messaggio sotto (is-invalid + invalid-feedback) */
+.form-control.is-invalid,
+.form-select.is-invalid { border-color: var(--danger) !important; } /* batte il border !important di .form-control */
+.form-control.is-invalid:focus,
+.form-select.is-invalid:focus {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 3px rgba(217, 54, 79, 0.16);
+}
+.invalid-feedback { display: none; width: 100%; margin-top: .25rem; font-size: .8125rem; color: var(--danger); }
+.is-invalid ~ .invalid-feedback,
+.invalid-feedback.d-block { display: block; }
+
 .input-group { display: flex; align-items: stretch; }
 .input-group > .form-control { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .input-group-text {
