@@ -9,6 +9,8 @@ import {
 import { getChannelMeta } from '../data/channels';
 import { ActionError, rethrowAction } from '../action-error';
 import { ActionButton } from './ui/ActionButton';
+import { useSkeletonHandoff } from '../lib/use-skeleton-handoff';
+import { useSlidingIndicator } from '../lib/use-sliding-indicator';
 import { CHART, channelColor, channelRank, formatMonth, fmt, pct, plural, iso } from './stats-utils';
 import { Kpi, BarRow, ChartTooltip } from './stats-ui';
 import { sendTaxonomyLabel, sendTaxonomyOptions, type SendTaxonomyStat } from '../send-taxonomy';
@@ -158,6 +160,13 @@ export function StatisticsView({ apiFetch, onOpenCampaign, formatEuroCents }: Pr
     postal: m.postalCents / 100,
   })), [costs]);
 
+  // Linguette che scivolano (periodo rapido, Migliori/Peggiori) e dissolvenza al
+  // primo caricamento: hook prima del ritorno anticipato; la chiave cambia anche
+  // quando il contenuto compare.
+  const { hostRef: presetHostRef, indicatorRef: presetIndRef } = useSlidingIndicator<HTMLDivElement>(`${preset}|${stats ? 1 : 0}`, ':scope > .stx-chip.is-active');
+  const { hostRef: tabHostRef, indicatorRef: tabIndRef } = useSlidingIndicator<HTMLDivElement>(`${leaderboardTab}|${stats ? 1 : 0}`, ':scope > .is-active');
+  const handoff = useSkeletonHandoff(!stats && loading);
+
   if (!stats && loading) {
     return <div className="stx"><div className="stx-empty"><Loader2 className="stx-spin" size={18} /> Caricamento statistiche…</div></div>;
   }
@@ -181,17 +190,18 @@ export function StatisticsView({ apiFetch, onOpenCampaign, formatEuroCents }: Pr
   const taxonomyOptions = sendTaxonomyOptions(taxonomyRows);
 
   return (
-    <div className="stx">
+    <div className={`stx${handoff.className ? ` ${handoff.className}` : ''}`} onAnimationEnd={handoff.onAnimationEnd}>
       {/* ── Periodo ── */}
       <div className="stx-toolbar">
         <div>
           <div className="stx-dates"><label>Periodo</label></div>
-          <div className="stx-presets" role="group" aria-label="Periodo rapido">
+          <div ref={presetHostRef} className="stx-presets slide-host" role="group" aria-label="Periodo rapido">
             {PRESETS.map((p) => (
-              <button key={p.id} type="button" className={`stx-chip ${preset === p.id ? 'is-active' : ''}`} onClick={() => applyPreset(p.id)}>
+              <button key={p.id} type="button" className={`stx-chip ${preset === p.id ? 'is-active' : ''}`} aria-pressed={preset === p.id} onClick={() => applyPreset(p.id)}>
                 {p.label}
               </button>
             ))}
+            <span ref={presetIndRef} className="slide-ind" aria-hidden="true" />
           </div>
         </div>
         <div className="stx-dates">
@@ -527,9 +537,10 @@ export function StatisticsView({ apiFetch, onOpenCampaign, formatEuroCents }: Pr
             <div className="stx-card stx-span-8">
               <div className="stx-card-head">
                 <h3 className="stx-card-title"><Trophy size={16} />Tasso di download per campagna<span className="stx-card-hint" style={{ fontWeight: 400 }}>· solo campagne con almeno 2 destinatari raggiunti online</span></h3>
-                <div className="stx-tabs" role="tablist">
+                <div ref={tabHostRef} className="stx-tabs slide-host" role="tablist">
                   <button type="button" role="tab" aria-selected={leaderboardTab === 'best'} className={leaderboardTab === 'best' ? 'is-active' : ''} onClick={() => setLeaderboardTab('best')}>Migliori</button>
                   <button type="button" role="tab" aria-selected={leaderboardTab === 'worst'} className={leaderboardTab === 'worst' ? 'is-active' : ''} onClick={() => setLeaderboardTab('worst')}>Peggiori</button>
+                  <span ref={tabIndRef} className="slide-ind" aria-hidden="true" />
                 </div>
               </div>
               {leaderboard.length === 0 ? <div className="stx-card-body"><div className="stx-empty">Nessuna campagna massiva nel periodo.</div></div> : (

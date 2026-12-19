@@ -1,11 +1,15 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
+import { IconSwap } from '../../components/ui/IconSwap';
+import { useCopied } from '../../components/ui/use-copied';
+import { useBottomBarOffset } from '../../components/ui/use-bottom-bar-offset';
+import { useSlidingIndicator } from '../../lib/use-sliding-indicator';
 import { ActionError } from '../../action-error';
 import { RemoteSignModal } from '../../components/signature/RemoteSignModal';
 import { SEND_ENTITY_TYPES, SEND_TAXONOMY_CATALOG } from '@comunicapa/shared-types';
-import { MapPin, Settings2, CheckCircle2, AlertTriangle, Building2, Copy, Save, Info, Lock, Contact, Key, Star, PenLine } from 'lucide-react';
+import { MapPin, Settings2, CheckCircle2, AlertTriangle, Building2, Check, Copy, Save, Info, Lock, Contact, Key, Star, PenLine } from 'lucide-react';
 import { EMBEDDED_LOGOS, getChannelMeta } from '../../data/channels';
 import { settingsTabOf, type SettingsTab } from '../../routes';
 import { errorMessage } from '../../error-message';
@@ -116,6 +120,12 @@ export function SettingsView() {
 
   // Scheda dall'indirizzo (/impostazioni/:tab).
   const activeSettingsTab = settingsTabOf(route);
+  // Voce attiva con indicatore che scivola; barra "Salva impostazioni" fissa in fondo
+  // (gli avvisi nell'angolo salgono sopra di lei); conferma visiva della copia.
+  const { hostRef: navHostRef, indicatorRef: navIndRef } = useSlidingIndicator<HTMLElement>(activeSettingsTab, ':scope > .nav-link.active');
+  const saveBarRef = useRef<HTMLDivElement>(null);
+  useBottomBarOffset(saveBarRef);
+  const copied = useCopied();
   const selectSettingsTab = (tab: SettingsTab): void => {
     if (tab === activeSettingsTab) {
       // Stesso tab: la route non cambia, si ripetono gli effetti del clic.
@@ -425,7 +435,7 @@ export function SettingsView() {
 
       <div className="row g-3">
         <div className="col-lg-3">
-          <nav className="nav imp-nav flex-column border rounded bg-white" aria-label="Sezioni impostazioni">
+          <nav ref={navHostRef} className="nav imp-nav slide-host flex-column border rounded bg-white" aria-label="Sezioni impostazioni">
             {/* Personalizzazione — voce fissa non canale */}
             <span className="imp-section-title">Generale</span>
             <button
@@ -461,6 +471,7 @@ export function SettingsView() {
                 </button>
               );
             })}
+            <span ref={navIndRef} className="slide-ind" aria-hidden="true" />
           </nav>
 
         </div>
@@ -1523,14 +1534,15 @@ export function SettingsView() {
                             type="button"
                             className="btn btn-outline-primary"
                             title="Copia negli appunti"
+                            aria-label="Copia la Redirect URI negli appunti"
                             disabled={!settCitizenPublicUrl}
                             onClick={() => {
-                              navigator.clipboard.writeText(`${settCitizenPublicUrl.replace(/\/+$/, '')}/oidc/callback`);
+                              copied.copy(`${settCitizenPublicUrl.replace(/\/+$/, '')}/oidc/callback`);
                               setSettingsSavedMessage({ text: 'Redirect URI copiata negli appunti.', error: false });
                               setTimeout(() => setSettingsSavedMessage(null), 3000);
                             }}
                           >
-                            <Copy />
+                            <IconSwap swapped={copied.isCopied()} from={<Copy />} to={<Check />} />
                           </button>
                         </div>
                         <div className="small">
@@ -1543,7 +1555,7 @@ export function SettingsView() {
                   </div>
                 )}
 
-                <div className="mt-4 border-top pt-3 text-end">
+                <div ref={saveBarRef} className="set-savebar" role="group" aria-label="Salvataggio impostazioni">
                   <button
                     type="submit"
                     className="btn btn-primary px-4 py-2"

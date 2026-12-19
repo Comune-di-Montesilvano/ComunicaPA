@@ -21,6 +21,7 @@ import type { SendTimelineEvent } from '../components/notification-detail/send-t
 import { ATTACHMENT_RESTRICTED_MESSAGE } from '../components/signature/SignaturePanel';
 import { ActionButton } from '../components/ui/ActionButton';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
+import { IconSwap } from '../components/ui/IconSwap';
 import { getChannelMeta } from '../data/channels';
 import {
   POSTAL_STATUS_META, SEND_STATUS_META, SEND_STATUS_SINCE_TITLE, formatEuroCents, formatExternalErrorMessage,
@@ -547,7 +548,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
               )}
             </div>
           )}
-          <button type="button" className="btn-close" onClick={() => closeNotifDetail()}></button>
+          <button type="button" className="btn-close" aria-label="Chiudi" title="Chiudi" onClick={() => closeNotifDetail()}></button>
         </div>
         <div className="modal-body">
           {shownLoading ? (
@@ -1012,7 +1013,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                       {msgId.slice(0, 5)}...
                                       <button
                                         type="button"
-                                        className="btn btn-sm btn-link p-0 ms-1"
+                                        className="btn btn-sm btn-link p-0 ms-1 hit-36"
                                         title={`Copia ID Messaggio App IO (${msgId})`}
                                         onClick={() => {
                                           navigator.clipboard.writeText(msgId);
@@ -1020,7 +1021,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                           setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber ? null : prev)), 1500);
                                         }}
                                       >
-                                        {idproCopiedFor === a.attemptNumber ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                                        <IconSwap swapped={idproCopiedFor === a.attemptNumber} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
                                       </button>
                                     </span>
                                   );
@@ -1042,7 +1043,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                   {a.postalTrackingId && (
                                     <button
                                       type="button"
-                                      className="btn btn-sm btn-link p-0 ms-1"
+                                      className="btn btn-sm btn-link p-0 ms-1 hit-36"
                                       title={`Copia IDPRO (${a.postalTrackingId})`}
                                       onClick={() => {
                                         navigator.clipboard.writeText(a.postalTrackingId!);
@@ -1050,13 +1051,13 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                         setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber ? null : prev)), 1500);
                                       }}
                                     >
-                                      {idproCopiedFor === a.attemptNumber ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                                      <IconSwap swapped={idproCopiedFor === a.attemptNumber} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
                                     </button>
                                   )}
                                   {!a.postalTrackingId && (
                                     <button
                                       type="button"
-                                      className="btn btn-sm btn-link p-0 ms-1"
+                                      className="btn btn-sm btn-link p-0 ms-1 hit-36"
                                       title="Nessun IDPRO salvato — aggancia manualmente se l'invio è arrivato davvero a GlobalCom"
                                       onClick={() => { setTrackingIdEditValue(''); setTrackingIdEditOpenFor(trackingIdEditOpenFor === a.attemptNumber ? null : a.attemptNumber); }}
                                     >
@@ -1149,7 +1150,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                       {msgId.slice(0, 5)}...
                                       <button
                                         type="button"
-                                        className="btn btn-sm btn-link p-0 ms-1"
+                                        className="btn btn-sm btn-link p-0 ms-1 hit-36"
                                         title={`Copia ID Messaggio App IO (${msgId})`}
                                         onClick={() => {
                                           navigator.clipboard.writeText(msgId);
@@ -1157,7 +1158,7 @@ export function NotificationDetailProvider({ children }: { children: ReactNode }
                                           setTimeout(() => setIdproCopiedFor((prev) => (prev === a.attemptNumber + 9000 ? null : prev)), 1500);
                                         }}
                                       >
-                                        {idproCopiedFor === a.attemptNumber + 9000 ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                                        <IconSwap swapped={idproCopiedFor === a.attemptNumber + 9000} from={<Copy size={14} />} to={<Check size={14} className="text-success" />} />
                                       </button>
                                     </span>
                                   );

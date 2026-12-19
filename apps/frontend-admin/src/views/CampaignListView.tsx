@@ -265,7 +265,7 @@ export function CampaignListView() {
               <button className="btn btn-sm btn-primary" onClick={() => navigate({ view: 'invio-massivo-wizard', draftId: null, wizardMode: 'massivo' }, { intent: 'new-wizard' })}>
                 <Wand2 className="me-1" /> Crea Nuova Campagna (Wizard)
               </button>
-              <button className="btn btn-outline-secondary btn-sm border-0" onClick={fetchCampaigns}><RefreshCw /></button>
+              <button className="btn btn-outline-secondary btn-sm border-0" onClick={fetchCampaigns} title="Aggiorna" aria-label="Aggiorna l'elenco"><RefreshCw /></button>
             </div>
           </div>
 
@@ -273,7 +273,7 @@ export function CampaignListView() {
           <div className="p-3 border-bottom bg-light-subtle">
             <div className="row g-2 align-items-center">
               <div className="col-md-3">
-                <div className="input-group input-group-sm">
+                <div className="input-group input-group-sm list-search">
                   <span className="input-group-text bg-white border-end-0">
                     <Search size={14} className="text-muted" />
                   </span>
@@ -291,6 +291,8 @@ export function CampaignListView() {
                     <button
                       className="btn btn-outline-secondary border-start-0"
                       type="button"
+                      title="Cancella ricerca"
+                      aria-label="Cancella ricerca"
                       onClick={() => {
                         setCampaignSearch('');
                         setCampaignPage(1);
@@ -596,6 +598,8 @@ export function CampaignListView() {
                       className="page-link border-0 rounded-circle me-1"
                       onClick={() => { rows.trigger(currentPage, Math.max(currentPage - 1, 1)); setCampaignPage(p => Math.max(p - 1, 1)); }}
                       disabled={currentPage === 1}
+                      aria-label="Pagina precedente"
+                      title="Pagina precedente"
                     >
                       <ChevronLeft size={16} />
                     </button>
@@ -622,6 +626,8 @@ export function CampaignListView() {
                       className="page-link border-0 rounded-circle ms-1"
                       onClick={() => { rows.trigger(currentPage, Math.min(currentPage + 1, totalPages)); setCampaignPage(p => Math.min(p + 1, totalPages)); }}
                       disabled={currentPage >= totalPages}
+                      aria-label="Pagina successiva"
+                      title="Pagina successiva"
                     >
                       <ChevronRight size={16} />
                     </button>

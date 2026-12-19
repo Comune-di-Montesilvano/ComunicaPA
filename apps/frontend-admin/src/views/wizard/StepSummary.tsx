@@ -198,7 +198,7 @@ export function StepSummary(): React.JSX.Element {
         </button>
       )}
       <ConfirmButton
-        className="btn btn-success"
+        className="btn btn-success act-launch"
         confirmLabel="Confermi il lancio?"
         when={wizLaunchNeedsUnsignedConfirm}
         warning={wizUnsignedLaunchPrompt}

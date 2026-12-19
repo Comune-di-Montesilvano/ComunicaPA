@@ -4,9 +4,10 @@
 
 import { ArrowLeft, Save } from 'lucide-react';
 import type React from 'react';
-import { useLayoutEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useApp } from '../../app-context';
 import { ActionButton } from '../../components/ui/ActionButton';
+import { useBottomBarOffset } from '../../components/ui/use-bottom-bar-offset';
 
 export function WizardNavBar({ back, children }: {
   back?: React.ReactNode;
@@ -16,21 +17,8 @@ export function WizardNavBar({ back, children }: {
   const { handleSaveWizardDraft, wizDraftSaving } = wizard;
   const ref = useRef<HTMLDivElement>(null);
 
-  // Altezza reale della barra (anche su più righe, schermi stretti) in
-  // --wiz-nav-h: gli avvisi nell'angolo salgono sopra di lei (motion.css).
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const set = () => root.style.setProperty('--wiz-nav-h', `${Math.ceil(el.offsetHeight)}px`);
-    set();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(set);
-    ro?.observe(el);
-    return () => {
-      ro?.disconnect();
-      root.style.removeProperty('--wiz-nav-h');
-    };
-  }, []);
+  // Gli avvisi nell'angolo salgono sopra la barra (--bottom-bar-h, motion.css)
+  useBottomBarOffset(ref);
 
   return (
     <div ref={ref} className="wiz-navbar" role="group" aria-label="Navigazione della procedura guidata">

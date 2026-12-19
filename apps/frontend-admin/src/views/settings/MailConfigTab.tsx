@@ -316,7 +316,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
                         />
                         <button
                           type="submit"
-                          className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                          className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 act-launch"
                           disabled={mailConfigBusyId === c.id || !mailConfigTestTo}
                         >
                           <Send /> Invia Test

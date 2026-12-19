@@ -103,18 +103,20 @@ export function TemplateEditor({
       </div>
 
       <div className="btn-toolbar mb-2 gap-1" role="toolbar">
-        <button type="button" className={`btn btn-sm btn-outline-secondary ${editor.isActive('bold') ? 'active' : ''}`} onClick={() => editor.chain().focus().toggleBold().run()}>
+        <button type="button" className={`btn btn-sm btn-outline-secondary ${editor.isActive('bold') ? 'active' : ''}`} title="Grassetto" aria-label="Grassetto" onClick={() => editor.chain().focus().toggleBold().run()}>
           <Bold size={14} />
         </button>
-        <button type="button" className={`btn btn-sm btn-outline-secondary ${editor.isActive('italic') ? 'active' : ''}`} onClick={() => editor.chain().focus().toggleItalic().run()}>
+        <button type="button" className={`btn btn-sm btn-outline-secondary ${editor.isActive('italic') ? 'active' : ''}`} title="Corsivo" aria-label="Corsivo" onClick={() => editor.chain().focus().toggleItalic().run()}>
           <Italic size={14} />
         </button>
-        <button type="button" className={`btn btn-sm btn-outline-secondary ${editor.isActive('bulletList') ? 'active' : ''}`} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+        <button type="button" className={`btn btn-sm btn-outline-secondary ${editor.isActive('bulletList') ? 'active' : ''}`} title="Elenco puntato" aria-label="Elenco puntato" onClick={() => editor.chain().focus().toggleBulletList().run()}>
           <List size={14} />
         </button>
         <button
           type="button"
           className="btn btn-sm btn-outline-secondary"
+          title="Inserisci link"
+          aria-label="Inserisci link"
           onClick={() => {
             const url = window.prompt('URL del link:');
             if (url) editor.chain().focus().setLink({ href: url }).run();

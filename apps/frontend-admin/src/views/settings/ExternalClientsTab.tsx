@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import { Loader2, CheckCircle2, AlertTriangle, Trash2, Plus, Copy, Lock, RefreshCw } from 'lucide-react';
+import { Loader2, CheckCircle2, AlertTriangle, Trash2, Plus, Check, Copy, Lock, RefreshCw } from 'lucide-react';
+import { IconSwap } from '../../components/ui/IconSwap';
+import { useCopied } from '../../components/ui/use-copied';
 import { errorMessage } from '../../error-message';
 import { ApiAuthError } from '../../api';
 import { useApp } from '../../app-context';
@@ -7,6 +9,7 @@ import { ConfirmButton } from '../../components/ui/ConfirmButton';
 
 /** Scheda API Esterne: client per il caricamento puntuale (dentro il modulo di Impostazioni). */
 export function ExternalClientsTab() {
+  const copied = useCopied();
   const { token, apiFetch, settings } = useApp();
   const {
     externalClients, setExternalClients, externalClientsLoading, setExternalClientsLoading,
@@ -124,9 +127,9 @@ export function ExternalClientsTab() {
             <button
               type="button"
               className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
-              onClick={() => navigator.clipboard.writeText(revealedApiKey.key)}
+              onClick={() => copied.copy(revealedApiKey.key)}
             >
-              <Copy size={14} /> Copia
+              <IconSwap swapped={copied.isCopied()} from={<Copy size={14} />} to={<Check size={14} />} /> {copied.isCopied() ? 'Copiata' : 'Copia'}
             </button>
             <button type="button" className="btn btn-sm btn-link" onClick={() => setRevealedApiKey(null)}>
               Chiudi

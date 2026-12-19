@@ -100,7 +100,7 @@ export function StepTestSend(): React.JSX.Element {
     <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(6)} disabled={wizTestSubmitting} />}>
       <button
         type="button"
-        className="btn btn-primary"
+        className="btn btn-primary act-launch"
         onClick={handleWizTestSend}
         disabled={wizTestSubmitting || !wizTestForm.codiceFiscale.trim()}
       >

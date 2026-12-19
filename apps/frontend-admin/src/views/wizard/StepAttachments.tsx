@@ -1,6 +1,8 @@
 // Wizard massivo, passo 5: upload degli allegati referenziati dal CSV.
 
 import { AlertCircle, ArrowRight, Check, FileText, List, Loader2, Paperclip, Search, Upload, X } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import { progressPercent } from '../../lib/progress';
 import { useApp } from '../../app-context';
 import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 
@@ -159,7 +161,7 @@ export function StepAttachments(): React.JSX.Element {
               </div>
             </div>
             <div className="p-2 border-bottom bg-light">
-              <div className="input-group input-group-sm">
+              <div className="input-group input-group-sm list-search">
                 <span className="input-group-text bg-white border-end-0">
                   <Search className="text-muted" size={16} />
                 </span>
@@ -174,6 +176,8 @@ export function StepAttachments(): React.JSX.Element {
                   <button
                     className="btn btn-outline-secondary"
                     type="button"
+                    title="Cancella ricerca"
+                    aria-label="Cancella ricerca"
                     onClick={() => setWizAttachmentSearch('')}
                   >
                     <X size={16} />
@@ -221,14 +225,20 @@ export function StepAttachments(): React.JSX.Element {
     </div>
     <WizardNavBar back={<WizardBackButton onClick={() => setWizStep(4)} disabled={wizSending} />}>
       <button
-        className="btn btn-outline-warning"
+        className={`btn btn-outline-warning${wizSending && wizUploadProgress ? ' btn-progress' : ''}`}
+        style={wizSending && wizUploadProgress ? { '--p': progressPercent(wizUploadProgress.loaded, wizUploadProgress.total) / 100 } as CSSProperties : undefined}
         onClick={handleWizUploadAttachments}
         disabled={wizSending || wizPdfFiles.length === 0}
       >
-        {wizSending ? (
+        {wizSending && wizUploadProgress ? (
+          // Il bottone diventa la barra: si riempie con la percentuale caricata
+          <span className="btn-progress-lbl" key={wizUploadProgress.label}>
+            {wizUploadProgress.label} {progressPercent(wizUploadProgress.loaded, wizUploadProgress.total)}%
+          </span>
+        ) : wizSending ? (
           <>
             <Loader2 className="icon-spin me-1" size={16} />
-            {wizUploadProgress ? `${wizUploadProgress.label}...` : 'Caricamento...'}
+            Caricamento...
           </>
         ) : (
           <><Upload className="me-1" size={16} /> Carica Allegati</>

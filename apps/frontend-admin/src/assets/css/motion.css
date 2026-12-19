@@ -345,8 +345,213 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
 html.vt-page .wiz-navbar { view-transition-name: none; }
 .wiz-navbar-group { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 /* Gli avvisi nell'angolo salgono sopra la barra: non coprono "Avanti" */
-/* --wiz-nav-h: altezza misurata della barra (WizardNavBar, ResizeObserver) */
-body:has(.wiz-navbar) .toast-stack { bottom: calc(var(--wiz-nav-h, 64px) + 20px); }
+/* --bottom-bar-h: altezza misurata della barra (useBottomBarOffset, ResizeObserver) */
+body:has(.wiz-navbar, .set-savebar) .toast-stack { bottom: calc(var(--bottom-bar-h, 64px) + 20px); }
+
+/* ---------- Pagina: un solo rimbalzo ---------- */
+/* Il rimbalzo elastico è di use-rubber-band: quello nativo (touch, Safari) si spegne,
+   altrimenti i due si sommano. */
+html, body { overscroll-behavior-y: none; }
+
+/* ---------- Successo con impulso (ActionButton / ConfirmButton) ---------- */
+/* Con la spunta, un anello verde si allarga e svanisce intorno al bottone. */
+.act-btn.is-done { animation: mo-pulse-ring 600ms var(--ease-out); }
+@keyframes mo-pulse-ring {
+  from { box-shadow: 0 0 0 0 rgba(0, 135, 88, .45); }
+  to   { box-shadow: 0 0 0 10px rgba(0, 135, 88, 0); }
+}
+
+/* ---------- Rincorsa sui bottoni di invio e lancio ---------- */
+/* Premendo, l'icona arretra di 3px; al rilascio scatta avanti (molla con sovraelongazione). */
+.act-launch .act-lbl > svg:first-child,
+.act-launch > svg:first-child { transition: transform 420ms var(--ease-spring); }
+.act-launch:active:not(:disabled) .act-lbl > svg:first-child,
+.act-launch:active:not(:disabled) > svg:first-child {
+  transform: translateX(-3px);
+  transition-duration: 90ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* ---------- Icone che si scambiano (IconSwap: copia → copiato) ---------- */
+.icon-swap { display: inline-grid; vertical-align: middle; line-height: 0; }
+.icon-swap > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    filter var(--motion-base) var(--ease-out),
+    transform var(--motion-enter) var(--ease-spring);
+}
+.icon-swap > span:last-child,
+.icon-swap.is-swapped > span:first-child { opacity: 0; filter: blur(4px); transform: scale(.4); }
+.icon-swap.is-swapped > span:last-child { opacity: 1; filter: none; transform: none; }
+
+/* ---------- Grafici delle Statistiche: rivelati a tendina al primo disegno ---------- */
+/* backwards: finita l'animazione il ritaglio sparisce (il tooltip può uscire dal grafico) */
+.stx-card .recharts-wrapper { animation: mo-reveal 500ms var(--ease-out) backwards; }
+@keyframes mo-reveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+
+/* ---------- Bersagli: area cliccabile di almeno 36×36 ---------- */
+/* × delle finestre: 36px, croce centrata; il margine negativo non alza l'intestazione */
+.mshell .btn-close {
+  width: 36px; height: 36px;
+  margin: -4px -6px -4px auto;
+  border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.mshell .btn-close:hover { background: rgba(23, 50, 77, .08); }
+.mshell .btn-close:not(:has(svg))::before,
+.mshell .btn-close:not(:has(svg))::after { top: 17px; left: 11px; }
+.mshell .btn-close:has(svg)::before,
+.mshell .btn-close:has(svg)::after { content: none; }
+/* Bottoni a sola icona nelle righe (btn-link p-0): area estesa invisibile, il layout non cambia */
+.hit-36 { position: relative; }
+.hit-36::after {
+  content: "";
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 36px; height: 36px;
+  transform: translate(-50%, -50%);
+}
+
+/* ---------- Interruttori (form-switch): schiaccia e allunga ---------- */
+/* Il pomello scorre a molla; mentre si preme si allarga verso il lato di arrivo. */
+.form-switch .form-check-input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 2.25rem; height: 1.25rem;
+  border-radius: 999px;
+  border: 1px solid #b7c2cf;
+  background: #e6ebf1;
+  cursor: pointer;
+  transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out);
+}
+.form-switch .form-check-input::before {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: calc(1.25rem - 6px); height: calc(1.25rem - 6px);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .3);
+  transform-origin: left center;
+  transition: transform 360ms var(--ease-spring);
+}
+.form-switch .form-check-input:checked { background: var(--brand-primary, #0066cc); border-color: var(--brand-primary, #0066cc); }
+.form-switch .form-check-input:checked::before { transform: translateX(1rem); transform-origin: right center; }
+.form-switch .form-check-input:active:not(:disabled)::before { transform: scaleX(1.35); transition-duration: 120ms; }
+.form-switch .form-check-input:checked:active:not(:disabled)::before { transform: translateX(1rem) scaleX(1.35); }
+.form-switch .form-check-input:focus-visible { outline: 2px solid var(--brand-primary, #0066cc); outline-offset: 2px; }
+.form-switch .form-check-input:disabled { opacity: .5; cursor: default; }
+
+/* ---------- Linguetta che scivola (useSlidingIndicator) ---------- */
+/* L'indicatore sta sotto le voci (z-index -1 nel contesto isolato del contenitore):
+   le voci inattive dipingono il loro sfondo su ::before, sempre sotto l'indicatore. */
+.slide-host { position: relative; isolation: isolate; }
+.slide-ind {
+  position: absolute;
+  top: 0; left: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+}
+.slide-ind[data-placed] {
+  transition:
+    transform var(--motion-enter) var(--ease-in-out),
+    width var(--motion-enter) var(--ease-in-out),
+    height var(--motion-enter) var(--ease-in-out),
+    opacity var(--motion-base) var(--ease-out);
+}
+/* Impostazioni: sfondo tenue e filo a sinistra seguono la voce */
+.imp-nav .slide-ind {
+  background: rgba(0, 102, 204, 0.08);
+  border-left: 3px solid var(--bo-accent);
+}
+/* Voci trasparenti (come voleva bg-transparent, che qui non esiste: restava il grigio
+   del bottone di sistema, che copriva l'indicatore mentre passa) */
+.imp-nav.slide-host .nav-link { background: transparent; }
+.imp-nav.slide-host .nav-link.active { background: transparent; border-left-color: transparent; }
+/* Statistiche: periodo rapido (pillole) e Migliori/Peggiori */
+.stx-presets .slide-ind,
+.stx-tabs .slide-ind { background: var(--bo-accent, #17324d); }
+.stx-presets .slide-ind { border-radius: 999px; }
+.stx-presets.slide-host .stx-chip { position: relative; background: transparent; transition: color var(--motion-base) var(--ease-out); }
+.stx-presets.slide-host .stx-chip::before {
+  content: "";
+  position: absolute; inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--stx-soft);
+}
+.stx-presets.slide-host .stx-chip.is-active { border-color: transparent; }
+.stx-presets.slide-host .stx-chip.is-active::before { content: none; }
+.stx-tabs.slide-host { background: var(--stx-surface); }
+.stx-tabs.slide-host button { background: transparent; transition: color var(--motion-base) var(--ease-out); }
+
+/* ---------- Menu: si aprono dal bottone (scala .95 → 1, 180 ms) ---------- */
+/* Proprietà `scale` separata: non tocca il transform di posizionamento (es. translateX(-50%)) */
+.cd-menu-list, .ss-menu, .nd-perf-pop { animation: mo-menu-in 180ms var(--ease-out); }
+.cd-menu-list { transform-origin: top right; }
+.ss-menu { transform-origin: top left; }
+.nd-perf-pop { transform-origin: top center; }
+.nd-perf-pop-first .nd-perf-pop { transform-origin: top left; }
+.nd-perf-pop-last .nd-perf-pop { transform-origin: top right; }
+@keyframes mo-menu-in {
+  from { opacity: 0; scale: .95; }
+  to   { opacity: 1; scale: 1; }
+}
+
+/* ---------- Ricerca nelle liste: si allarga un po' col focus ---------- */
+/* Scala uniforme dal bordo sinistro (niente spostamento di layout) */
+.list-search {
+  transform-origin: left center;
+  transition: transform var(--motion-enter) var(--ease-spring);
+}
+.list-search:focus-within { transform: scale(1.025); }
+
+/* ---------- Bottone che diventa barra di avanzamento (ProgressButton) ---------- */
+.btn-progress { position: relative; overflow: hidden; isolation: isolate; font-variant-numeric: tabular-nums; }
+.btn-progress::before {
+  content: "";
+  position: absolute; inset: 0;
+  z-index: -1;
+  background: rgba(255, 255, 255, .28);
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
+  transition: transform var(--motion-base) var(--ease-out);
+}
+.btn-outline-primary.btn-progress::before,
+.btn-outline-warning.btn-progress::before,
+.btn-outline-secondary.btn-progress::before { background: rgba(23, 50, 77, .14); }
+.btn-progress .btn-progress-lbl { animation: mo-fade-up var(--motion-base) var(--ease-out); }
+
+/* ---------- Finestre: il contenuto si assesta 60 ms dopo il contenitore ---------- */
+.mshell-dialog > .modal-content > * { animation: mo-fade-up var(--motion-base) var(--ease-out) 60ms backwards; }
+.mshell.is-closing .mshell-dialog > .modal-content > * { animation: none; }
+
+/* ---------- Salva impostazioni: barra fissa in fondo (come quella del wizard) ---------- */
+.set-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 1.5rem -1.5rem 0;
+  padding: .75rem 1.5rem;
+  background: #fff;
+  border-top: 1px solid var(--bo-border, #e2e7ee);
+  box-shadow: 0 -6px 16px rgba(23, 50, 77, .08);
+}
+.card-body > form:last-child .set-savebar {
+  margin-bottom: -1.5rem;
+  border-radius: 0 0 var(--bs-border-radius, .375rem) var(--bs-border-radius, .375rem);
+}
 
 /* ---------- Riduzione movimento (WCAG 2.3.3) ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -383,4 +588,15 @@ body:has(.wiz-navbar) .toast-stack { bottom: calc(var(--wiz-nav-h, 64px) + 20px)
   .bo-content-inner, .bo-topbar, .bo-sidebar, .toast-stack, .bo-nav-pill,
   .wiz-step-body, .wiz-navbar { view-transition-name: none; }
   .wiz-steps-item::after { transition: none !important; }
+  /* Micro-interazioni (task 8b): niente impulso, rincorsa, sfocatura, scala né tendina;
+     restano le dissolvenze brevi. La linguetta e i menu compaiono senza scivolare. */
+  .act-btn.is-done, .stx-card .recharts-wrapper, .mshell-dialog > .modal-content > * { animation: none !important; }
+  .act-launch:active .act-lbl > svg:first-child, .act-launch:active > svg:first-child { transform: none !important; }
+  .icon-swap > span { filter: none !important; transform: none !important; transition: opacity 120ms var(--ease-out) !important; }
+  .form-switch .form-check-input:active::before { transform: none !important; }
+  .form-switch .form-check-input:checked:active::before { transform: translateX(1rem) !important; }
+  .slide-ind[data-placed] { transition: opacity 120ms var(--ease-out) !important; }
+  .cd-menu-list, .ss-menu, .nd-perf-pop { animation: mo-overlay-in 120ms var(--ease-out) !important; }
+  .list-search:focus-within { transform: none; }
+  .btn-progress .btn-progress-lbl { animation: none !important; }
 }

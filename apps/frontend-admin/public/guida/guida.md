@@ -442,7 +442,7 @@ Ogni tentativo di aprire un allegato riservato resta registrato nel registro att
 
 ### Impostazioni (solo amministratori)
 
-Da **Impostazioni** gli amministratori configurano server Email e PEC, App IO, SEND, Postalizzazione (fornitore e utenti abilitati), verifica INAD e aspetto del portale. Le modifiche valgono subito, senza riavvii.
+Da **Impostazioni** gli amministratori configurano server Email e PEC, App IO, SEND, Postalizzazione (fornitore e utenti abilitati), verifica INAD e aspetto del portale. Le modifiche valgono subito, senza riavvii. Il bottone **Salva Impostazioni** sta in una barra fissa in fondo alla finestra: resta visibile mentre scorri la sezione.
 
 In Impostazioni → SEND il campo **API Key ricerca IUN** abilita il menu **Ricerca IUN SEND**: va creata nel portale self-care di SEND come chiave separata e **senza gruppi**, così vede le notifiche di tutti gli uffici. Non usare né modificare la chiave di invio: se le si aggiungono gruppi, SEND inizia a chiedere il gruppo in ogni invio. Lasciando il campo vuoto la funzione scompare dal menu.
 

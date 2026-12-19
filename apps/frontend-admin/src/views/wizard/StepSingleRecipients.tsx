@@ -147,10 +147,10 @@ export function StepSingleRecipients(): React.JSX.Element {
                       )}
                     </td>
                     <td className="text-end">
-                      <button type="button" className="btn btn-sm btn-outline-secondary me-1" onClick={() => startEditManualRow(row)}>
+                      <button type="button" className="btn btn-sm btn-outline-secondary me-1" title="Modifica" aria-label="Modifica destinatario" onClick={() => startEditManualRow(row)}>
                         <Pencil size={14} />
                       </button>
-                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeManualRow(row.id)}>
+                      <button type="button" className="btn btn-sm btn-outline-danger" title="Rimuovi" aria-label="Rimuovi destinatario" onClick={() => removeManualRow(row.id)}>
                         <Trash2 size={14} />
                       </button>
                     </td>
@@ -685,6 +685,8 @@ export function StepSingleRecipients(): React.JSX.Element {
                   <button
                     type="button"
                     className="btn btn-sm btn-outline-danger"
+                    title="Rimuovi allegato"
+                    aria-label="Rimuovi allegato"
                     onClick={() => removeWizSingleAttachmentSlot(slot.id)}
                   >
                     <Trash2 size={14} />

@@ -1,4 +1,4 @@
-import { useEffect, type ChangeEvent, type ComponentType } from 'react';
+import { useEffect, type ChangeEvent, type ComponentType, type CSSProperties } from 'react';
 import {
   AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Contact, CreditCard, EyeOff, FileArchive,
   FileSpreadsheet, FileText, History, Info, Loader2, MapPin, Megaphone, Pencil, Play, Plus, RotateCcw,
@@ -600,23 +600,21 @@ export function ArricchimentoView() {
               </label>
             </div>
             <button
-              className="btn btn-primary btn-sm d-inline-flex align-items-center text-nowrap px-3"
+              className={`btn btn-primary btn-sm d-inline-flex align-items-center text-nowrap px-3 act-launch${enrichUploading ? ' btn-progress' : ''}`}
+              style={enrichUploading ? { '--p': Math.min(100, Math.max(0, enrichUploadProgress)) / 100 } as CSSProperties : undefined}
               type="button"
               disabled={enrichFiles.length === 0 || enrichUploading}
               onClick={handleEnrichUpload}
+              aria-busy={enrichUploading || undefined}
             >
               {enrichUploading ? (
-                <><Loader2 className="icon-spin me-1" size={15} />Caricamento {enrichUploadProgress}%…</>
+                // Il bottone diventa la barra di avanzamento del caricamento
+                <span className="btn-progress-lbl">Caricamento {enrichUploadProgress}%…</span>
               ) : (
                 <><Play className="me-1" size={15} />Avvia arricchimento</>
               )}
             </button>
           </div>
-          {enrichUploading && (
-            <div className="stx-bar-track" style={{ marginTop: '0.6rem' }}>
-              <div className="stx-bar-fill" style={{ width: `${enrichUploadProgress}%`, background: 'var(--bo-accent, #17324d)' }} />
-            </div>
-          )}
           {enrichError && <div className="alert alert-danger small mt-3 mb-0">{enrichError}</div>}
         </div>
       </div>

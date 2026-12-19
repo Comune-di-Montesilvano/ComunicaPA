@@ -22,6 +22,9 @@ export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } =
     let wheelTimer: ReturnType<typeof setTimeout> | undefined;
     let releaseTimer: ReturnType<typeof setTimeout> | undefined;
     let touchY: number | null = null;
+    // Pagina: bersaglio del tocco, controllato (pageBlocked) solo quando si tira al bordo
+    let touchTarget: EventTarget | null = null;
+    let touchBlocked: boolean | null = null;
 
     // Modalità pagina: scorre il documento, `el` è solo il contenitore da traslare
     const scroller = (): HTMLElement => (page ? (document.scrollingElement as HTMLElement | null) ?? document.documentElement : el);
@@ -57,20 +60,24 @@ export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } =
     const scrollable = () => page || el.scrollHeight > el.clientHeight + 1;
 
     const onWheel = (e: WheelEvent) => {
-      if (reduced() || e.ctrlKey || !scrollable() || (page && pageBlocked(e.target))) return;
+      if (reduced() || e.ctrlKey || !scrollable()) return;
       const pullingTop = e.deltaY < 0 && atTop();
       const pullingBottom = e.deltaY > 0 && atBottom();
       if (!pullingTop && !pullingBottom) {
         if (raw !== 0) release();
         return;
       }
+      // Solo al bordo: risalire gli antenati con getComputedStyle a ogni scatto costa
+      if (page && pageBlocked(e.target)) return;
       raw -= e.deltaY * WHEEL_SCALE;
       apply();
       clearTimeout(wheelTimer);
       wheelTimer = setTimeout(release, WHEEL_IDLE_MS);
     };
     const onTouchStart = (e: TouchEvent) => {
-      touchY = page && pageBlocked(e.target) ? null : (e.touches[0]?.clientY ?? null);
+      touchY = e.touches[0]?.clientY ?? null;
+      touchTarget = e.target;
+      touchBlocked = null;
     };
     const onTouchMove = (e: TouchEvent) => {
       if (reduced() || touchY === null || !scrollable()) return;
@@ -78,6 +85,10 @@ export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } =
       if (y === undefined) return;
       const dy = y - touchY;
       if ((dy > 0 && atTop()) || (dy < 0 && atBottom())) {
+        if (page) {
+          touchBlocked ??= pageBlocked(touchTarget);
+          if (touchBlocked) return;
+        }
         raw = dy;
         apply();
       } else {
@@ -88,6 +99,7 @@ export function useRubberBand(el: HTMLElement | null, opts: { page?: boolean } =
     };
     const onTouchEnd = () => {
       touchY = null;
+      touchTarget = null;
       release();
     };
 

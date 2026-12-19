@@ -8,6 +8,7 @@ import { channelAllowsPoste, channelAllowsSend, facetLabel, facetOptions, scoped
 import { isPlainClick, routeToPath } from '../routes';
 import { SEND_RECIPIENT_STATUS_META } from '../send-recipient-status';
 import { rowStagger, useRowsAnimation } from '../lib/use-rows-animation';
+import { useSkeletonHandoff } from '../lib/use-skeleton-handoff';
 import { sendTaxonomyLabel } from '../send-taxonomy';
 import { ChannelBadge, SendStatusBadge, StatusBadge } from '../ui/badges';
 
@@ -27,6 +28,8 @@ export function NotificationSearchView() {
     setSearchTotal, searchLoading, setSearchLoading,
   } = memory.notificationSearch;
   const rows = useRowsAnimation(searchResults);
+  // Dallo scheletro ai risultati: dissolvenza (solo se lo scheletro si è visto)
+  const handoff = useSkeletonHandoff(searchLoading && searchResults.length === 0);
 
   // Filtri della ricerca come query string: stessi per risultati e conteggi delle tendine.
   const notificationSearchParams = (): URLSearchParams => {
@@ -209,7 +212,7 @@ export function NotificationSearchView() {
         <div className="table-responsive">
           <table className="table table-sm mb-0">
             <thead><tr><th>CF</th><th>Nome</th><th>Campagna</th><th>Canale</th><th>Stato</th><th>Data</th></tr></thead>
-            <tbody key={rows.key} className={rows.className}>
+            <tbody key={rows.key} className={[rows.className, handoff.className].filter(Boolean).join(' ') || undefined} onAnimationEnd={handoff.onAnimationEnd}>
               {searchResults.map((r, rowIdx) => (
                 <tr key={r.recipientId} style={{ cursor: 'pointer', ...rowStagger(rowIdx) }} onClick={() => openNotificationDetail(r.recipientId)}>
                   <td className="font-monospace small">{r.codiceFiscale}</td>

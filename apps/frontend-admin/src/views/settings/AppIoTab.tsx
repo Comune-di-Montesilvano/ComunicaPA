@@ -400,7 +400,7 @@ export function AppIoTab() {
                             onChange={(e) => setIoTestCf(e.target.value)}
                             style={{ maxWidth: 200 }}
                           />
-                          <button type="submit" className="btn btn-sm btn-outline-secondary" disabled={ioTestBusyId === s.id}>
+                          <button type="submit" className="btn btn-sm btn-outline-secondary act-launch" disabled={ioTestBusyId === s.id}>
                             <Send /> Invia Test
                           </button>
                           {ioTestMsg?.id === s.id && (

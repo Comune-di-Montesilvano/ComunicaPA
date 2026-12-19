@@ -1,4 +1,6 @@
-import { AlertCircle, CheckCircle2, Contact, Copy, Loader2, MapPin, Search, Star, XCircle } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Contact, Copy, Loader2, MapPin, Search, Star, XCircle } from 'lucide-react';
+import { IconSwap } from '../components/ui/IconSwap';
+import { useCopied } from '../components/ui/use-copied';
 import { ApiAuthError } from '../api';
 import { useApp } from '../app-context';
 import { errorMessage } from '../error-message';
@@ -15,6 +17,7 @@ type ComuneProvinciaAlt = { siglaProvincia?: string; provincia?: string };
  */
 export function CercaDomicilioView() {
   const { apiFetch, memory } = useApp();
+  const copied = useCopied();
   const {
     domicilioCf, setDomicilioCf, domicilioValidationError, setDomicilioValidationError, domicilioLoading,
     setDomicilioLoading, domicilioForzaImpresa, setDomicilioForzaImpresa, domicilioResult,
@@ -481,11 +484,12 @@ export function CercaDomicilioView() {
                               PEC: {d.sede.pec}
                               <button
                                 type="button"
-                                className="btn btn-sm btn-link p-0 ms-1"
+                                className="btn btn-sm btn-link p-0 ms-1 hit-36"
                                 title="Copia PEC"
-                                onClick={() => navigator.clipboard.writeText(d.sede.pec!)}
+                                aria-label="Copia PEC"
+                                onClick={() => copied.copy(d.sede.pec!, d.sede.pec!)}
                               >
-                                <Copy size={13} />
+                                <IconSwap swapped={copied.isCopied(d.sede.pec!)} from={<Copy size={13} />} to={<Check size={13} className="text-success" />} />
                               </button>
                             </span>
                           )}

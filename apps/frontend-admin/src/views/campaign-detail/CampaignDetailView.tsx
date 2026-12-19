@@ -1488,7 +1488,7 @@ export function CampaignDetailView(): React.JSX.Element {
                         <div className="d-flex align-items-center flex-wrap gap-2">
                         <input
                           type="text"
-                          className="form-control form-control-sm"
+                          className="form-control form-control-sm list-search"
                           style={{ flex: '1 1 260px', width: 'auto', maxWidth: 420 }}
                           placeholder="Cerca per nominativo, CF, OCR o raccomandata..."
                           value={recipientsSearch}
@@ -2921,7 +2921,7 @@ export function CampaignDetailView(): React.JSX.Element {
                   <div className="mt-4 border-top pt-3">
                     {campaign.status === 'draft' && (
                       <ConfirmButton
-                        className="btn btn-success w-100 py-2 fw-semibold"
+                        className="btn btn-success w-100 py-2 fw-semibold act-launch"
                         disabled={campaign.totalRecipients === 0 || launching}
                         confirmLabel="Confermi il lancio?"
                         warning={() => `Sei sicuro di voler lanciare la campagna "${campaign.name}"? L'invio ai destinatari avverrà asincronamente.`}
