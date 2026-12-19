@@ -21,6 +21,7 @@ import { resolveAttachmentsConfig, resolveAttachmentLabel, resolveCustomAttachme
 import { resolveSubjectTemplate } from '../channels/subject-mapping.util.js';
 import { resolveExternalId } from '../channels/external-id-mapping.util.js';
 import { externalIdColumnOf, identifierSearchSql } from './recipient-identifier-search.util.js';
+import { containsPattern, foldedLikeSql } from '../common/text-search.js';
 import { Campaign, CampaignStatus } from '../entities/campaign.entity.js';
 import { Recipient, RecipientStatus } from '../entities/recipient.entity.js';
 import { NotificationAttempt, AttemptStatus } from '../entities/notification-attempt.entity.js';
@@ -3343,8 +3344,8 @@ export class CampaignsService {
     else if (f.resent === 'no') qb.andWhere(`NOT ${RESENT_EXISTS_SQL}`);
     if (search && search.trim()) {
       // Anche OCR / External ID e numero raccomandata.
-      qb.andWhere(`(r.fullName ILIKE :search OR r.codiceFiscale ILIKE :search OR ${identifierSearchSql('r', 'CAST(:searchExtCol AS text)', 'search')})`, {
-        search: `%${search.trim()}%`,
+      qb.andWhere(`(${foldedLikeSql('r.fullName', 'search')} OR r.codiceFiscale ILIKE :search OR ${identifierSearchSql('r', 'CAST(:searchExtCol AS text)', 'search')})`, {
+        search: containsPattern(search),
         searchExtCol: externalIdColumnOf(campaign),
       });
     }

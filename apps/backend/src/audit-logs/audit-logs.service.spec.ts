@@ -6,8 +6,20 @@ import { AuditLogsService } from './audit-logs.service.js';
 const mockAuditLogRepo = {
   create: jest.fn(),
   save: jest.fn(),
-  findAndCount: jest.fn(),
+  createQueryBuilder: jest.fn(),
 };
+
+const FOLDED_SEARCH_SQL =
+  '(unaccent(lower(log.operator)) LIKE unaccent(lower(:search)) OR unaccent(lower(log.campaignName)) LIKE unaccent(lower(:search)) OR unaccent(lower(log.action)) LIKE unaccent(lower(:search)))';
+
+function mockQueryBuilder(result: [unknown[], number]) {
+  const qb: any = {};
+  ['orderBy', 'skip', 'take', 'andWhere'].forEach((m) => {
+    qb[m] = jest.fn().mockReturnValue(qb);
+  });
+  qb.getManyAndCount = jest.fn().mockResolvedValue(result);
+  return qb;
+}
 
 describe('AuditLogsService', () => {
   let service: AuditLogsService;
@@ -62,76 +74,63 @@ describe('AuditLogsService', () => {
   });
 
   describe('findAll', () => {
-    it('should return paginated audit logs with search filter', async () => {
+    it('ricerca senza accenti né maiuscole su operatore, campagna e azione, paginata', async () => {
       const mockLogs = [
         { id: '1', operator: 'operator', action: 'CREATE', campaignName: 'Camp1', createdAt: new Date() },
         { id: '2', operator: 'admin', action: 'LAUNCH', campaignName: 'Camp2', createdAt: new Date() },
       ];
+      const qb = mockQueryBuilder([mockLogs, 2]);
+      repo.createQueryBuilder.mockReturnValue(qb);
 
-      repo.findAndCount.mockResolvedValue([mockLogs, 2]);
+      const result = await service.findAll({ page: 2, pageSize: 10, search: ' Città ' });
 
-      const result = await service.findAll({ page: 2, pageSize: 10, search: 'Camp' });
+      expect(repo.createQueryBuilder).toHaveBeenCalledWith('log');
+      expect(qb.orderBy).toHaveBeenCalledWith('log.createdAt', 'DESC');
+      expect(qb.skip).toHaveBeenCalledWith(10);
+      expect(qb.take).toHaveBeenCalledWith(10);
+      expect(qb.andWhere).toHaveBeenCalledTimes(1);
+      expect(qb.andWhere).toHaveBeenCalledWith(FOLDED_SEARCH_SQL, { search: '%Città%' });
+      expect(result).toEqual({ data: mockLogs, total: 2, page: 2, pageSize: 10 });
+    });
 
-      expect(repo.findAndCount).toHaveBeenCalledWith({
-        where: [
-          { operator: expect.any(Object) },
-          { campaignName: expect.any(Object) },
-          { action: expect.any(Object) },
-        ],
-        order: { createdAt: 'DESC' },
-        skip: 10,
-        take: 10,
-      });
+    it('% e _ della ricerca restano letterali', async () => {
+      const qb = mockQueryBuilder([[], 0]);
+      repo.createQueryBuilder.mockReturnValue(qb);
 
-      expect(result).toEqual({
-        data: mockLogs,
-        total: 2,
-        page: 2,
-        pageSize: 10,
-      });
+      await service.findAll({ search: "100%_d'a" });
+
+      expect(qb.andWhere).toHaveBeenCalledWith(FOLDED_SEARCH_SQL, { search: "%100\\%\\_d'a%" });
     });
 
     it('should fall back to defaults when no parameters are provided', async () => {
-      repo.findAndCount.mockResolvedValue([[], 0]);
+      const qb = mockQueryBuilder([[], 0]);
+      repo.createQueryBuilder.mockReturnValue(qb);
 
       await service.findAll({});
 
-      expect(repo.findAndCount).toHaveBeenCalledWith({
-        where: {},
-        order: { createdAt: 'DESC' },
-        skip: 0,
-        take: 50,
-      });
+      expect(qb.skip).toHaveBeenCalledWith(0);
+      expect(qb.take).toHaveBeenCalledWith(50);
+      expect(qb.andWhere).not.toHaveBeenCalled();
     });
 
     it('operatorFilter senza search: restringe a un solo operatore (registro completo NON accessibile a user)', async () => {
-      repo.findAndCount.mockResolvedValue([[], 0]);
+      const qb = mockQueryBuilder([[], 0]);
+      repo.createQueryBuilder.mockReturnValue(qb);
 
       await service.findAll({ operatorFilter: 'mario.rossi' });
 
-      expect(repo.findAndCount).toHaveBeenCalledWith({
-        where: { operator: 'mario.rossi' },
-        order: { createdAt: 'DESC' },
-        skip: 0,
-        take: 50,
-      });
+      expect(qb.andWhere).toHaveBeenCalledTimes(1);
+      expect(qb.andWhere).toHaveBeenCalledWith('log.operator = :operatorFilter', { operatorFilter: 'mario.rossi' });
     });
 
-    it('operatorFilter con search: ogni ramo OR viene ristretto allo stesso operatore', async () => {
-      repo.findAndCount.mockResolvedValue([[], 0]);
+    it('operatorFilter con search: la ricerca vale solo sulle righe di quell\'operatore', async () => {
+      const qb = mockQueryBuilder([[], 0]);
+      repo.createQueryBuilder.mockReturnValue(qb);
 
       await service.findAll({ search: 'Camp', operatorFilter: 'mario.rossi' });
 
-      expect(repo.findAndCount).toHaveBeenCalledWith({
-        where: [
-          { operator: 'mario.rossi' },
-          { campaignName: expect.any(Object), operator: 'mario.rossi' },
-          { action: expect.any(Object), operator: 'mario.rossi' },
-        ],
-        order: { createdAt: 'DESC' },
-        skip: 0,
-        take: 50,
-      });
+      expect(qb.andWhere).toHaveBeenCalledWith(FOLDED_SEARCH_SQL, { search: '%Camp%' });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.operator = :operatorFilter', { operatorFilter: 'mario.rossi' });
     });
   });
 });

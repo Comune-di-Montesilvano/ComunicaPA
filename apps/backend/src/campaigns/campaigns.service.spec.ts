@@ -1047,7 +1047,7 @@ describe('CampaignsService', () => {
     await service.getRecipientStats('uuid-1', 1, 20, 'rossi');
 
     expect(qb.andWhere).toHaveBeenCalledWith(
-      `(r.fullName ILIKE :search OR r.codiceFiscale ILIKE :search OR ${identifierSearchSql('r', 'CAST(:searchExtCol AS text)', 'search')})`,
+      `(unaccent(lower(r.fullName)) LIKE unaccent(lower(:search)) OR r.codiceFiscale ILIKE :search OR ${identifierSearchSql('r', 'CAST(:searchExtCol AS text)', 'search')})`,
       { search: '%rossi%', searchExtCol: 'external_id' },
     );
   });

@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { sendStatusSince } from '../channels/send/send-status-history.util.js';
 import { externalIdColumnOfCampaignSql, identifierSearchSql } from '../campaigns/recipient-identifier-search.util.js';
+import { containsPattern, foldedLikeSql } from '../common/text-search.js';
 import { resolveExternalId } from '../channels/external-id-mapping.util.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository, type EntityManager, type QueryRunner } from 'typeorm';
@@ -158,14 +159,14 @@ export class NotificationsSearchService {
 
     const searchText = filters.query || filters.codiceFiscale;
     if (searchText) {
-      const q = `%${searchText.trim()}%`;
+      const q = containsPattern(searchText);
       // Numero di protocollo (assegnato a ogni tentativo protocollato).
       const protocol = parseProtocolQuery(searchText);
       const protocolSql = protocol
         ? ` OR EXISTS (SELECT 1 FROM notification_attempts p WHERE p.recipient_id = recipient.id AND p.protocol_number = :protocolNumber${protocol.year !== null ? ' AND p.protocol_year = :protocolYear' : ''})`
         : '';
       qb.andWhere(
-        `(LOWER(recipient.codiceFiscale) LIKE LOWER(:q) OR LOWER(recipient.fullName) LIKE LOWER(:q) OR LOWER(recipient.email) LIKE LOWER(:q) OR LOWER(recipient.pec) LIKE LOWER(:q) OR EXISTS (SELECT 1 FROM notification_attempts a WHERE a.recipient_id = recipient.id AND LOWER(a.iun) LIKE LOWER(:q)) OR ${identifierSearchSql('recipient', externalIdColumnOfCampaignSql('campaign'), 'q')}${protocolSql})`,
+        `(LOWER(recipient.codiceFiscale) LIKE LOWER(:q) OR ${foldedLikeSql('recipient.fullName', 'q')} OR LOWER(recipient.email) LIKE LOWER(:q) OR LOWER(recipient.pec) LIKE LOWER(:q) OR EXISTS (SELECT 1 FROM notification_attempts a WHERE a.recipient_id = recipient.id AND LOWER(a.iun) LIKE LOWER(:q)) OR ${identifierSearchSql('recipient', externalIdColumnOfCampaignSql('campaign'), 'q')}${protocolSql})`,
         {
           q,
           ...(protocol ? { protocolNumber: protocol.number } : {}),
@@ -178,8 +179,8 @@ export class NotificationsSearchService {
     const campaignText = filters.campaignId?.trim();
     if (campaignText) {
       qb.andWhere(
-        '(CAST(campaign.id AS text) ILIKE :campaignQ OR campaign.name ILIKE :campaignQ)',
-        { campaignQ: `%${campaignText}%` },
+        `(CAST(campaign.id AS text) ILIKE :campaignQ OR ${foldedLikeSql('campaign.name', 'campaignQ')})`,
+        { campaignQ: containsPattern(campaignText) },
       );
     }
     const createdByText = filters.createdBy?.trim();

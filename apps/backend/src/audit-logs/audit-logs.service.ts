@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like, type FindOptionsWhere } from 'typeorm';
+import { Repository } from 'typeorm';
 import { AuditLog } from '../entities/audit-log.entity.js';
+import { containsPattern, foldedLikeSql } from '../common/text-search.js';
 
 export interface AuditLogQueryDto {
   page?: number;
@@ -47,30 +48,26 @@ export class AuditLogsService {
 
     const skip = (page - 1) * pageSize;
 
-    let where: FindOptionsWhere<AuditLog> | FindOptionsWhere<AuditLog>[] = {};
+    const qb = this.auditLogRepo
+      .createQueryBuilder('log')
+      .orderBy('log.createdAt', 'DESC')
+      .skip(skip)
+      .take(pageSize);
     if (search) {
-      where = [
-        { operator: Like(`%${search}%`) },
-        { campaignName: Like(`%${search}%`) },
-        { action: Like(`%${search}%`) },
-      ];
+      // Accenti e maiuscole non contano; % e _ letterali.
+      qb.andWhere(
+        `(${foldedLikeSql('log.operator', 'search')} OR ${foldedLikeSql('log.campaignName', 'search')} OR ${foldedLikeSql('log.action', 'search')})`,
+        { search: containsPattern(search) },
+      );
     }
 
-    // Un 'user' vede solo la propria attività, mai il registro completo —
-    // sovrascrive volutamente operator su ogni ramo OR (una ricerca per
-    // sotto-stringa dell'operatore non ha senso ristretta al proprio username).
+    // Un 'user' vede solo la propria attività, mai il registro completo:
+    // il filtro operatore vale in AND con la ricerca.
     if (query.operatorFilter) {
-      where = Array.isArray(where)
-        ? where.map((clause) => ({ ...clause, operator: query.operatorFilter }))
-        : { ...where, operator: query.operatorFilter };
+      qb.andWhere('log.operator = :operatorFilter', { operatorFilter: query.operatorFilter });
     }
 
-    const [data, total] = await this.auditLogRepo.findAndCount({
-      where,
-      order: { createdAt: 'DESC' },
-      skip,
-      take: pageSize,
-    });
+    const [data, total] = await qb.getManyAndCount();
 
     return {
       data,

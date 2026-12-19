@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ENTITIES, MIGRATIONS } from './schema.list.js';
 import type { AppConfiguration } from '../config/configuration.js';
+import { DevDatabaseExtensions } from './dev-database-extensions.js';
 
 @Module({
   imports: [
@@ -21,5 +22,6 @@ import type { AppConfiguration } from '../config/configuration.js';
       }),
     }),
   ],
+  providers: [DevDatabaseExtensions],
 })
 export class DatabaseModule {}

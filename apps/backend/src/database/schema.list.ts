@@ -90,6 +90,7 @@ import { AddSendLastCheckedAt1791600000000 } from './migrations/1791600000000-Ad
 import { CreateResendScan1791700000000 } from './migrations/1791700000000-CreateResendScan.js';
 import { AddRecipientResendRefIndex1791800000000 } from './migrations/1791800000000-AddRecipientResendRefIndex.js';
 import { AddResendScanItemDraftCampaign1791900000000 } from './migrations/1791900000000-AddResendScanItemDraftCampaign.js';
+import { EnableUnaccent1792000000000 } from './migrations/1792000000000-EnableUnaccent.js';
 import { AddSendTimeline1790800000000 } from './migrations/1790800000000-AddSendTimeline.js';
 import { FixPosteMovementTimezone1790900000000 } from './migrations/1790900000000-FixPosteMovementTimezone.js';
 import { AddCampaignSigner1791000000000 } from './migrations/1791000000000-AddCampaignSigner.js';
@@ -201,4 +202,5 @@ export const MIGRATIONS: Function[] = [
   CreateResendScan1791700000000,
   AddRecipientResendRefIndex1791800000000,
   AddResendScanItemDraftCampaign1791900000000,
+  EnableUnaccent1792000000000,
 ];
