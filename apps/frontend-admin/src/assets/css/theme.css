@@ -157,26 +157,28 @@
   --bo-shadow-float-off: 0 2px 8px rgba(23, 50, 77, 0.10); /* bottoni flottanti spenti */
   --bo-float-shade: rgba(23, 50, 77, 0.12); /* punta del fumetto "Manca" */
   --bo-shadow-toast: 0 8px 24px rgba(23, 50, 77, 0.18);
-  --bo-shadow-confirm: 0 4px 14px rgba(0, 0, 0, 0.15); /* avvertimento della conferma armata */
-  --bo-shadow-pop: 0 4px 14px rgba(0, 0, 0, 0.15);     /* popover delle tappe SEND (sopra la finestra: livello 4) */
+  --bo-shadow-confirm: var(--bo-shadow-4); /* avvertimento della conferma armata (in scuro livello 3) */
   --bo-shadow-menu: 0 8px 24px rgba(31, 42, 55, 0.12); /* menu Azioni/Esporta */
   --bo-shadow-picker: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08); /* select aperta */
   --bo-shadow-tip: 0 4px 14px rgba(15, 27, 45, 0.08);  /* tooltip dei grafici */
-  /* Veli dosati con color-mix: --bo-veil scurisce in chiaro e schiarisce in scuro,
-     --bo-highlight schiarisce i pieni in entrambi */
+  /* Velo dosato con color-mix: scurisce in chiaro, schiarisce in scuro */
   --bo-veil: #17324d;
-  --bo-highlight: #ffffff;
   --bo-accent-tint: rgba(0, 102, 204, 0.12); /* voce scelta nella select, alone della casella */
+  --bo-on-accent-tint: var(--bi-navy); /* testo della voce scelta */
+  /* Livello relativo delle tendine (select aperta, menu, SearchableSelect): 2 sulla
+     pagina, 4 dentro una finestra (.mshell, livello 3: vedi in fondo) */
+  --bo-elev-pop: var(--bo-elev-2);
+  --bo-menu-hover: #F1F3F7;      /* voce di menu sotto il puntatore */
   /* Avvisi nell'angolo (livello 4) */
   --bo-on-toast: var(--ms-ink);
   --bo-toast-muted: var(--ms-ink-soft); /* filo a sinistra, × di chiusura */
   --bo-toast-line: rgba(23, 50, 77, 0.12);
   /* Controlli */
-  --bo-check-line: #8996a8;      /* bordo della casella, AA 3:1: era #8A97A8 */
+  --bo-check-line: #8592a5;      /* bordo della casella, AA 3:1 anche su #f8fafc: era #8A97A8 */
   --bo-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --bo-check-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
   --bo-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%235B6675' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --bo-switch-line: #8496ad;     /* bordo dell'interruttore, AA 3:1: era #b7c2cf */
+  --bo-switch-line: #8093ab;     /* bordo dell'interruttore, AA 3:1 anche su #f8fafc: era #b7c2cf */
   --bo-switch-track: #e6ebf1;
   --bo-switch-knob: #ffffff;
   --bo-switch-knob-on: #ffffff;  /* pomello sull'accento */
@@ -187,9 +189,9 @@
   /* Dettaglio campagna e notifica */
   --bo-ink-muted: #5B6675;       /* testo secondario dei dettagli */
   --bo-rule: #D5DAE3;            /* filetti, rotaia del percorso, binario della barra esito */
-  --bo-item-hover: #F1F3F7;      /* voce di menu/legenda sotto il puntatore */
+  --bo-item-hover: #F1F3F7;      /* voce di legenda sotto il puntatore */
   --bo-item-active: #E9ECF2;     /* voce di legenda scelta */
-  --bo-item-disabled: #9AA3AF;   /* voce di menu/option spenta (esente WCAG 1.4.3) */
+  --bo-item-disabled: #8b96a4;   /* voce di menu/option spenta, 3:1: era #9AA3AF */
   --bo-link-bright: #0d6efd;     /* link nel percorso della notifica */
   --bo-ok-text: var(--ms-green-700);
   --bo-ko-text: #B42318;
@@ -211,20 +213,15 @@
   --bo-run-text: #1d5fae;
   --bo-pill-ok: #e6f5ee;
   --bo-pill-run: #e7f0fb;
-  --bo-pill-bad: #fdecea;
   --bo-pill-warning: #fff6e0;
   --bo-on-pill-warning: #8a5a00;
   --bo-pill-warning-line: #f3dfae;
-  --bo-pill-idle: #eef1f5;
-  --bo-on-pill-idle: #616e83;    /* AA: era ink-3 (4.0:1 su #eef1f5) */
+  --bo-on-pill-idle: #616e83;    /* AA: era ink-3 (4.0:1 sul fondo grigio) */
   --bo-chip-ok-line: #b7dfc9;
   --bo-on-chip-ok: #0f6a43;
   --bo-chip-ok-hover: #d6efe2;
   --bo-hero-from: var(--bi-navy); /* fascia della dashboard: scura in entrambi i temi */
   --bo-hero-to: #1f4d7a;
-  --bo-on-hero: #ffffff;
-  --bo-hero-btn-hover: #eef3f9;
-  --bo-online: #4ade80;
   --bo-bright-line: #2a78d6;     /* zona di caricamento, lavoro aperto */
   --bo-drop-hover: #f1f6fd;
   --bo-drop-filled: #f5f9fe;
@@ -360,13 +357,14 @@
   --bo-float-shade: rgba(0, 0, 0, 0.4);
   --bo-shadow-toast: var(--bo-shadow-4);
   --bo-shadow-confirm: var(--bo-shadow-3); /* conferma = livello 3 */
-  --bo-shadow-pop: var(--bo-shadow-4);     /* popover dentro la finestra = livello 4 */
   --bo-shadow-menu: var(--bo-shadow-2);
   --bo-shadow-picker: var(--bo-shadow-2);
   --bo-shadow-tip: var(--bo-shadow-4);     /* suggerimenti = livello 4 */
   --bo-veil: #ffffff;
-  --bo-highlight: #ffffff;
-  --bo-accent-tint: rgba(79, 143, 217, 0.18); /* accent-text 4.6:1 sopra, anche sul livello 2 */
+  --bo-accent-tint: rgba(79, 143, 217, 0.18);
+  --bo-on-accent-tint: #e6edf5;  /* accent-text sulla tinta non regge sul livello 4 */
+  --bo-elev-pop: var(--bo-elev-2);
+  --bo-menu-hover: #2a3b50;      /* un gradino sopra il menu (livello 2) */
   --bo-on-toast: #e6edf5;
   --bo-toast-muted: #b8c4d3;     /* livello 4: il tenue è ink-2 */
   --bo-toast-line: #34465b;
@@ -386,7 +384,7 @@
   --bo-rule: #34465b;
   --bo-item-hover: #223142;
   --bo-item-active: #1e3247;
-  --bo-item-disabled: #5f708a;
+  --bo-item-disabled: #7d8ea5;  /* 3:1 anche sul livello 4 */
   --bo-link-bright: #7fb2ee;
   --bo-ok-text: #6fcf94;
   --bo-ko-text: #f6879a;
@@ -406,23 +404,23 @@
   --bo-run-text: #8fc0f2;
   --bo-pill-ok: #173323;
   --bo-pill-run: #15283d;
-  --bo-pill-bad: #3a1d24;
   --bo-pill-warning: #3a3012;
   --bo-on-pill-warning: #f0cd6e;
   --bo-pill-warning-line: #6b5520;
-  --bo-pill-idle: #223041;
   --bo-on-pill-idle: #a3b1c4;
   --bo-chip-ok-line: #2c6b47;
   --bo-on-chip-ok: #8fdcaa;
   --bo-chip-ok-hover: #1f4230;
   --bo-hero-from: #17324d;
   --bo-hero-to: #1f3f63;
-  --bo-on-hero: #ffffff;
-  --bo-hero-btn-hover: #eef3f9;
-  --bo-online: #4ade80;
   --bo-bright-line: #5aa2f0;
   --bo-drop-hover: #15283d;
   --bo-drop-filled: #132233;
   --bo-row-open: #1b2836;
   --bo-icon-tile: #1d2f45;
 }
+
+/* Elevazione relativa: dentro una finestra (livello 3) menu e tendine salgono al 4.
+   In scuro la voce sotto il puntatore resta un gradino sopra la tendina. */
+.mshell { --bo-elev-pop: var(--bo-elev-4); }
+[data-theme="dark"] .mshell { --bo-menu-hover: color-mix(in srgb, var(--bo-veil) 8%, var(--bo-elev-pop)); }

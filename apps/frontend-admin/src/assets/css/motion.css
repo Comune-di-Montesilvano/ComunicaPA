@@ -133,7 +133,7 @@
   content: "";
   position: absolute; left: 0; top: 0;
   width: 100%; height: 100%;
-  background: color-mix(in srgb, var(--bo-highlight) 22%, transparent);
+  background: rgba(255, 255, 255, .22); /* theme-ok: velo chiaro sul pieno di pericolo in entrambi i temi */
   transform-origin: left;
   animation: mo-arm-fill var(--arm-delay) linear forwards;
   pointer-events: none;
@@ -172,6 +172,8 @@
   color: var(--bo-danger-text);
   animation: mo-fade-up var(--motion-base) var(--ease-out);
 }
+/* Armata dentro una finestra (livello 3): l'avvertimento (portale su body) sale al 4 */
+body:has(.mshell) .confirm-warning { background: var(--bo-elev-4); }
 
 /* ---------- Skeleton di caricamento ---------- */
 .sk {
@@ -619,6 +621,9 @@ html, body { overscroll-behavior-y: none; }
 .cd-menu-list, .ss-menu, .nd-perf-pop { animation: mo-menu-in 180ms var(--ease-out); }
 .cd-menu-list { transform-origin: top right; }
 .ss-menu { transform-origin: top left; }
+/* Tendina di SearchableSelect: livello relativo (2 sulla pagina, 4 in una finestra) */
+.ss-menu { background-color: var(--bo-elev-pop) !important; }
+.mshell .ss-menu .text-muted { color: var(--bo-ink-2) !important; } /* livello 4: il tenue è ink-2 */
 .nd-perf-pop { transform-origin: top center; }
 .nd-perf-pop-first .nd-perf-pop { transform-origin: top left; }
 .nd-perf-pop-last .nd-perf-pop { transform-origin: top right; }
@@ -643,7 +648,7 @@ input.list-search:focus-within { transform: scale(1.012); }
   content: "";
   position: absolute; inset: 0;
   z-index: -1;
-  background: color-mix(in srgb, var(--bo-highlight) 28%, transparent);
+  background: rgba(255, 255, 255, .28); /* theme-ok: velo chiaro sul pieno in entrambi i temi */
   transform-origin: left;
   transform: scaleX(var(--p, 0));
   transition: transform var(--motion-base) var(--ease-out);
@@ -784,7 +789,7 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
     border-radius: var(--bo-radius-sm, .375rem);
     padding: 4px;
     margin-top: 4px;
-    background: var(--bo-elev-2);
+    background: var(--bo-elev-pop);
     box-shadow: var(--bo-shadow-picker);
     max-height: min(320px, 60vh);
     transform-origin: top center;
@@ -798,6 +803,7 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
     select:not([multiple]):not([size]):open::picker(select) { opacity: 0; scale: .96; }
   }
   select:not([multiple]):not([size]) option {
+    background-color: transparent; /* il fondo è quello della tendina (livello relativo), non del campo */
     padding: .45rem .65rem;
     border-radius: calc(var(--bo-radius-sm, .375rem) - 2px);
     font-size: .9rem;
@@ -805,7 +811,7 @@ select:not([multiple]):not([size]):disabled { opacity: .6; cursor: default; }
   }
   select:not([multiple]):not([size]) option:hover,
   select:not([multiple]):not([size]) option:focus-visible { background: var(--bo-accent-soft); outline: none; }
-  select:not([multiple]):not([size]) option:checked { background: var(--bo-accent-tint); color: var(--bo-accent-text); font-weight: 600; }
+  select:not([multiple]):not([size]) option:checked { background: var(--bo-accent-tint); color: var(--bo-on-accent-tint); font-weight: 600; }
   select:not([multiple]):not([size]) option::checkmark { display: none; }
   select:not([multiple]):not([size]) option:disabled { color: var(--bo-item-disabled); cursor: default; }
 }

@@ -80,7 +80,10 @@ async function themes() {
 }
 
 // Testo normale: 4.5:1 [testo, fondo]
-const TEXT_PAIRS: Array<[string, string]> = [
+// [testo, fondo, sotto la tinta trasparente (predefinito --bo-surface)]; un colore
+// '#…' al posto del ruolo = colore fisso con theme-ok (fascia della dashboard)
+type Pair = [string, string, string?];
+const TEXT_PAIRS: Pair[] = [
   ['--bo-ink-1', '--bo-bg'], ['--bo-ink-1', '--bo-surface'], ['--bo-ink-1', '--bo-surface-soft'],
   ['--bo-ink-2', '--bo-bg'], ['--bo-ink-2', '--bo-surface'], ['--bo-ink-2', '--bo-surface-soft'],
   ['--bo-ink-1', '--bo-input'],
@@ -157,7 +160,9 @@ const TEXT_PAIRS: Array<[string, string]> = [
   // animazioni, dettagli e statistiche (Task 4)
   ['--bo-on-toast', '--bo-elev-4'], // avvisi nell'angolo
   ['--bo-ink-control', '--bo-elev-4'], // popover delle tappe SEND, sopra la finestra
-  ['--bo-accent-text', '--bo-accent-tint'], // voce scelta della select aperta
+  // voce scelta della select aperta: tinta sul livello 2 (pagina) e 4 (finestra)
+  ['--bo-on-accent-tint', '--bo-accent-tint', '--bo-elev-2'], ['--bo-on-accent-tint', '--bo-accent-tint', '--bo-elev-4'],
+  ['--bo-ink-control', '--bo-menu-hover'], // voce di menu sotto il puntatore
   ...['--bo-surface', '--bo-elev-2', '--bo-elev-3', '--bo-item-hover', '--bo-item-active']
     .map((bg): [string, string] => ['--bo-ink-muted', bg]),
   ['--bo-ink-control', '--bo-item-hover'], ['--bo-ink-control', '--bo-item-active'],
@@ -166,14 +171,14 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ['--bo-ok-text', '--bo-elev-3'], ['--bo-ko-text', '--bo-elev-3'], ['--bo-warn-text', '--bo-elev-3'],
   ['--bo-good-text', '--bo-surface'], ['--bo-bad-text', '--bo-surface'],
   ['--bo-good-text', '--bo-pill-ok'], ['--bo-run-text', '--bo-pill-run'], ['--bo-run-text', '--bo-drop-hover'],
-  ['--bo-error-ink', '--bo-pill-bad'], ['--bo-on-pill-warning', '--bo-pill-warning'],
-  ['--bo-on-pill-idle', '--bo-pill-idle'],
+  ['--bo-error-ink', '--bo-danger-soft'], ['--bo-on-pill-warning', '--bo-pill-warning'],
+  ['--bo-on-pill-idle', '--bo-neutral-soft'],
   ['--bo-on-chip-ok', '--bo-pill-ok'], ['--bo-on-chip-ok', '--bo-chip-ok-hover'],
-  ['--bo-on-hero', '--bo-hero-from'], ['--bo-on-hero', '--bo-hero-to'],
-  ['--bo-hero-from', '--bo-on-hero'], ['--bo-hero-from', '--bo-hero-btn-hover'], // bottone bianco della fascia
+  ['#ffffff', '--bo-hero-from'], ['#ffffff', '--bo-hero-to'],
+  ['--bo-hero-from', '#ffffff'], ['--bo-hero-from', '#eef3f9'], // bottone bianco della fascia
 ];
 // Bordi dei campi e componenti: 3:1
-const BORDER_PAIRS: Array<[string, string]> = [
+const BORDER_PAIRS: Pair[] = [
   ['--bo-field-border', '--bo-input'],
   ['--bo-field-border', '--bo-surface'],
   ['--bo-field-border', '--bo-surface-soft'],
@@ -181,8 +186,9 @@ const BORDER_PAIRS: Array<[string, string]> = [
   ['--bo-field-border', '--bo-elev-3'], // campi nelle finestre
   ['--bo-stemma-focus', '--bo-input'], // campo del login a fuoco
   ['--bo-ink-icon', '--bo-surface'], ['--bo-ink-icon', '--bo-elev-3'], // icona di chiusura
-  ...['--bo-input', '--bo-surface', '--bo-elev-3'].map((bg): [string, string] => ['--bo-check-line', bg]), // caselle
-  ['--bo-switch-line', '--bo-surface'], ['--bo-switch-line', '--bo-elev-3'], // interruttori
+  ...['--bo-input', '--bo-surface', '--bo-surface-soft', '--bo-elev-3'].map((bg): Pair => ['--bo-check-line', bg]), // caselle
+  ...['--bo-surface', '--bo-surface-soft', '--bo-elev-3'].map((bg): Pair => ['--bo-switch-line', bg]), // interruttori
+  ['--bo-ink-muted', '--bo-menu-hover'], // icone delle voci di menu
   ['--bo-toast-muted', '--bo-elev-4'], // × degli avvisi
   ['--bo-danger', '--bo-elev-4'], // bordo dell'avviso di errore
   // segmenti dell'esito (card) e segni per fonte del percorso (finestra)
@@ -192,8 +198,10 @@ const BORDER_PAIRS: Array<[string, string]> = [
     .map((t): [string, string] => [t, '--bo-elev-3']),
 ];
 // Controlli disattivati: esenti da WCAG 1.4.3, soglia di leggibilità 3:1
-const DISABLED_PAIRS: Array<[string, string]> = [
+const DISABLED_PAIRS: Pair[] = [
   ['--bo-disabled-ink', '--bo-disabled-bg'],
+  // voci spente di menu e select aperta: sul livello 2 (pagina) e 4 (finestra)
+  ['--bo-item-disabled', '--bo-elev-2'], ['--bo-item-disabled', '--bo-elev-4'],
 ];
 
 const ROLES = [
@@ -219,8 +227,8 @@ const ROLES = [
   ]),
   '--bo-neutral', '--bo-on-neutral', '--bo-overlay', '--bo-focus',
   '--bo-elev-rim', '--bo-shadow-float', '--bo-shadow-float-off', '--bo-float-shade', '--bo-shadow-toast',
-  '--bo-shadow-confirm', '--bo-shadow-pop', '--bo-shadow-menu', '--bo-shadow-picker', '--bo-shadow-tip',
-  '--bo-veil', '--bo-highlight', '--bo-accent-tint', '--bo-on-toast', '--bo-toast-muted', '--bo-toast-line',
+  '--bo-shadow-confirm', '--bo-shadow-menu', '--bo-shadow-picker', '--bo-shadow-tip',
+  '--bo-veil', '--bo-accent-tint', '--bo-on-accent-tint', '--bo-elev-pop', '--bo-menu-hover', '--bo-on-toast', '--bo-toast-muted', '--bo-toast-line',
   '--bo-check-line', '--bo-check-mark', '--bo-check-dash', '--bo-select-arrow',
   '--bo-switch-line', '--bo-switch-track', '--bo-switch-knob', '--bo-switch-knob-on', '--bo-switch-shade',
   '--bo-skeleton', '--bo-option-selected', '--bo-ink-3-tint', '--bo-ink-muted', '--bo-rule',
@@ -228,9 +236,9 @@ const ROLES = [
   '--bo-ok-text', '--bo-ko-text', '--bo-warn-text',
   ...['green', 'amber', 'navy', 'purple', 'plum', 'gold', 'teal', 'muted'].map((t) => `--bo-tone-${t}`),
   '--bo-attention', '--bo-good-text', '--bo-bad-text', '--bo-error-ink', '--bo-run-text',
-  '--bo-pill-ok', '--bo-pill-run', '--bo-pill-bad', '--bo-pill-warning', '--bo-on-pill-warning', '--bo-pill-warning-line',
-  '--bo-pill-idle', '--bo-on-pill-idle', '--bo-chip-ok-line', '--bo-on-chip-ok', '--bo-chip-ok-hover',
-  '--bo-hero-from', '--bo-hero-to', '--bo-on-hero', '--bo-hero-btn-hover', '--bo-online',
+  '--bo-pill-ok', '--bo-pill-run', '--bo-pill-warning', '--bo-on-pill-warning', '--bo-pill-warning-line',
+  '--bo-on-pill-idle', '--bo-chip-ok-line', '--bo-on-chip-ok', '--bo-chip-ok-hover',
+  '--bo-hero-from', '--bo-hero-to',
   '--bo-bright-line', '--bo-drop-hover', '--bo-drop-filled', '--bo-row-open', '--bo-icon-tile',
 ];
 
@@ -354,17 +362,19 @@ const LIGHT_TODAY: Vars = {
   '--bo-float-shade': 'rgba(23, 50, 77, 0.12)',
   '--bo-shadow-toast': '0 8px 24px rgba(23, 50, 77, 0.18)',
   '--bo-shadow-confirm': '0 4px 14px rgba(0, 0, 0, 0.15)',
-  '--bo-shadow-pop': '0 4px 14px rgba(0, 0, 0, 0.15)',
   '--bo-shadow-menu': '0 8px 24px rgba(31, 42, 55, 0.12)',
   '--bo-shadow-picker': '0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08)',
   '--bo-shadow-tip': '0 4px 14px rgba(15, 27, 45, 0.08)',
   '--bo-veil': '#17324d', // hover rgba(23, 50, 77, .08)
   '--bo-accent-tint': 'rgba(0, 102, 204, 0.12)',
+  '--bo-on-accent-tint': 'var(--bi-navy)', // option:checked (--brand-primary)
+  '--bo-elev-pop': '#ffffff',
+  '--bo-menu-hover': '#F1F3F7', // .cd-menu-item:hover
   '--bo-on-toast': 'var(--ms-ink)',
   '--bo-toast-muted': 'var(--ms-ink-soft)',
   '--bo-toast-line': 'rgba(23, 50, 77, 0.12)',
-  '--bo-check-line': '#8996a8', // era #8A97A8 (2.97:1 su bianco), scurito al minimo
-  '--bo-switch-line': '#8496ad', // era #b7c2cf (1.8:1 su bianco), scurito al minimo per 3:1
+  '--bo-check-line': '#8592a5', // era #8A97A8 (2.97:1 su bianco), scurito al minimo per 3:1 anche su surface-soft
+  '--bo-switch-line': '#8093ab', // era #b7c2cf (1.8:1 su bianco), scurito al minimo per 3:1 anche su surface-soft
   '--bo-switch-track': '#e6ebf1',
   '--bo-switch-knob': '#ffffff',
   '--bo-switch-knob-on': '#ffffff',
@@ -376,7 +386,7 @@ const LIGHT_TODAY: Vars = {
   '--bo-rule': '#D5DAE3',
   '--bo-item-hover': '#F1F3F7',
   '--bo-item-active': '#E9ECF2',
-  '--bo-item-disabled': '#9AA3AF',
+  '--bo-item-disabled': '#8b96a4', // era #9AA3AF (2.5:1 su bianco), scurito al minimo per 3:1
   '--bo-link-bright': '#0d6efd',
   '--bo-ok-text': 'var(--ms-green-700)',
   '--bo-ko-text': '#B42318',
@@ -396,20 +406,15 @@ const LIGHT_TODAY: Vars = {
   '--bo-run-text': '#1d5fae',
   '--bo-pill-ok': '#e6f5ee',
   '--bo-pill-run': '#e7f0fb',
-  '--bo-pill-bad': '#fdecea',
   '--bo-pill-warning': '#fff6e0',
   '--bo-on-pill-warning': '#8a5a00',
   '--bo-pill-warning-line': '#f3dfae',
-  '--bo-pill-idle': '#eef1f5',
   '--bo-on-pill-idle': '#616e83', // era ink-3 (4.0:1 su #eef1f5), scurito al minimo
   '--bo-chip-ok-line': '#b7dfc9',
   '--bo-on-chip-ok': '#0f6a43',
   '--bo-chip-ok-hover': '#d6efe2',
   '--bo-hero-from': 'var(--bi-navy)',
   '--bo-hero-to': '#1f4d7a',
-  '--bo-on-hero': '#ffffff',
-  '--bo-hero-btn-hover': '#eef3f9',
-  '--bo-online': '#4ade80',
   '--bo-bright-line': '#2a78d6',
   '--bo-drop-hover': '#f1f6fd',
   '--bo-drop-filled': '#f5f9fe',
@@ -490,13 +495,14 @@ describe('theme.css: elevazione', () => {
 });
 
 describe('theme.css: contrasto WCAG AA', () => {
-  async function below(name: 'light' | 'dark', pairs: Array<[string, string]>, min: number) {
+  async function below(name: 'light' | 'dark', pairs: Pair[], min: number) {
     const t = await themes();
     const { vars } = t[name];
     const surface = resolve(vars['--bo-surface'], vars, t.base);
-    const color = (role: string) => flatten(resolve(vars[role], vars, t.base), surface);
+    const value = (role: string) => (role.startsWith('#') ? role : resolve(vars[role], vars, t.base));
+    const color = (role: string, under?: string) => flatten(value(role), under ? value(under) : surface);
     return pairs
-      .map(([fg, bg]) => [fg, bg, contrast(color(fg), color(bg))] as const)
+      .map(([fg, bg, under]) => [fg, bg, contrast(color(fg, under), color(bg, under))] as const)
       .filter(([, , r]) => r < min)
       .map(([fg, bg, r]) => `${fg} su ${bg}: ${r.toFixed(2)}`);
   }

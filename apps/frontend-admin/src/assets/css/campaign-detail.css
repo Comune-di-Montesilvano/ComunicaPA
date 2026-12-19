@@ -131,7 +131,7 @@
   top: calc(100% + 4px);
   z-index: 20;
   min-width: 15rem;
-  background: var(--bo-elev-2);
+  background: var(--bo-elev-pop);
   border: 1px solid var(--bo-rule);
   border-radius: 0.4rem;
   box-shadow: inset 0 1px 0 var(--bo-elev-rim), var(--bo-shadow-menu);
@@ -154,7 +154,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.cd-menu-item:hover:not(:disabled), .cd-menu-item:focus-visible { background: var(--bo-item-hover); outline: none; }
+.cd-menu-item:hover:not(:disabled), .cd-menu-item:focus-visible { background: var(--bo-menu-hover); outline: none; }
 .cd-menu-item:disabled { color: var(--bo-item-disabled); cursor: default; }
 .cd-menu-item svg { flex-shrink: 0; color: var(--bo-ink-muted); }
 
