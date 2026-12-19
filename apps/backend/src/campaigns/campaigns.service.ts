@@ -43,7 +43,7 @@ import type { GlobalStatsDto, NeverDownloadedRowDto } from './dto/global-stats.d
 import { mergeMonthlyTrend, computeDownloadPercentage, buildDateRangeWhere, buildSendTaxonomyStats, type SendTaxonomyCountRow, type SendTaxonomyCostRow, type SendTaxonomyStatDto } from './global-stats.util.js';
 import { sendEntityLegalDateOf, sendLegalDateOf } from './send-legal-date.util.js';
 import { buildCostAnalytics, sendShipCentsOf, type CostAnalyticsDto, type CostAttemptRow } from './cost-analytics.util.js';
-import { estimatePostal, estimateSend, postalSamplesOf, sendSamplesOf, type CostEstimateResponse, type CostEstimateRow } from './cost-estimate.util.js';
+import { estimatePostal, estimateSend, groupStatsOf, postalArOf, type CostEstimateResponse, type GroupStatsRow } from './cost-estimate.util.js';
 import type { PreviewMessageDto, PreviewMessageResult } from './dto/preview-message.dto.js';
 import type { NotificationChannel, NotificationJobData, OperatorRole } from '@comunicapa/shared-types';
 import { matchCountry, abbreviateLongMunicipality } from '@comunicapa/shared-types';
@@ -2698,51 +2698,111 @@ export class CampaignsService {
 
   /**
    * Stima costo di una campagna prima del lancio (riepilogo del wizard), dagli
-   * attempt costati degli ultimi 180 giorni: stesso perimetro di
+   * attempt costati (costo > 0) degli ultimi 180 giorni: stesso perimetro di
    * getCostAnalytics (campagne non di test, visibilità del richiedente).
-   * Solo campagne dello stesso canale: il prodotto si legge dal loro
-   * channel_config (default come postal.strategy / send-dispatch).
-   * Calcolo in cost-estimate.util.ts (puro, testato).
+   * Solo campagne dello stesso canale: il prodotto e le opzioni si leggono dal
+   * loro channel_config (default come postal.strategy / send-dispatch).
+   * Conteggi e percentili per gruppo in SQL (percentile_cont, interpolazione
+   * lineare); scelta del gruppo e somma in cost-estimate.util.ts (puro, testato).
    */
   async getCostEstimate(
     requester: CampaignRequester,
-    q: { channel: 'POSTAL' | 'SEND'; product: string; domestic: number; foreign: number },
+    q: {
+      channel: 'POSTAL' | 'SEND';
+      product: string;
+      domestic: number;
+      foreign: number;
+      /** Solo POSTAL: opzioni di stampa scelte nel wizard. */
+      postal?: { returnReceipt: boolean; color: boolean; duplex: boolean };
+    },
   ): Promise<CostEstimateResponse> {
     const visible = visibleCampaignSql('c', requester);
-    const productExpr = q.channel === 'POSTAL'
-      ? "COALESCE(NULLIF(c.channelConfig ->> 'postalServiceType', ''), 'Raccomandata')"
-      : "COALESCE(NULLIF(c.channelConfig ->> 'physicalCommunicationType', ''), 'AR_REGISTERED_LETTER')";
+    const base = () => {
+      const qb = this.attemptRepo
+        .createQueryBuilder('a')
+        .innerJoin('a.recipient', 'r')
+        .innerJoin('r.campaign', 'c')
+        .where('a.channelType = :channel', { channel: q.channel })
+        .andWhere('c.channelType = :channel')
+        .andWhere('a.costCents > 0')
+        .andWhere('c.isTest = false')
+        // created_at senza fuso, scritto in UTC: confronto con l'ora UTC.
+        .andWhere("c.createdAt >= (now() AT TIME ZONE 'UTC') - interval '180 days'");
+      if (visible) qb.andWhere(visible.sql, visible.params);
+      return qb;
+    };
+    const stat = (value: string, filter = '') => {
+      const f = filter ? ` FILTER (WHERE ${filter})` : '';
+      return {
+        count: `COUNT(*)${f}`,
+        p10: `percentile_cont(0.1) WITHIN GROUP (ORDER BY ${value})${f}`,
+        p50: `percentile_cont(0.5) WITHIN GROUP (ORDER BY ${value})${f}`,
+        p90: `percentile_cont(0.9) WITHIN GROUP (ORDER BY ${value})${f}`,
+      };
+    };
 
-    const qb = this.attemptRepo
-      .createQueryBuilder('a')
-      .innerJoin('a.recipient', 'r')
-      .innerJoin('r.campaign', 'c')
-      .select('a.costCents', 'costCents')
-      .addSelect('a.costBreakdown', 'costBreakdown')
-      .addSelect('a.postalStatus', 'postalStatus')
-      .addSelect(productExpr, 'product')
-      .where('a.channelType = :channel', { channel: q.channel })
-      .andWhere('c.channelType = :channel')
-      .andWhere('a.costCents IS NOT NULL')
-      .andWhere('c.isTest = false')
-      // created_at senza fuso, scritto in UTC: confronto con l'ora UTC.
-      .andWhere("c.createdAt >= (now() AT TIME ZONE 'UTC') - interval '180 days'");
-    // POSTAL: solo il prodotto scelto. SEND: tutti, la quota PA non dipende
-    // dalla carta; il filtro prodotto sui cartacei è in sendSamplesOf.
-    if (q.channel === 'POSTAL') qb.andWhere(`${productExpr} = :product`, { product: q.product });
-    if (visible) qb.andWhere(visible.sql, visible.params);
-
-    const raw = await qb.getRawMany<CostEstimateRow & { costCents: number | string | null }>();
-    const rows = raw.map((r) => ({ ...r, costCents: r.costCents === null ? null : Number(r.costCents) }));
-
-    let estimate;
     if (q.channel === 'POSTAL') {
-      estimate = estimatePostal(postalSamplesOf(rows), { domestic: q.domestic, foreign: q.foreign });
-    } else {
-      // SEND non distingue Italia/estero: conta tutti i destinatari.
-      const s = sendSamplesOf(rows, q.product);
-      estimate = estimateSend(s.paFees, s.analogTotals, q.domestic + q.foreign);
+      const productExpr = "COALESCE(NULLIF(c.channelConfig ->> 'postalServiceType', ''), 'Raccomandata')";
+      // Valore JSON "vero" come !!cfg[k] di postal.strategy.ts.
+      const truthy = (k: string) => `(c.channelConfig -> '${k}' IS NOT NULL AND c.channelConfig -> '${k}' NOT IN ('false'::jsonb, 'null'::jsonb, '0'::jsonb, '""'::jsonb))`;
+      const arExpr = `(${productExpr} LIKE 'Agol%' OR (${productExpr} LIKE 'Raccomandata%' AND ${truthy('postalReturnReceipt')}))`;
+      const colorExpr = truthy('postalColorPrint');
+      // Fronte/retro: assente = sì (default di postal.strategy.ts).
+      const duplexExpr = `(c.channelConfig -> 'postalDuplex' IS NULL OR ${truthy('postalDuplex')})`;
+      // cost_breakdown.nazionale false = estero; assente/null = Italia (come cost-analytics).
+      const zoneExpr = "CASE WHEN a.costBreakdown -> 'nazionale' = 'false'::jsonb THEN 'foreign' ELSE 'domestic' END";
+      const opts = q.postal ?? { returnReceipt: false, color: false, duplex: true };
+      const exactFilter = `${arExpr} = :ar AND ${colorExpr} = :color AND ${duplexExpr} = :duplex`;
+      const all = stat('a.costCents');
+      const exact = stat('a.costCents', exactFilter);
+      const rows = await base()
+        .select(zoneExpr, 'zone')
+        .addSelect(all.count, 'count').addSelect(all.p10, 'p10').addSelect(all.p50, 'p50').addSelect(all.p90, 'p90')
+        .addSelect(exact.count, 'xCount').addSelect(exact.p10, 'xP10').addSelect(exact.p50, 'xP50').addSelect(exact.p90, 'xP90')
+        // Sostituiti da App IO esclusiva: mai spediti.
+        .andWhere("a.postalStatus IS DISTINCT FROM 'AppIoSostituito'")
+        .andWhere(`${productExpr} = :product`, { product: q.product })
+        .setParameters({ ar: postalArOf(q.product, opts.returnReceipt), color: opts.color, duplex: opts.duplex })
+        .groupBy(zoneExpr)
+        .getRawMany<GroupStatsRow & { zone: 'domestic' | 'foreign'; xCount: string; xP10: string; xP50: string; xP90: string }>();
+      const zone = (z: 'domestic' | 'foreign') => rows.find((r) => r.zone === z);
+      const exactOf = (z: 'domestic' | 'foreign') => {
+        const r = zone(z);
+        return groupStatsOf(r && { count: r.xCount, p10: r.xP10, p50: r.xP50, p90: r.xP90 });
+      };
+      const estimate = estimatePostal(
+        {
+          exact: { domestic: exactOf('domestic'), foreign: exactOf('foreign') },
+          product: { domestic: groupStatsOf(zone('domestic')), foreign: groupStatsOf(zone('foreign')) },
+        },
+        { domestic: q.domestic, foreign: q.foreign },
+      );
+      return estimate ? { estimate } : { estimate: null, reason: 'few-samples' };
     }
+
+    // SEND: quota PA di ogni attempt (baseFeeCents, altrimenti costo meno la
+    // parte cartacea) qualunque prodotto — non dipende dalla carta; costo
+    // totale degli attempt andati su carta SOLO del prodotto richiesto.
+    const productExpr = "COALESCE(NULLIF(c.channelConfig ->> 'physicalCommunicationType', ''), 'AR_REGISTERED_LETTER')";
+    // Somma analogEvents[].analogCostCents numerici, come sendShipCentsOf.
+    const shipExpr = `COALESCE((SELECT SUM((e ->> 'analogCostCents')::numeric) FROM jsonb_array_elements(
+        CASE WHEN jsonb_typeof(a.costBreakdown -> 'analogEvents') = 'array' THEN a.costBreakdown -> 'analogEvents' ELSE '[]'::jsonb END) e
+        WHERE jsonb_typeof(e -> 'analogCostCents') = 'number'), 0)`;
+    const feeExpr = `CASE WHEN jsonb_typeof(a.costBreakdown -> 'baseFeeCents') = 'number'
+        THEN (a.costBreakdown ->> 'baseFeeCents')::numeric ELSE a.costCents - ${shipExpr} END`;
+    const fee = stat(feeExpr);
+    const analog = stat('a.costCents', `${shipExpr} > 0 AND ${productExpr} = :product`);
+    const row = await base()
+      .select(fee.count, 'count').addSelect(fee.p10, 'p10').addSelect(fee.p50, 'p50').addSelect(fee.p90, 'p90')
+      .addSelect(analog.count, 'aCount').addSelect(analog.p10, 'aP10').addSelect(analog.p50, 'aP50').addSelect(analog.p90, 'aP90')
+      .setParameters({ product: q.product })
+      .getRawOne<GroupStatsRow & { aCount: string; aP10: string; aP50: string; aP90: string }>();
+    // SEND non distingue Italia/estero: conta tutti i destinatari.
+    const estimate = estimateSend(
+      groupStatsOf(row ?? undefined),
+      groupStatsOf(row ? { count: row.aCount, p10: row.aP10, p50: row.aP50, p90: row.aP90 } : undefined),
+      q.domestic + q.foreign,
+    );
     return estimate ? { estimate } : { estimate: null, reason: 'few-samples' };
   }
 

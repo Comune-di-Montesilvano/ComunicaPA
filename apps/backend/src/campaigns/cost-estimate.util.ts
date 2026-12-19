@@ -1,21 +1,25 @@
 /**
  * Stima del costo di una campagna prima del lancio, dallo storico degli
- * attempt costati (riepilogo del wizard). Funzioni pure: la query vive in
- * CampaignsService.getCostEstimate, qui solo campioni e percentili.
+ * attempt costati (riepilogo del wizard). Conteggi e percentili per gruppo li
+ * calcola il DB (percentile_cont, CampaignsService.getCostEstimate); qui solo
+ * la scelta del gruppo e la somma delle fasce. `percentile` resta come
+ * riferimento JS (interpolazione lineare, come percentile_cont).
  *
  * Importi in centesimi, al NETTO IVA come cost-analytics.util.ts.
  * Mai una stima da meno di COST_ESTIMATE_MIN_SAMPLES campioni per gruppo:
  * meglio "Stima non disponibile" che una fascia inventata.
  */
-import { sendShipCentsOf } from './cost-analytics.util.js';
 
 export const COST_ESTIMATE_MIN_SAMPLES = 20;
 
 export interface CostRange {
   minCents: number;
-  maxCents: number;
+  /** null = solo il minimo (SEND con storico solo digitale): la UI mostra "da X €". */
+  maxCents: number | null;
   /** Attempt costati su cui si basa la fascia. */
   samples: number;
+  /** POSTAL: 'product' se le opzioni scelte (AR, colori, fronte/retro) avevano pochi invii e la stima usa tutto il prodotto. */
+  basis?: 'product';
 }
 
 export interface CostEstimateResponse {
@@ -23,13 +27,31 @@ export interface CostEstimateResponse {
   reason?: 'few-samples';
 }
 
-/** Riga caricata dal DB per la stima: costo dell'attempt + prodotto della campagna. */
-export interface CostEstimateRow {
-  costCents: number | null;
-  costBreakdown: Record<string, unknown> | null;
-  postalStatus: string | null;
-  /** POSTAL: postalServiceType; SEND: physicalCommunicationType (default già applicati in SQL). */
-  product: string;
+/** Conteggio e percentili di un gruppo di campioni. */
+export interface GroupStats {
+  count: number;
+  p10: number;
+  p50: number;
+  p90: number;
+}
+
+/** Riga del DB con count/percentili (pg restituisce bigint/numeric come stringhe). */
+export interface GroupStatsRow {
+  count: number | string | null;
+  p10: number | string | null;
+  p50: number | string | null;
+  p90: number | string | null;
+}
+
+export function groupStatsOf(row: GroupStatsRow | undefined): GroupStats | null {
+  const count = Number(row?.count ?? 0);
+  if (!row || !count) return null;
+  return { count, p10: Number(row.p10), p50: Number(row.p50), p90: Number(row.p90) };
+}
+
+/** Ricevuta di ritorno effettiva, stessa regola di postal.strategy.ts. */
+export function postalArOf(product: string, returnReceipt: boolean): boolean {
+  return product.startsWith('Agol') || (product.startsWith('Raccomandata') && returnReceipt);
 }
 
 /** Percentile p ∈ [0,1] di un array GIÀ ordinato crescente, interpolazione lineare. */
@@ -41,89 +63,58 @@ export function percentile(sorted: number[], p: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
-const ascending = (xs: number[]): number[] => [...xs].sort((a, b) => a - b);
+const enough = (s: GroupStats | null): s is GroupStats => !!s && s.count >= COST_ESTIMATE_MIN_SAMPLES;
 
-/** Costo reale: null e 0 (placeholder GlobalCom "in lavorazione") = non ancora costato. */
-function costedCents(row: CostEstimateRow): number | null {
-  return row.costCents !== null && row.costCents > 0 ? row.costCents : null;
-}
-
-/**
- * Costi unitari POSTAL divisi Italia/estero (cost_breakdown.nazionale; null =
- * Italia, stessa regola di buildCostAnalytics). Esclusi i non costati e i
- * sostituiti da App IO esclusiva (mai spediti).
- */
-export function postalSamplesOf(rows: CostEstimateRow[]): { domestic: number[]; foreign: number[] } {
-  const domestic: number[] = [];
-  const foreign: number[] = [];
-  for (const row of rows) {
-    if (row.postalStatus === 'AppIoSostituito') continue;
-    const cost = costedCents(row);
-    if (cost === null) continue;
-    (row.costBreakdown?.['nazionale'] === false ? foreign : domestic).push(cost);
-  }
-  return { domestic, foreign };
-}
-
-/**
- * Campioni SEND: quota PA di ogni attempt costato (baseFeeCents, altrimenti
- * costo meno la parte cartacea), qualunque prodotto — la quota non dipende
- * dalla carta; costo totale degli attempt andati su carta SOLO del prodotto
- * richiesto (AR / 890).
- */
-export function sendSamplesOf(rows: CostEstimateRow[], product: string): { paFees: number[]; analogTotals: number[] } {
-  const paFees: number[] = [];
-  const analogTotals: number[] = [];
-  for (const row of rows) {
-    const cost = costedCents(row);
-    if (cost === null) continue;
-    const ship = sendShipCentsOf(row);
-    const baseFee = row.costBreakdown?.['baseFeeCents'];
-    paFees.push(typeof baseFee === 'number' && Number.isFinite(baseFee) ? baseFee : cost - ship);
-    if (ship > 0 && row.product === product) analogTotals.push(cost);
-  }
-  return { paFees, analogTotals };
+export interface ZoneStats {
+  domestic: GroupStats | null;
+  foreign: GroupStats | null;
 }
 
 /**
  * POSTAL: destinatari Italia × [P10, P90] Italia + destinatari estero ×
- * [P10, P90] estero. Ogni gruppo con destinatari deve avere abbastanza
- * campioni, altrimenti null (una stima parziale non si mostra come totale).
- * Senza destinatari: fascia a zero, ma solo se lo storico Italia basta.
+ * [P10, P90] estero. Per ogni zona il gruppo esatto (prodotto + AR, colori,
+ * fronte/retro); se ha pochi campioni, il solo prodotto (basis 'product').
+ * Ogni zona con destinatari deve avere abbastanza campioni, altrimenti null
+ * (una stima parziale non si mostra come totale). Senza destinatari: fascia a
+ * zero, ma solo se lo storico Italia basta.
  */
 export function estimatePostal(
-  unitCosts: { domestic: number[]; foreign: number[] },
+  stats: { exact: ZoneStats; product: ZoneStats },
   counts: { domestic: number; foreign: number },
 ): CostRange | null {
-  const groups = [
-    { costs: unitCosts.domestic, count: counts.domestic },
-    { costs: unitCosts.foreign, count: counts.foreign },
-  ].filter((g) => g.count > 0);
-  const used = groups.length > 0 ? groups : [{ costs: unitCosts.domestic, count: 0 }];
-  if (used.some((g) => g.costs.length < COST_ESTIMATE_MIN_SAMPLES)) return null;
+  const zones = (['domestic', 'foreign'] as const).filter((z) => counts[z] > 0);
+  const used = zones.length > 0 ? zones : (['domestic'] as const);
 
   let min = 0;
   let max = 0;
   let samples = 0;
-  for (const g of used) {
-    const s = ascending(g.costs);
-    min += g.count * percentile(s, 0.1);
-    max += g.count * percentile(s, 0.9);
-    samples += s.length;
+  let fallback = false;
+  for (const z of used) {
+    const exact = stats.exact[z];
+    const g = enough(exact) ? exact : stats.product[z];
+    if (!enough(g)) return null;
+    if (g !== exact) fallback = true;
+    min += counts[z] * g.p10;
+    max += counts[z] * g.p90;
+    samples += g.count;
   }
-  return { minCents: Math.round(min), maxCents: Math.round(max), samples };
+  const range: CostRange = { minCents: Math.round(min), maxCents: Math.round(max), samples };
+  return fallback ? { ...range, basis: 'product' } : range;
 }
 
 /**
  * SEND: minimo = tutti recapitati in digitale (mediana quota PA), massimo =
- * tutti su carta (P90 del costo totale cartaceo del prodotto). Servono
- * abbastanza campioni per entrambi; samples = il gruppo più piccolo.
+ * tutti su carta (P90 del costo totale cartaceo del prodotto). Con poche
+ * spedizioni cartacee del prodotto ma abbastanza quote PA: solo il minimo
+ * (maxCents null). samples = il gruppo più piccolo tra quelli usati.
  */
-export function estimateSend(paFees: number[], analogTotals: number[], count: number): CostRange | null {
-  if (paFees.length < COST_ESTIMATE_MIN_SAMPLES || analogTotals.length < COST_ESTIMATE_MIN_SAMPLES) return null;
+export function estimateSend(paFee: GroupStats | null, analog: GroupStats | null, count: number): CostRange | null {
+  if (!enough(paFee)) return null;
+  const minCents = Math.round(count * paFee.p50);
+  if (!enough(analog)) return { minCents, maxCents: null, samples: paFee.count };
   return {
-    minCents: Math.round(count * percentile(ascending(paFees), 0.5)),
-    maxCents: Math.round(count * percentile(ascending(analogTotals), 0.9)),
-    samples: Math.min(paFees.length, analogTotals.length),
+    minCents,
+    maxCents: Math.round(count * analog.p90),
+    samples: Math.min(paFee.count, analog.count),
   };
 }

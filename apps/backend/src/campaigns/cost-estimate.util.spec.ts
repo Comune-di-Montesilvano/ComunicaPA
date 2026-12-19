@@ -2,14 +2,19 @@ import {
   COST_ESTIMATE_MIN_SAMPLES,
   estimatePostal,
   estimateSend,
+  groupStatsOf,
   percentile,
-  postalSamplesOf,
-  sendSamplesOf,
-  type CostEstimateRow,
+  postalArOf,
+  type GroupStats,
 } from './cost-estimate.util.js';
 
 const range = (from: number, n: number): number[] => Array.from({ length: n }, (_, i) => from + i);
-const sorted = (xs: number[]): number[] => [...xs].sort((a, b) => a - b);
+/** Statistiche di gruppo come le calcola il DB (percentile_cont), qui dal riferimento JS. */
+const stats = (xs: number[]): GroupStats => {
+  const s = [...xs].sort((a, b) => a - b);
+  return { count: s.length, p10: percentile(s, 0.1), p50: percentile(s, 0.5), p90: percentile(s, 0.9) };
+};
+const none = { domestic: null, foreign: null };
 
 describe('percentile', () => {
   it('interpola linearmente tra i due valori vicini', () => {
@@ -27,143 +32,115 @@ describe('percentile', () => {
   });
 });
 
+describe('groupStatsOf (righe del DB)', () => {
+  it('converte numeri e stringhe (numeric/float8 di pg), count 0 o assente → null', () => {
+    expect(groupStatsOf({ count: '25', p10: '101.5', p50: 110, p90: '120.25' })).toEqual({ count: 25, p10: 101.5, p50: 110, p90: 120.25 });
+    expect(groupStatsOf({ count: '0', p10: null, p50: null, p90: null })).toBeNull();
+    expect(groupStatsOf(undefined)).toBeNull();
+  });
+});
+
+describe('postalArOf (stessa regola di postal.strategy)', () => {
+  it('Agol sempre AR; Raccomandata solo con la ricevuta; altri prodotti mai', () => {
+    expect(postalArOf('AgolAG', false)).toBe(true);
+    expect(postalArOf('Raccomandata', true)).toBe(true);
+    expect(postalArOf('Raccomandata', false)).toBe(false);
+    expect(postalArOf('Posta1', true)).toBe(false);
+  });
+});
+
 describe('estimatePostal', () => {
   it('soglia minima di 20 campioni', () => {
     expect(COST_ESTIMATE_MIN_SAMPLES).toBe(20);
   });
 
-  it('19 campioni Italia con destinatari Italia → null', () => {
-    expect(estimatePostal({ domestic: range(100, 19), foreign: [] }, { domestic: 5, foreign: 0 })).toBeNull();
-  });
-
-  it('20 campioni Italia → destinatari × [P10, P90]', () => {
-    const domestic = range(100, 20);
-    const s = sorted(domestic);
-    expect(estimatePostal({ domestic, foreign: [] }, { domestic: 10, foreign: 0 })).toEqual({
-      minCents: Math.round(10 * percentile(s, 0.1)),
-      maxCents: Math.round(10 * percentile(s, 0.9)),
+  it('gruppo esatto (prodotto + opzioni) con 20 campioni → destinatari × [P10, P90], senza basis', () => {
+    const d = stats(range(100, 20));
+    expect(estimatePostal({ exact: { domestic: d, foreign: null }, product: none }, { domestic: 10, foreign: 0 })).toEqual({
+      minCents: Math.round(10 * d.p10),
+      maxCents: Math.round(10 * d.p90),
       samples: 20,
     });
   });
 
-  it('campioni non ordinati: ordina prima di calcolare i percentili', () => {
-    const domestic = range(100, 20).reverse();
-    const s = sorted(domestic);
-    const r = estimatePostal({ domestic, foreign: [] }, { domestic: 1, foreign: 0 });
-    expect(r).toEqual({ minCents: Math.round(percentile(s, 0.1)), maxCents: Math.round(percentile(s, 0.9)), samples: 20 });
+  it('gruppo esatto con meno di 20 campioni → ripiega sul solo prodotto e lo dice (basis product)', () => {
+    const p = stats(range(200, 30));
+    expect(estimatePostal(
+      { exact: { domestic: stats(range(100, 19)), foreign: null }, product: { domestic: p, foreign: null } },
+      { domestic: 2, foreign: 0 },
+    )).toEqual({ minCents: Math.round(2 * p.p10), maxCents: Math.round(2 * p.p90), samples: 30, basis: 'product' });
   });
 
-  it('destinatari esteri con meno di 20 campioni esteri → null (mai stima parziale come totale)', () => {
-    expect(estimatePostal({ domestic: range(100, 30), foreign: range(500, 19) }, { domestic: 10, foreign: 1 })).toBeNull();
+  it('pochi campioni anche sul solo prodotto → null', () => {
+    expect(estimatePostal(
+      { exact: { domestic: stats(range(100, 5)), foreign: null }, product: { domestic: stats(range(100, 19)), foreign: null } },
+      { domestic: 5, foreign: 0 },
+    )).toBeNull();
   });
 
-  it('Italia + estero con campioni sufficienti → somma delle due fasce, campioni sommati', () => {
-    const domestic = range(100, 20);
-    const foreign = range(500, 25);
-    const r = estimatePostal({ domestic, foreign }, { domestic: 10, foreign: 3 });
-    expect(r).toEqual({
-      minCents: Math.round(10 * percentile(sorted(domestic), 0.1) + 3 * percentile(sorted(foreign), 0.1)),
-      maxCents: Math.round(10 * percentile(sorted(domestic), 0.9) + 3 * percentile(sorted(foreign), 0.9)),
+  it('destinatari esteri senza 20 campioni esteri (né esatti né di prodotto) → null, mai stima parziale', () => {
+    const d = stats(range(100, 30));
+    expect(estimatePostal(
+      { exact: { domestic: d, foreign: stats(range(500, 19)) }, product: { domestic: d, foreign: stats(range(500, 19)) } },
+      { domestic: 10, foreign: 1 },
+    )).toBeNull();
+  });
+
+  it('Italia esatta + estero ripiegato sul prodotto → somma delle fasce, basis product', () => {
+    const d = stats(range(100, 20));
+    const f = stats(range(500, 25));
+    expect(estimatePostal(
+      { exact: { domestic: d, foreign: stats(range(500, 3)) }, product: { domestic: d, foreign: f } },
+      { domestic: 10, foreign: 3 },
+    )).toEqual({
+      minCents: Math.round(10 * d.p10 + 3 * f.p10),
+      maxCents: Math.round(10 * d.p90 + 3 * f.p90),
       samples: 45,
+      basis: 'product',
     });
   });
 
   it('solo destinatari Italia: i pochi campioni esteri non contano', () => {
-    const r = estimatePostal({ domestic: range(100, 20), foreign: range(500, 3) }, { domestic: 2, foreign: 0 });
+    const r = estimatePostal({ exact: { domestic: stats(range(100, 20)), foreign: stats(range(1, 2)) }, product: none }, { domestic: 2, foreign: 0 });
     expect(r?.samples).toBe(20);
+    expect(r?.basis).toBeUndefined();
   });
 
-  it('nessun destinatario con campioni sufficienti → fascia a zero', () => {
-    expect(estimatePostal({ domestic: range(100, 20), foreign: [] }, { domestic: 0, foreign: 0 })).toEqual({ minCents: 0, maxCents: 0, samples: 20 });
-  });
-
-  it('nessun destinatario con campioni insufficienti → null', () => {
-    expect(estimatePostal({ domestic: range(100, 5), foreign: [] }, { domestic: 0, foreign: 0 })).toBeNull();
+  it('nessun destinatario: fascia a zero solo se lo storico Italia basta', () => {
+    expect(estimatePostal({ exact: { domestic: stats(range(100, 20)), foreign: null }, product: none }, { domestic: 0, foreign: 0 }))
+      .toEqual({ minCents: 0, maxCents: 0, samples: 20 });
+    expect(estimatePostal({ exact: { domestic: stats(range(100, 5)), foreign: null }, product: none }, { domestic: 0, foreign: 0 })).toBeNull();
   });
 });
 
 describe('estimateSend', () => {
   it('min = destinatari × mediana quote PA, max = destinatari × P90 totali cartacei', () => {
-    const paFees = range(50, 20);
-    const analogTotals = range(600, 20);
-    expect(estimateSend(paFees, analogTotals, 100)).toEqual({
-      minCents: Math.round(100 * percentile(sorted(paFees), 0.5)),
-      maxCents: Math.round(100 * percentile(sorted(analogTotals), 0.9)),
+    const fee = stats(range(50, 20));
+    const analog = stats(range(600, 20));
+    expect(estimateSend(fee, analog, 100)).toEqual({
+      minCents: Math.round(100 * fee.p50),
+      maxCents: Math.round(100 * analog.p90),
       samples: 20,
     });
   });
 
   it('meno di 20 quote PA → null', () => {
-    expect(estimateSend(range(50, 19), range(600, 20), 100)).toBeNull();
+    expect(estimateSend(stats(range(50, 19)), stats(range(600, 20)), 100)).toBeNull();
+    expect(estimateSend(null, stats(range(600, 20)), 100)).toBeNull();
   });
 
-  it('meno di 20 totali cartacei per il prodotto → null', () => {
-    expect(estimateSend(range(50, 40), range(600, 19), 100)).toBeNull();
+  it('storico solo digitale (≥20 quote PA, <20 cartacei del prodotto) → solo il minimo (maxCents null)', () => {
+    const fee = stats(range(50, 40));
+    expect(estimateSend(fee, stats(range(600, 19)), 100)).toEqual({ minCents: Math.round(100 * fee.p50), maxCents: null, samples: 40 });
+    expect(estimateSend(fee, null, 3)).toEqual({ minCents: Math.round(3 * fee.p50), maxCents: null, samples: 40 });
   });
 
   it('nessun destinatario: zero solo se i campioni bastano', () => {
-    expect(estimateSend(range(50, 20), range(600, 20), 0)).toEqual({ minCents: 0, maxCents: 0, samples: 20 });
-    expect(estimateSend(range(50, 20), range(600, 3), 0)).toBeNull();
+    expect(estimateSend(stats(range(50, 20)), stats(range(600, 20)), 0)).toEqual({ minCents: 0, maxCents: 0, samples: 20 });
+    expect(estimateSend(stats(range(50, 3)), stats(range(600, 20)), 0)).toBeNull();
   });
 
   it('samples = il gruppo più piccolo (vincolo che limita la stima)', () => {
-    expect(estimateSend(range(50, 80), range(600, 25), 1)?.samples).toBe(25);
-  });
-});
-
-function postalRow(over: Partial<CostEstimateRow> = {}): CostEstimateRow {
-  return { costCents: 550, costBreakdown: { nazionale: true, costoNetto: 5.5 }, postalStatus: 'Consegnato', product: 'Raccomandata', ...over };
-}
-
-function sendRow(over: Partial<CostEstimateRow> = {}): CostEstimateRow {
-  return { costCents: 100, costBreakdown: { baseFeeCents: 100, analogEvents: [] }, postalStatus: null, product: 'AR_REGISTERED_LETTER', ...over };
-}
-
-describe('postalSamplesOf', () => {
-  it('divide Italia/estero da cost_breakdown.nazionale (null = Italia, come cost-analytics)', () => {
-    const r = postalSamplesOf([
-      postalRow({ costCents: 500 }),
-      postalRow({ costCents: 900, costBreakdown: { nazionale: false } }),
-      postalRow({ costCents: 510, costBreakdown: { nazionale: null } }),
-      postalRow({ costCents: 520, costBreakdown: null }),
-    ]);
-    expect(r).toEqual({ domestic: [500, 510, 520], foreign: [900] });
-  });
-
-  it('ignora costi null, a zero (placeholder GlobalCom) e i sostituiti da App IO', () => {
-    const r = postalSamplesOf([
-      postalRow({ costCents: null }),
-      postalRow({ costCents: 0 }),
-      postalRow({ postalStatus: 'AppIoSostituito' }),
-      postalRow({ costCents: 700 }),
-    ]);
-    expect(r).toEqual({ domestic: [700], foreign: [] });
-  });
-});
-
-describe('sendSamplesOf', () => {
-  it('quota PA da baseFeeCents di ogni attempt costato; totale cartaceo solo con eventi analogici del prodotto', () => {
-    const r = sendSamplesOf([
-      sendRow(),
-      sendRow({ costCents: 740, costBreakdown: { baseFeeCents: 100, analogEvents: [{ productType: 'AR', analogCostCents: 640 }] } }),
-      sendRow({
-        costCents: 900,
-        product: 'REGISTERED_LETTER_890',
-        costBreakdown: { baseFeeCents: 120, analogEvents: [{ productType: '890', analogCostCents: 780 }] },
-      }),
-    ], 'AR_REGISTERED_LETTER');
-    expect(r).toEqual({ paFees: [100, 100, 120], analogTotals: [740] });
-  });
-
-  it('senza baseFeeCents la quota PA = costo meno la parte cartacea', () => {
-    const r = sendSamplesOf([
-      sendRow({ costCents: 300, costBreakdown: { analogEvents: [{ analogCostCents: 200 }] } }),
-    ], 'AR_REGISTERED_LETTER');
-    expect(r).toEqual({ paFees: [100], analogTotals: [300] });
-  });
-
-  it('ignora costi null e a zero', () => {
-    const r = sendSamplesOf([sendRow({ costCents: null }), sendRow({ costCents: 0 })], 'AR_REGISTERED_LETTER');
-    expect(r).toEqual({ paFees: [], analogTotals: [] });
+    expect(estimateSend(stats(range(50, 80)), stats(range(600, 25)), 1)?.samples).toBe(25);
   });
 });

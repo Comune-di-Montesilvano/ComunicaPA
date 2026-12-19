@@ -254,13 +254,26 @@ describe('CampaignsController', () => {
       await controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '12', undefined);
       expect(mockService.getCostEstimate).toHaveBeenCalledWith(
         { username: 'mario', role: 'user' },
-        { channel: 'POSTAL', product: 'Raccomandata', domestic: 12, foreign: 0 },
+        { channel: 'POSTAL', product: 'Raccomandata', domestic: 12, foreign: 0, postal: { returnReceipt: false, color: false, duplex: true } },
       );
       await controller.getCostEstimate(req, 'SEND', 'AR_REGISTERED_LETTER', '', '3');
       expect(mockService.getCostEstimate).toHaveBeenLastCalledWith(
         { username: 'mario', role: 'user' },
         { channel: 'SEND', product: 'AR_REGISTERED_LETTER', domestic: 0, foreign: 3 },
       );
+    });
+
+    it('POSTAL: opzioni di stampa ar/color/duplex (1/0, true/false), default come postal.strategy', async () => {
+      await controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '1', '0', '1', 'true', '0');
+      expect(mockService.getCostEstimate).toHaveBeenLastCalledWith(
+        { username: 'mario', role: 'user' },
+        { channel: 'POSTAL', product: 'Raccomandata', domestic: 1, foreign: 0, postal: { returnReceipt: true, color: true, duplex: false } },
+      );
+      for (const bad of ['si', '2', 'TRUE ']) {
+        expect(() => controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '1', '0', bad)).toThrow(BadRequestException);
+        expect(() => controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '1', '0', undefined, bad)).toThrow(BadRequestException);
+        expect(() => controller.getCostEstimate(req, 'POSTAL', 'Raccomandata', '1', '0', undefined, undefined, bad)).toThrow(BadRequestException);
+      }
     });
 
     it('canale diverso da POSTAL/SEND → 400', () => {

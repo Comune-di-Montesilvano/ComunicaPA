@@ -8,7 +8,8 @@ import { useApp } from '../../app-context';
 import { channelLabel } from '../../data/channels';
 import { postalServiceTypeLabel } from '../../format';
 import {
-  ESTIMATE_TIMEOUT_MS, estimateFailureOutcome, formatEuroRange, isForeignCountry, resolveEstimateProduct, splitRecipients,
+  ESTIMATE_TIMEOUT_MS, estimateBasisNote, estimateFailureOutcome, estimateQuery as buildEstimateQuery, formatEuroRange, isForeignCountry,
+  resolveEstimateProduct, splitRecipients,
   type CostEstimateResponse,
 } from './launch-summary';
 
@@ -31,7 +32,8 @@ export function LaunchSummaryCard(): React.JSX.Element {
   const { inadCheckEnabled, ioServices, mailConfigs, postalProviders } = config;
   const {
     wizAppIoMode, wizAppIoServiceId, wizChannel, wizMailConfigId, wizPecReserveMailConfigId,
-    wizPhysicalCommunicationType, wizPostalCountryColumn, wizPostalServiceType, wizSingleMode, wizValidRows,
+    wizPhysicalCommunicationType, wizPostalColorPrint, wizPostalCountryColumn, wizPostalDuplex, wizPostalReturnReceipt,
+    wizPostalServiceType, wizSingleMode, wizValidRows,
   } = wizard;
 
   const hasAddress = wizChannel === 'POSTAL' || wizChannel === 'SEND';
@@ -48,13 +50,9 @@ export function LaunchSummaryCard(): React.JSX.Element {
     ? postalServiceTypeLabel(product)
     : (SEND_PRODUCT_LABEL[product] ?? product);
 
-  // SEND: il backend conta domestic+foreign insieme.
-  const estimateQuery = !product || split.total === 0 ? null : new URLSearchParams({
-    channel: wizChannel,
-    product,
-    domestic: String(wizChannel === 'SEND' ? split.total : split.domestic),
-    foreign: String(wizChannel === 'SEND' ? 0 : split.foreign),
-  }).toString();
+  const estimateQuery = buildEstimateQuery(wizChannel, product, split, {
+    returnReceipt: wizPostalReturnReceipt, color: wizPostalColorPrint, duplex: wizPostalDuplex,
+  });
   const [result, setResult] = useState<EstimateResult | null>(null);
   useEffect(() => {
     if (!estimateQuery) return;
@@ -147,6 +145,12 @@ export function LaunchSummaryCard(): React.JSX.Element {
               <div className="small text-muted">
                 stima dagli invii di {productLabel} degli ultimi 6 mesi ({nf(estimate.data.estimate.samples)} spedizioni)
               </div>
+              {estimate.data.estimate.maxCents === null && (
+                <div className="small text-muted">negli ultimi 6 mesi solo recapiti digitali: il costo se si spedisce su carta non è stimabile</div>
+              )}
+              {estimateBasisNote(estimate.data.estimate, productLabel) && (
+                <div className="small text-muted">{estimateBasisNote(estimate.data.estimate, productLabel)}</div>
+              )}
             </>) : estimate.kind === 'ready' && estimate.data.reason === 'few-samples' ? (
               <span className="text-muted">Stima non disponibile: pochi invii simili negli ultimi 6 mesi</span>
             ) : (

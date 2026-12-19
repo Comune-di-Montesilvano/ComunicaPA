@@ -6,6 +6,7 @@ import { Recipient } from '../entities/recipient.entity.js';
 import { NotificationAttempt } from '../entities/notification-attempt.entity.js';
 import { DownloadEvent } from '../entities/download-event.entity.js';
 import { CampaignsService } from './campaigns.service.js';
+import { percentile } from './cost-estimate.util.js';
 
 /**
  * Stima costo pre-lancio (getCostEstimate) su Postgres vero: esclusi campagne
@@ -26,7 +27,7 @@ describe.skipIf(!process.env.DATABASE_URL)('stima costo pre-lancio su Postgres',
 
       const campaign = async (opts: {
         channel: string;
-        config?: Record<string, string>;
+        config?: Record<string, unknown>;
         isTest?: boolean;
         ageDays?: number;
         status?: string;
@@ -47,7 +48,12 @@ describe.skipIf(!process.env.DATABASE_URL)('stima costo pre-lancio su Postgres',
         );
         return id;
       };
-      const attempts = async (campaignId: string, channel: string, costs: Array<number | null>): Promise<void> => {
+      const attempts = async (
+        campaignId: string,
+        channel: string,
+        costs: Array<number | null>,
+        breakdown: (cost: number | null) => Record<string, unknown> | null = () => null,
+      ): Promise<void> => {
         for (const cost of costs) {
           const [{ id: recipientId }] = await m.query(
             `INSERT INTO recipients (campaign_id, codice_fiscale, full_name, status)
@@ -55,8 +61,8 @@ describe.skipIf(!process.env.DATABASE_URL)('stima costo pre-lancio su Postgres',
             [campaignId],
           );
           await m.query(
-            `INSERT INTO notification_attempts (recipient_id, channel_type, cost_cents) VALUES ($1, $2, $3)`,
-            [recipientId, channel, cost],
+            `INSERT INTO notification_attempts (recipient_id, channel_type, cost_cents, cost_breakdown) VALUES ($1, $2, $3, $4)`,
+            [recipientId, channel, cost, breakdown(cost) === null ? null : JSON.stringify(breakdown(cost))],
           );
         }
       };
@@ -72,6 +78,9 @@ describe.skipIf(!process.env.DATABASE_URL)('stima costo pre-lancio su Postgres',
       await attempts(test, 'POSTAL', Array.from({ length: 20 }, () => 99_999));
       const old = await campaign({ channel: 'POSTAL', ageDays: 200 });
       await attempts(old, 'POSTAL', Array.from({ length: 20 }, () => 1));
+      // Stessa Raccomandata con ricevuta di ritorno: gruppo a sé, pochi invii.
+      const withAr = await campaign({ channel: 'POSTAL', config: { postalServiceType: 'Raccomandata', postalReturnReceipt: true } });
+      await attempts(withAr, 'POSTAL', [2000, 2000, 2000, 2000, 2000]);
       // Altro prodotto: pochi campioni.
       const posta1 = await campaign({ channel: 'POSTAL', config: { postalServiceType: 'Posta1' } });
       await attempts(posta1, 'POSTAL', [120, 130, 140]);
@@ -98,11 +107,58 @@ describe.skipIf(!process.env.DATABASE_URL)('stima costo pre-lancio su Postgres',
       expect(await svc.getCostEstimate(admin, { ...raccomandata, foreign: 2 }))
         .toEqual({ estimate: null, reason: 'few-samples' });
       // SEND senza storico SEND: le righe POSTAL non contano.
-      expect(await svc.getCostEstimate(admin, { channel: 'SEND', product: 'AR_REGISTERED_LETTER', domestic: 5, foreign: 0 }))
-        .toEqual({ estimate: null, reason: 'few-samples' });
+      const send = { channel: 'SEND' as const, product: 'AR_REGISTERED_LETTER', domestic: 5, foreign: 0 };
+      expect(await svc.getCostEstimate(admin, send)).toEqual({ estimate: null, reason: 'few-samples' });
+
+      // Opzioni con pochi invii (AR: 5; colori: 0) → tutto il prodotto, detto con basis.
+      const productWide = [...Array.from({ length: 20 }, (_, i) => 500 + i * 5), 2000, 2000, 2000, 2000, 2000].sort((x, y) => x - y);
+      const fallback = {
+        estimate: {
+          minCents: Math.round(10 * percentile(productWide, 0.1)),
+          maxCents: Math.round(10 * percentile(productWide, 0.9)),
+          samples: 25,
+          basis: 'product',
+        },
+      };
+      const opts = { returnReceipt: false, color: false, duplex: true };
+      expect(await svc.getCostEstimate(admin, { ...raccomandata, postal: opts })).toEqual(expected);
+      expect(await svc.getCostEstimate(admin, { ...raccomandata, postal: { ...opts, returnReceipt: true } })).toEqual(fallback);
+      expect(await svc.getCostEstimate(admin, { ...raccomandata, postal: { ...opts, color: true } })).toEqual(fallback);
+
+      // SEND con storico solo digitale (20 quote PA, 3 cartacei): solo il minimo.
+      const sendCampaign = await campaign({ channel: 'SEND' });
+      await attempts(sendCampaign, 'SEND', Array.from({ length: 20 }, (_, i) => 100 + i), (cost) => ({ baseFeeCents: cost, analogEvents: [] }));
+      // Senza baseFeeCents: quota PA = costo meno la parte cartacea (900 - 800 = 100).
+      await attempts(sendCampaign, 'SEND', [900, 900, 900], () => ({ analogEvents: [{ analogCostCents: 800 }] }));
+      const fees = [...Array.from({ length: 20 }, (_, i) => 100 + i), 100, 100, 100].sort((x, y) => x - y);
+      expect(await svc.getCostEstimate(admin, send))
+        .toEqual({ estimate: { minCents: Math.round(5 * percentile(fees, 0.5)), maxCents: null, samples: 23 } });
+      // Cartacei di un altro prodotto: non contano per il massimo, la quota PA sì.
+      expect(await svc.getCostEstimate(admin, { ...send, product: 'REGISTERED_LETTER_890' }))
+        .toEqual({ estimate: { minCents: Math.round(5 * percentile(fees, 0.5)), maxCents: null, samples: 23 } });
     } finally {
       if (runner.isTransactionActive) await runner.rollbackTransaction();
       await runner.release();
+      await ds.destroy();
+    }
+  });
+
+  it('percentile_cont di Postgres = interpolazione lineare JS (percentile)', async () => {
+    const ds = await new DataSource({ type: 'postgres', url: process.env.DATABASE_URL }).initialize();
+    try {
+      // Generatore deterministico: insiemi di misure diverse, con duplicati e non ordinati.
+      let seed = 42;
+      const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+      for (const n of [1, 2, 3, 7, 20, 21, 37, 100]) {
+        const xs = Array.from({ length: n }, () => next() % 5000);
+        const [{ p }]: Array<{ p: number[] }> = await ds.query(
+          'SELECT percentile_cont(ARRAY[0.1, 0.5, 0.9]) WITHIN GROUP (ORDER BY x) AS p FROM unnest($1::int[]) AS x',
+          [xs],
+        );
+        const sorted = [...xs].sort((a, b) => a - b);
+        [0.1, 0.5, 0.9].forEach((q, i) => expect(p[i]).toBeCloseTo(percentile(sorted, q), 9));
+      }
+    } finally {
       await ds.destroy();
     }
   });

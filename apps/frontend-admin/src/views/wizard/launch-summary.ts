@@ -7,7 +7,14 @@ export interface RecipientSplit { total: number; domestic: number; foreign: numb
 
 /** Risposta di GET admin/campaigns/estimates/cost (non in shared-types). */
 export interface CostEstimateResponse {
-  estimate: { minCents: number; maxCents: number; samples: number } | null;
+  estimate: {
+    minCents: number;
+    /** null = solo il minimo (SEND con storico solo digitale). */
+    maxCents: number | null;
+    samples: number;
+    /** POSTAL: opzioni di stampa con pochi invii, stima su tutto il prodotto. */
+    basis?: 'product';
+  } | null;
   reason?: 'few-samples';
 }
 
@@ -39,10 +46,45 @@ function formatEuro(cents: number, withDecimals: boolean): string {
   return `${value.toLocaleString('it-IT', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: true })} €`;
 }
 
-/** "4.910 € – 5.580 €"; con 2 decimali se la fascia resta sotto i 100 €. */
-export function formatEuroRange(r: { minCents: number; maxCents: number }): string {
+/**
+ * "4.910 € – 5.580 €"; con 2 decimali se la fascia resta sotto i 100 €.
+ * Senza massimo (storico SEND solo digitale): "da 4.910 €".
+ */
+export function formatEuroRange(r: { minCents: number; maxCents: number | null }): string {
+  if (r.maxCents === null) return `da ${formatEuro(r.minCents, r.minCents < 10000)}`;
   const withDecimals = r.maxCents < 10000;
   return `${formatEuro(r.minCents, withDecimals)} – ${formatEuro(r.maxCents, withDecimals)}`;
+}
+
+/** Nota sotto la stima, solo se il backend ha ripiegato su tutto il prodotto. */
+export function estimateBasisNote(e: { basis?: 'product' }, productLabel: string): string | null {
+  return e.basis === 'product' ? `stima su tutte le spedizioni ${productLabel}, con qualunque opzione di stampa` : null;
+}
+
+/**
+ * Query di GET admin/campaigns/estimates/cost: SEND conta tutti i destinatari
+ * insieme; POSTAL divide Italia/estero e passa le opzioni di stampa scelte.
+ * null = nessuna stima da chiedere (canale senza costo o nessun destinatario).
+ */
+export function estimateQuery(
+  channel: string,
+  product: string | null,
+  split: RecipientSplit,
+  postal: { returnReceipt: boolean; color: boolean; duplex: boolean },
+): string | null {
+  if (!product || split.total === 0) return null;
+  const p = new URLSearchParams({
+    channel,
+    product,
+    domestic: String(channel === 'SEND' ? split.total : split.domestic),
+    foreign: String(channel === 'SEND' ? 0 : split.foreign),
+  });
+  if (channel === 'POSTAL') {
+    p.set('ar', postal.returnReceipt ? '1' : '0');
+    p.set('color', postal.color ? '1' : '0');
+    p.set('duplex', postal.duplex ? '1' : '0');
+  }
+  return p.toString();
 }
 
 /**
