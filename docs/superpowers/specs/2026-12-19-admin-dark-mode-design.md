@@ -74,6 +74,20 @@ Tutti i colori scritti a mano nei CSS e nei `style` inline dei `.tsx` passano ai
 
 Riferimento visivo: anteprima approvata `docs/superpowers/specs/assets/2026-12-19-admin-dark-preview.html` (aprirla da un server http, es. copiandola temporaneamente in `apps/frontend-admin/public/`; non committarla lì). Ruoli non in tabella (info, badge grigi, hover, disabilitato, focus ring, overlay, toast, tooltip, righe alternate) si derivano da lì e dalla tabella, dentro AA.
 
+### Elevazione (decisione utente)
+
+Principio: **più un elemento è in alto, più è illuminato**. In scuro l'altezza si esprime con superfici via via più chiare (le ombre su fondo scuro si vedono poco); in chiaro le superfici restano bianche e l'altezza resta affidata alle ombre di oggi. Il tema scuro può usare colori diversi dal chiaro quando servono a questo principio o alla leggibilità.
+
+| Livello | Elementi | Chiaro | Scuro |
+|---|---|---|---|
+| 0 `--bo-elev-0` | sfondo pagina | `#f4f6fa` | `#0e1621` |
+| 1 `--bo-elev-1` | riquadri, topbar, tabelle | `#ffffff` | `#16212e` |
+| 2 `--bo-elev-2` | menu a tendina, popover, barre flottanti, select aperte | `#ffffff` | `#1d2a39` |
+| 3 `--bo-elev-3` | finestre (`.mshell`), conferme | `#ffffff` | `#233245` |
+| 4 `--bo-elev-4` | messaggi (toast), suggerimenti | `#ffffff` | `#2a3b50` |
+
+In scuro i livelli 2–4 hanno anche un bordo superiore appena più chiaro (luce dall'alto) e ombre più profonde. La sidebar resta sotto il livello 1 (`#0a111a`). Testi e bordi devono restare AA su ogni livello in cui compaiono (test di contrasto su tutti i livelli).
+
 ### Eccezioni (restano chiare in entrambi i temi)
 
 - **Anteprime di ciò che riceve il cittadino**: corpo email/PEC, anteprima template, PDF/allegati, dettaglio contenuto notifica. Restano su fondo bianco con il loro testo, dentro una cornice del tema.
