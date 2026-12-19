@@ -315,19 +315,56 @@ body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
   .bo-topbar-product { display: none; }
 }
 
-/* Selettore del tema (Automatico/Chiaro/Scuro): pillola segmentata, scelta attiva in rilievo.
+/* Selettore del tema (Automatico/Chiaro/Scuro): pillola segmentata. La scelta attiva
+   è un pomello unico che scivola sotto le icone come gli interruttori (motion.css
+   «Interruttori»): molla 360 ms; mentre si preme un'altra icona si allunga verso di
+   lei (120 ms). --i = indice della scelta, data-lean = lato dell'ultima pressione.
    In topbar a sinistra dell'avatar e in alto a destra nella pagina di login. */
 .bo-theme-switch {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
   padding: 2px;
   border: 1px solid var(--bo-border);
   border-radius: 999px;
   background: var(--bo-surface-soft);
 }
 
+.bo-theme-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 28px;
+  height: 26px;
+  z-index: 0;
+  pointer-events: none;
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform 360ms var(--ease-spring);
+}
+
+.bo-theme-switch-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--bo-surface);
+  box-shadow: 0 1px 3px rgba(15, 27, 45, 0.18);
+  transition: transform 360ms var(--ease-spring);
+}
+
+/* Si allunga verso l'icona premuta: verso destra fa perno a sinistra e viceversa */
+.bo-theme-switch[data-lean='right'] .bo-theme-switch-thumb::before { transform-origin: left center; }
+.bo-theme-switch[data-lean='left'] .bo-theme-switch-thumb::before { transform-origin: right center; }
+.bo-theme-switch[data-lean='left']:has(.bo-theme-switch-option:not(.is-active):active) .bo-theme-switch-thumb::before,
+.bo-theme-switch[data-lean='right']:has(.bo-theme-switch-option:not(.is-active):active) .bo-theme-switch-thumb::before {
+  transform: scaleX(1.15);
+  transition-duration: 120ms;
+}
+
 .bo-theme-switch-option {
+  position: relative;
+  z-index: 1;
   width: 28px;
   height: 26px;
   display: inline-flex;
@@ -338,7 +375,7 @@ body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
   background: transparent;
   color: var(--bo-ink-3);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: color var(--motion-base) var(--ease-out);
 }
 
 .bo-theme-switch-option:hover {
@@ -346,9 +383,7 @@ body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
 }
 
 .bo-theme-switch-option.is-active {
-  background: var(--bo-surface);
   color: var(--bo-accent);
-  box-shadow: 0 1px 3px rgba(15, 27, 45, 0.18);
 }
 
 .bo-theme-switch-option:focus-visible {
@@ -357,6 +392,8 @@ body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bo-theme-switch-thumb,
+  .bo-theme-switch-thumb::before,
   .bo-theme-switch-option { transition: none; }
 }
 
