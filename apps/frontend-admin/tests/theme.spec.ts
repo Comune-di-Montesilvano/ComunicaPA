@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TransitionEnv } from '../src/lib/view-transition';
 import {
-  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, themeKeyTarget, readThemeMode, resolveTheme, saveThemeMode, subscribeTheme, themeOf,
+  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, themeKeyTarget, themeModeFromStorageEvent, readThemeMode, resolveTheme, saveThemeMode, subscribeTheme, themeOf,
 } from '../src/lib/theme';
 
 function memoryStorage(initial?: string) {
@@ -251,6 +251,23 @@ describe('createThemeChanger (cambio tema con transizione)', () => {
     expect(t.origins).toEqual([]);
   });
 
+  it('preferenza cambiata in un\'altra scheda: tema applicato subito, senza risalvarla né macchia', () => {
+    const t = setup('light', false);
+    t.changer.init();
+    t.changer.storageChanged('dark');
+    expect(t.changer.mode).toBe('dark');
+    expect(t.applied).toEqual(['light', 'dark']);
+    expect(t.saved).toEqual([]);
+    expect(t.pending).toHaveLength(0);
+    expect(t.origins).toEqual([]);
+    // poi Automatico con sistema chiaro: torna chiaro; un cambio del sistema ora conta
+    t.changer.storageChanged('auto');
+    expect(t.applied[t.applied.length - 1]).toBe('light');
+    t.state.systemDark = true;
+    t.changer.systemChanged();
+    expect(t.applied[t.applied.length - 1]).toBe('dark');
+  });
+
   it('sistema che cambia: Automatico segue, Chiaro forzato no', () => {
     const t = setup('auto', false);
     t.changer.init();
@@ -283,5 +300,18 @@ describe('themeKeyTarget (tastiera del selettore, radiogroup APG)', () => {
   it('altri tasti: nessuna scelta', () => {
     expect(themeKeyTarget('Enter', 1, 3)).toBeNull();
     expect(themeKeyTarget('a', 1, 3)).toBeNull();
+  });
+});
+
+describe('themeModeFromStorageEvent (altre schede)', () => {
+  it('solo la chiave del tema; valore rimosso o sconosciuto → auto', () => {
+    expect(themeModeFromStorageEvent({ key: THEME_STORAGE_KEY, newValue: 'dark' })).toBe('dark');
+    expect(themeModeFromStorageEvent({ key: THEME_STORAGE_KEY, newValue: null })).toBe('auto');
+    expect(themeModeFromStorageEvent({ key: THEME_STORAGE_KEY, newValue: 'blue' })).toBe('auto');
+  });
+
+  it('storage svuotato (key null) → auto; altre chiavi → null', () => {
+    expect(themeModeFromStorageEvent({ key: null, newValue: null })).toBe('auto');
+    expect(themeModeFromStorageEvent({ key: 'altro', newValue: 'dark' })).toBeNull();
   });
 });

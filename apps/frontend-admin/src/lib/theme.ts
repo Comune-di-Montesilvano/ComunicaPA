@@ -44,6 +44,16 @@ export function saveThemeMode(mode: ThemeMode, storage: Pick<Storage, 'setItem'>
   }
 }
 
+/**
+ * Preferenza portata da un evento `storage` (cambiata in un'altra scheda): chiave
+ * del tema → la nuova preferenza (rimossa o sconosciuta: auto); storage svuotato
+ * (key null) → auto; altre chiavi → null.
+ */
+export function themeModeFromStorageEvent(e: { key: string | null; newValue: string | null }): ThemeMode | null {
+  if (e.key !== null && e.key !== THEME_STORAGE_KEY) return null;
+  return isThemeMode(e.newValue) ? e.newValue : 'auto';
+}
+
 export function resolveTheme(mode: ThemeMode, systemDark: boolean): EffectiveTheme {
   if (mode === 'auto') return systemDark ? 'dark' : 'light';
   return mode;
@@ -113,6 +123,8 @@ export interface ThemeChanger {
   systemChanged(): void;
   /** Nuova preferenza; con `origin` il tema nuovo si allarga da lì (macchia d'inchiostro). */
   setMode(mode: ThemeMode, origin?: InkOrigin): void;
+  /** Preferenza cambiata in un'altra scheda: già salvata, tema applicato subito. */
+  storageChanged(mode: ThemeMode): void;
 }
 
 /**
@@ -133,6 +145,11 @@ export function createThemeChanger(initialMode: ThemeMode, env: ThemeChangerEnv)
     },
     systemChanged() {
       if (mode !== 'auto') return;
+      requested = current();
+      env.apply(requested);
+    },
+    storageChanged(m) {
+      mode = m;
       requested = current();
       env.apply(requested);
     },
@@ -182,6 +199,19 @@ export function useTheme(): {
     setSystemDark(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
+  }, [changer]);
+
+  // Le altre schede aperte seguono la preferenza (evento storage: solo dalle altre)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (e: StorageEvent): void => {
+      const m = themeModeFromStorageEvent(e);
+      if (m === null || m === changer.mode) return;
+      changer.storageChanged(m);
+      setModeState(m);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, [changer]);
 
   const setMode = useCallback((m: ThemeMode, origin?: InkOrigin): void => {
