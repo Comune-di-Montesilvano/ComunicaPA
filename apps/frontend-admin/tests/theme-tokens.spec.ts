@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 
 type Fs = { readFileSync(p: URL, enc: 'utf8'): string };
 type Vars = Record<string, string>;
-type Blocks = { selectors: string; vars: Vars }[];
+type Blocks = { selectors: string; vars: Vars; raw: string }[];
 
 async function readCss(rel: string): Promise<string> {
   // tsconfig dei test senza tipi Node: import dinamico tipizzato a mano (come resend-scan.spec)
@@ -20,12 +20,12 @@ function parseBlocks(css: string): Blocks {
   for (const m of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const vars: Vars = {};
     for (const d of m[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars[d[1]] = d[2].trim();
-    out.push({ selectors: (m[1].split(';').pop() ?? '').trim(), vars }); // senza @import prima del blocco
+    out.push({ selectors: (m[1].split(';').pop() ?? '').trim(), vars, raw: m[2] }); // senza @import prima del blocco
   }
   return out;
 }
 
-function blockFor(blocks: Blocks, selector: string): { selectors: string; vars: Vars } {
+function blockFor(blocks: Blocks, selector: string): Blocks[number] {
   const b = blocks.find((x) => x.selectors.split(',').map((s) => s.trim()).includes(selector));
   if (!b) throw new Error(`blocco ${selector} mancante`);
   return b;
@@ -94,7 +94,7 @@ const TEXT_PAIRS: Pair[] = [
   ['--bo-ink-1', '--bo-bg'], ['--bo-ink-1', '--bo-surface'], ['--bo-ink-1', '--bo-surface-soft'],
   ['--bo-ink-2', '--bo-bg'], ['--bo-ink-2', '--bo-surface'], ['--bo-ink-2', '--bo-surface-soft'],
   ['--bo-ink-1', '--bo-input'],
-  ['--bo-ink-3', '--bo-surface'],
+  ['--bo-ink-3', '--bo-surface'], ['--bo-ink-3', '--bo-surface-soft'], ['--bo-ink-3', '--bo-bg'],
   ['--bo-link', '--bo-surface'],
   ['--bo-on-accent', '--bo-accent'],
   ['--bo-on-accent', '--bo-accent-hover'],
@@ -340,7 +340,7 @@ const LIGHT_TODAY: Vars = {
   '--bo-input': '#ffffff',
   '--bo-ink-1': '#0f1b2d',
   '--bo-ink-2': '#38465b',
-  '--bo-ink-3': '#69778d', // era #6b7a90 (4.36:1 su bianco)
+  '--bo-ink-3': '#657287', // era #6b7a90 (4.36:1 su bianco, 4.18:1 su --bo-bg), stessa tinta scurita al minimo
   '--bo-border': '#e2e7ee',
   '--bo-border-strong': '#c9d1dc',
   '--bo-field-border': '#7594b7', // era #b8c8da (.form-control, 1.7:1 su bianco)
@@ -586,6 +586,34 @@ describe('theme.css: contrasto WCAG AA', () => {
 
     it(`colori dei dati e icone ≥ 3:1 in ${name}`, async () => {
       expect(await below(name, name === 'dark' ? DARK_GRAPHIC_PAIRS : LIGHT_GRAPHIC_PAIRS, 3)).toEqual([]);
+    });
+  }
+
+  // Selettore del tema (backoffice-shell.css): la scelta attiva si distingue dalle
+  // altre (WCAG 1.4.11, 3:1) e l'icona sotto il puntatore non spicca più di lei.
+  for (const name of ['light', 'dark'] as const) {
+    it(`selettore del tema: pomello ≥ 3:1 sulla pillola, icone leggibili in ${name}`, async () => {
+      const t = await themes();
+      const { vars } = t[name];
+      const shell = parseBlocks(await readCss('../src/assets/css/backoffice-shell.css'));
+      const decl = (selector: string, prop: string): string => {
+        const b = shell.find((x) => x.selectors === selector);
+        const m = b && new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;]+);`).exec(b.raw);
+        if (!m) throw new Error(`${selector} { ${prop} } mancante`);
+        return m[1].trim();
+      };
+      const color = (v: string) => flatten(resolve(v, vars, t.base), resolve(vars['--bo-surface'], vars, t.base));
+      const track = color(decl('.bo-theme-switch', 'background'));
+      const thumb = color(decl('.bo-theme-switch-thumb::before', 'background'));
+      const active = color(decl('.bo-theme-switch-option.is-active', 'color'));
+      const idle = color(decl('.bo-theme-switch-option', 'color'));
+      const hover = color(decl('.bo-theme-switch-option:hover', 'color'));
+      expect(contrast(thumb, track), 'pomello sulla pillola').toBeGreaterThanOrEqual(3);
+      expect(contrast(active, thumb), 'icona scelta sul pomello').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(idle, track), 'icona non scelta').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hover, track), 'icona sotto il puntatore').toBeGreaterThanOrEqual(4.5);
+      // L'icona sotto il puntatore non spicca più della scelta: niente testo pieno (ink-1)
+      expect(decl('.bo-theme-switch-option:hover', 'color')).not.toBe('var(--bo-ink-1)');
     });
   }
 

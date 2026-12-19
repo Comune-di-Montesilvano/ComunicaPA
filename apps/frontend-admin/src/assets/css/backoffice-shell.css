@@ -333,7 +333,7 @@ body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: var(--bo-surface);
+  background: var(--bo-accent);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--bo-shadow-ink) 18%, transparent);
   transition: transform 360ms var(--ease-spring);
 }
@@ -364,11 +364,12 @@ body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
 }
 
 .bo-theme-switch-option:hover {
-  color: var(--bo-ink-1);
+  color: var(--bo-ink-2);
 }
 
+/* Scelta attiva: icona sul pomello pieno dell'accento (3:1 sulla pillola) */
 .bo-theme-switch-option.is-active {
-  color: var(--bo-accent);
+  color: var(--bo-on-accent);
 }
 
 .bo-theme-switch-option:focus-visible {

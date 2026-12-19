@@ -1,10 +1,10 @@
 // Selettore del tema: pillola con tre icone (Automatico, Chiaro, Scuro), la scelta
 // attiva in rilievo su un pomello che scivola (CSS: .bo-theme-switch-thumb).
-// Radiogroup con focus mobile: le frecce sinistra/destra spostano scelta e focus.
+// Radiogroup con focus mobile: frecce (anche su/giù), Home ed End spostano scelta e focus.
 // Nella topbar e nella pagina di login.
 import React, { useRef, useState } from 'react';
 import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
-import { useTheme, type InkOrigin, type ThemeMode } from '../../lib/theme';
+import { themeKeyTarget, useTheme, type InkOrigin, type ThemeMode } from '../../lib/theme';
 
 /** Centro dell'elemento: origine del cambio tema da tastiera. */
 function centerOf(el: Element | null | undefined): InkOrigin | undefined {
@@ -28,11 +28,13 @@ export function ThemeSwitch(): React.JSX.Element {
   const activeIndex = Math.max(0, OPTIONS.findIndex((o) => o.mode === mode));
 
   const onKeyDown = (e: React.KeyboardEvent, index: number): void => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
+    const next = themeKeyTarget(e.key, index, OPTIONS.length);
+    if (next === null) return;
     e.preventDefault();
-    const next = (index + step + OPTIONS.length) % OPTIONS.length;
-    setMode(OPTIONS[next].mode, centerOf(refs.current[next]));
+    if (next !== index) {
+      setLean(next > index ? 'right' : 'left');
+      setMode(OPTIONS[next].mode, centerOf(refs.current[next]));
+    }
     refs.current[next]?.focus();
   };
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TransitionEnv } from '../src/lib/view-transition';
 import {
-  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, readThemeMode, resolveTheme, saveThemeMode, subscribeTheme, themeOf,
+  THEME_STORAGE_KEY, applyTheme, createThemeChanger, inkRadius, themeKeyTarget, readThemeMode, resolveTheme, saveThemeMode, subscribeTheme, themeOf,
 } from '../src/lib/theme';
 
 function memoryStorage(initial?: string) {
@@ -264,5 +264,24 @@ describe('createThemeChanger (cambio tema con transizione)', () => {
     t.state.systemDark = true;
     t.changer.systemChanged();
     expect(t.applied[t.applied.length - 1]).toBe('light');
+  });
+});
+
+describe('themeKeyTarget (tastiera del selettore, radiogroup APG)', () => {
+  it('destra/giù: successiva, sinistra/su: precedente, a giro', () => {
+    expect(themeKeyTarget('ArrowRight', 0, 3)).toBe(1);
+    expect(themeKeyTarget('ArrowDown', 2, 3)).toBe(0);
+    expect(themeKeyTarget('ArrowLeft', 0, 3)).toBe(2);
+    expect(themeKeyTarget('ArrowUp', 1, 3)).toBe(0);
+  });
+
+  it('Home: prima, End: ultima', () => {
+    expect(themeKeyTarget('Home', 2, 3)).toBe(0);
+    expect(themeKeyTarget('End', 0, 3)).toBe(2);
+  });
+
+  it('altri tasti: nessuna scelta', () => {
+    expect(themeKeyTarget('Enter', 1, 3)).toBeNull();
+    expect(themeKeyTarget('a', 1, 3)).toBeNull();
   });
 });

@@ -56,6 +56,20 @@ export function applyTheme(theme: EffectiveTheme, root?: HTMLElement): void {
   el.style.colorScheme = theme;
 }
 
+/**
+ * Scelta raggiunta da un tasto nel selettore (radiogroup, APG): frecce destra/giù
+ * avanti e sinistra/su indietro, a giro; Home la prima, End l'ultima. Altri tasti: null.
+ */
+export function themeKeyTarget(key: string, index: number, count: number): number | null {
+  switch (key) {
+    case 'ArrowRight': case 'ArrowDown': return (index + 1) % count;
+    case 'ArrowLeft': case 'ArrowUp': return (index - 1 + count) % count;
+    case 'Home': return 0;
+    case 'End': return count - 1;
+    default: return null;
+  }
+}
+
 /** Raggio della macchia d'inchiostro: distanza dal punto (x, y) all'angolo più lontano della finestra. */
 export function inkRadius(x: number, y: number, width: number, height: number): number {
   return Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
