@@ -1,5 +1,6 @@
 import { Truck, CheckCircle2, AlertTriangle, Trash2, Plus, Server, User, TestTube, ToggleRight, ToggleLeft, Pencil, Users } from 'lucide-react';
 import { errorMessage } from '../../error-message';
+import { failAction } from '../../action-error';
 import { type PostalProviderItem } from '../../stores/app-config';
 import { useApp } from '../../app-context';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
@@ -66,6 +67,7 @@ export function PostalProvidersTab() {
       fetchPostalAuthorizedUsers();
     } catch (err) {
       setPostalAuthorizedUserMsg({ text: errorMessage(err, 'Errore di rete'), error: true });
+      failAction(err, 'Errore di rete');
     } finally {
       setPostalAuthorizedUserBusy(false);
     }
@@ -130,6 +132,7 @@ export function PostalProvidersTab() {
       fetchPostalProviders();
     } catch (err) {
       setPostalProviderMsg({ text: errorMessage(err, 'Errore di rete'), error: true });
+      failAction(err, 'Errore di rete');
     } finally {
       setPostalProviderBusyId(null);
     }

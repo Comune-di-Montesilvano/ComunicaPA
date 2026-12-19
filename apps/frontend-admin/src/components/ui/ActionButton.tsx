@@ -1,7 +1,7 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { actionClasses, useActionRunner, type ActionPhase } from './use-action-runner';
 
-/** Spinner e spunta (disegnata con mo-draw) sovrapposti all'etichetta. */
+/** Spinner e spunta (disegnata con mo-draw) sovrapposti all'etichetta, più l'annuncio dell'esito per gli screen reader. */
 export function ActionIndicators({ phase }: { phase: ActionPhase }) {
   return (
     <>
@@ -11,6 +11,10 @@ export function ActionIndicators({ phase }: { phase: ActionPhase }) {
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
       )}
+      {/* Regione sempre presente (le live region annunciano solo i cambi di testo): l'esito arriva agli screen reader */}
+      <span className="visually-hidden" role="status">
+        {phase === 'done' ? 'Operazione completata' : ''}
+      </span>
     </>
   );
 }

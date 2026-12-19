@@ -3,6 +3,7 @@ import { Loader2, CheckCircle2, AlertTriangle, Trash2, Plus, Check, Copy, Lock, 
 import { IconSwap } from '../../components/ui/IconSwap';
 import { useCopied } from '../../components/ui/use-copied';
 import { errorMessage } from '../../error-message';
+import { failAction } from '../../action-error';
 import { ApiAuthError } from '../../api';
 import { useApp } from '../../app-context';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
@@ -105,6 +106,7 @@ export function ExternalClientsTab() {
       fetchExternalClients();
     } catch (err) {
       setExternalClientMsg({ text: errorMessage(err, 'Errore di rete'), error: true });
+      failAction(err, 'Errore di rete');
     } finally {
       setExternalClientBusyId(null);
     }

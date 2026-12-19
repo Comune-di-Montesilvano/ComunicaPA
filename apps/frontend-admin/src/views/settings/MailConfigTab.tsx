@@ -2,6 +2,7 @@ import React from 'react';
 import { Mail, MailOpen, Send, Loader2, CheckCircle2, AlertTriangle, Trash2, Plus, Server, ToggleRight, ToggleLeft, Pencil, AtSign, Gauge, Star } from 'lucide-react';
 import { channelLabel } from '../../data/channels';
 import { errorMessage } from '../../error-message';
+import { failAction } from '../../action-error';
 import { type MailConfigItem } from '../../stores/app-config';
 import { useApp } from '../../app-context';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
@@ -93,6 +94,7 @@ export function MailConfigTab({ type }: { type: 'EMAIL' | 'PEC' }) {
       fetchMailConfigs();
     } catch (err) {
       setMailConfigMsg({ text: errorMessage(err, 'Errore di rete'), error: true });
+      failAction(err, 'Errore di rete');
     } finally {
       setMailConfigBusyId(null);
     }

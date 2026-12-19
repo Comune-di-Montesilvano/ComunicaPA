@@ -13,7 +13,7 @@ import { uploadFileInChunks } from '../chunked-upload';
 import type { UnsignedDecision } from '../components/signature/UnsignedDecisionModal';
 import { invalidFilesPlainText, invalidRecipientsText } from '../components/signature/invalidSignature';
 import type { SignatureJobStatus } from '../components/signature/types';
-import { ActionError } from '../action-error';
+import { ActionCancelled, ActionError } from '../action-error';
 import { errorMessage } from '../error-message';
 import { notify } from '../notify';
 import { isChannelAlwaysLegalValue, isValidCfOrPiva, isValidEmailFormat, resolvePostalContract } from '../format';
@@ -1837,7 +1837,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         campaignObj = await res.json();
       }
 
-      if (!(await ensureWizSingleAttachmentsUploaded(campaignObj.id))) return;
+      // Annullo dell'operatore (es. firme non valide, rifiuta il dialogo): niente spunta, bottone fermo
+      if (!(await ensureWizSingleAttachmentsUploaded(campaignObj.id))) throw new ActionCancelled();
 
       const blob = buildNormalizedRecipientsCsvBlob();
 
@@ -1910,15 +1911,15 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         if (stillHere || (currentRoute().view !== 'invio-massivo-wizard' && wizGenerationRef.current === generation)) {
           await syncManualBucket(nextChannel, wizManualRows, needsTemplateStep ? 4 : 6, true, true, wizGroupId ?? undefined);
           if (navEpoch.current === epoch) {
-            notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. Procedi con il prossimo canale: "${nextChannel}".`);
+            notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. Procedi con il prossimo canale: "${nextChannel}".`, { sticky: true });
           } else {
             if (currentRoute().view === 'invio-massivo-wizard') releaseLaunchedDraft(campaignObj.id);
-            notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. La bozza del canale "${nextChannel}" è in Lista Campagne: riprendila da lì.`);
+            notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. La bozza del canale "${nextChannel}" è in Lista Campagne: riprendila da lì.`, { sticky: true });
           }
         } else {
           // Nel frattempo è stato aperto un altro wizard: non si tocca.
           releaseLaunchedDraft(campaignObj.id);
-          notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. Il canale "${nextChannel}" non è stato preparato perché è stato aperto un altro invio: crealo con "Nuova campagna".`);
+          notify.success(`Canale "${justLaunchedChannel}" del gruppo lanciato. Il canale "${nextChannel}" non è stato preparato perché è stato aperto un altro invio: crealo con "Nuova campagna".`, { sticky: true });
         }
       } else {
         fetchCampaigns();
@@ -1936,7 +1937,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         );
       }
     } catch (err) {
-      if (err instanceof ApiAuthError) throw err;
+      if (err instanceof ApiAuthError || err instanceof ActionCancelled) throw err;
       throw new ActionError(errorMessage(err, 'Errore durante l\'invio della campagna.'));
     } finally {
       setWizSending(false);

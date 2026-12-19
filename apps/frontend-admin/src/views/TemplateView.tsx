@@ -252,7 +252,11 @@ export function TemplateView() {
   };
 
   const handleDeleteTemplate = async (id: string) => {
-    await apiFetch(`/templates/${id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/templates/${id}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 204) {
+      const data = await res.json().catch(() => null);
+      throw new ActionError(typeof data?.message === 'string' && data.message ? data.message : 'Errore durante l\'eliminazione del template');
+    }
     fetchTemplates();
   };
 
