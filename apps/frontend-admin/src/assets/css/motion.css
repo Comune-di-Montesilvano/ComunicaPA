@@ -567,10 +567,9 @@ input.list-search:focus-within { transform: scale(1.012); }
   box-shadow: 0 6px 18px rgba(23, 50, 77, .18), 0 1px 3px rgba(23, 50, 77, .12);
 }
 /* Non negli stati di esito/conferma: lì comandano i colori di .act-btn (spunta bianca su verde) */
-.wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed),
-.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed) { background-color: #fff; }
-.wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):hover,
-.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):hover { background-color: var(--bs-btn-hover-bg); }
+/* Solo a riposo: al passaggio del mouse resta il colore di hover della variante */
+.wiz-navbar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active),
+.set-savebar .btn[class*="btn-outline"]:not(.is-done):not(.is-armed):not(:hover):not(:active) { background-color: #fff; }
 
 /* ---------- Caselle di spunta (non gli interruttori) ---------- */
 /* Quadrato arrotondato nei colori del Comune; spuntata: fondo pieno e segno bianco che
