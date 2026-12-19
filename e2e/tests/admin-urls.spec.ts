@@ -67,8 +67,8 @@ test('Indietro dopo il lancio non riapre il wizard', async ({ page }) => {
   await page.keyboard.type(`Gentile %%nominativo%%, comunicazione di prova ${suffix}.`);
   await page.getByRole('button', { name: 'Riepilogo' }).first().click();
 
-  await expect(page.getByText('Passo 5: Upload Allegati', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Avanti', exact: true }).first().click();
+  // Senza allegati il passo Upload Allegati viene saltato: si arriva dritti al riepilogo
+  await expect(page.getByRole('button', { name: 'Conferma ed Avvia Campagna' }).first()).toBeVisible();
 
   // Campagna EMAIL: niente conferma a due clic, l'esito arriva come avviso in basso a destra
   await page.getByRole('button', { name: 'Conferma ed Avvia Campagna' }).first().click();

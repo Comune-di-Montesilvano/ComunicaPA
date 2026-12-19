@@ -51,11 +51,10 @@ test('operatore: campagna Email dal wizard fino alla consegna in Mailpit', async
   await page.keyboard.type(`Gentile %%nominativo%%, comunicazione di prova ${suffix}.`);
   await page.getByRole('button', { name: 'Riepilogo' }).first().click();
 
-  // Passo 5: nessun allegato
-  await expect(page.getByText('Passo 5: Upload Allegati', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Avanti', exact: true }).first().click();
+  // Nessun allegato: il passo Upload Allegati non compare e viene saltato
+  await expect(page.getByText('Upload Allegati', { exact: false })).toHaveCount(0);
 
-  // Passo 6: riepilogo con anteprima risolta e lancio
+  // Riepilogo con anteprima risolta e lancio
   await expect(page.getByText(`Avviso ${suffix} per ROSSI MARIO`, { exact: false })).toBeVisible();
   // Campagna EMAIL: niente conferma a due clic, l'esito arriva come avviso in basso a destra
   await page.getByRole('button', { name: 'Conferma ed Avvia Campagna' }).first().click();
