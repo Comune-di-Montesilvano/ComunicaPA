@@ -452,6 +452,11 @@ html, body { overscroll-behavior-y: none; }
 }
 .form-switch .form-check-input:focus-visible { outline: 2px solid var(--brand-primary, #0066cc); outline-offset: 2px; }
 .form-switch .form-check-input:disabled { opacity: .5; cursor: default; }
+/* Colori forzati (contrasto elevato): il gradiente perderebbe i colori, pomello con colori di sistema */
+@media (forced-colors: active) {
+  .form-switch .form-check-input { forced-color-adjust: none; border-color: ButtonText; background-color: Canvas; background-image: radial-gradient(closest-side, ButtonText 76%, transparent 84%); }
+  .form-switch .form-check-input:checked { background-color: Highlight; border-color: Highlight; background-image: radial-gradient(closest-side, HighlightText 76%, transparent 84%); }
+}
 
 /* ---------- Linguetta che scivola (useSlidingIndicator) ---------- */
 /* L'indicatore sta sotto le voci (z-index -1 nel contesto isolato del contenitore):
@@ -602,6 +607,6 @@ input.list-search:focus-within { transform: scale(1.012); }
   .form-switch .form-check-input:active { background-size: calc(1.25rem - 2px) calc(1.25rem - 2px) !important; }
   .slide-ind[data-placed] { transition: opacity 120ms var(--ease-out) !important; }
   .cd-menu-list, .ss-menu, .nd-perf-pop { animation: mo-overlay-in 120ms var(--ease-out) !important; }
-  .list-search:focus-within { transform: none; }
+  .list-search:focus-within, input.list-search:focus-within { transform: none; }
   .btn-progress .btn-progress-lbl { animation: none !important; }
 }
