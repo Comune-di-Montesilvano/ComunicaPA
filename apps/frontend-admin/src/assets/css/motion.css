@@ -338,8 +338,7 @@ html.vt-wiz-back::view-transition-new(bo-wiz-step)    { animation: mo-wiz-in-bac
   justify-content: space-between;
   gap: 8px;
   margin: 1.5rem 0 0;
-  /* Margine sotto ampio: barre del browser/sistema che coprono il fondo non tagliano i bottoni */
-  padding: .75rem 0 max(1.75rem, env(safe-area-inset-bottom));
+  padding: .75rem 0;
   /* Niente barra: solo i bottoni, flottanti sul contenuto (il clic tra i bottoni passa sotto) */
   pointer-events: none;
   animation: mo-fade-up var(--motion-base) var(--ease-out);
@@ -621,7 +620,7 @@ input.list-search:focus-within { transform: scale(1.012); }
   justify-content: flex-end;
   gap: 8px;
   margin: 1.5rem 0 0;
-  padding: .75rem 0 max(1.75rem, env(safe-area-inset-bottom));
+  padding: .75rem 0;
   pointer-events: none;
 }
 /* Solo i bottoni ricevono il clic e fluttuano: ombra e fondo pieno anche per gli outline */
