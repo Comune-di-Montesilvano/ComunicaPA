@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowRight, Info, Loader2, Smartphone } from 'lucide-rea
 import { TemplateEditor } from '../../components/TemplateEditor';
 import { channelLabel } from '../../data/channels';
 import { WizRecipientPreviewPanel } from './WizardPreviews';
-import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, isWizBodyEmpty, orphanAttachmentPlaceholderMessage, wizDisplayStep } from '../../wizard-rules';
+import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, isWizBodyEmpty, orphanAttachmentPlaceholderMessage, persistedAttachments, wizDisplayStep } from '../../wizard-rules';
 import { useApp } from '../../app-context';
 import { WizardBackButton, WizardNavBar } from './WizardNavBar';
 
@@ -18,7 +18,7 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
     setWizPreviewIndex, setWizStep, setWizSubject, wizAppIoBodyLen, wizAppIoBodyLenInvalid,
     wizAppIoBodyMissingAttachmentPlaceholder, wizAppIoBodyOrphanPlaceholder, wizAppIoBodyOverride, wizAppIoDifferentiate,
     wizAppIoMode, wizAppIoSubjectLen, wizAppIoSubjectLenInvalid, wizAppIoSubjectOverride,
-    wizAttachmentCount, wizAttachmentSlotCount, wizAttachments, wizBody, wizChannel, wizCsvHeaders, wizDraftSaving,
+    wizAttachmentCount, wizAttachments, wizBody, wizChannel, wizCsvHeaders, wizDraftSaving,
     wizGroupChannels, wizGroupIndex, wizLastFocusedField, wizMapping, wizPaymentAmountCol,
     wizPaymentDueDateCol, wizPaymentEnabled, wizPaymentNoticeCol, wizPaymentPayeeCol,
     wizPaymentPayeeType, wizPdfFiles, wizPecReserveMailConfigId, wizPreviewChannelTab,
@@ -104,10 +104,10 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
                 value={wizBody}
                 onChange={setWizBody}
                 systemPlaceholders={[
-                  // Segnaposto allegati solo per le righe con colonna scelta al Passo 3
-                  // (il numero resta la posizione della riga, come al lancio).
+                  // Segnaposto allegati solo per le righe con colonna scelta al Passo 3:
+                  // le altre non vengono salvate e non prendono un numero.
                   ...(wizAttachmentCount > 0 ? [{ label: 'Elenco Allegati', token: '%%elenco_allegati%%' }] : []),
-                  ...wizAttachments.flatMap((a, idx) => (a.key ? [{ label: `Link: ${a.label || (a.labelColumn ? `da colonna ${a.labelColumn}` : `Allegato ${idx + 1}`)}`, token: `%%allegato${idx + 1}%%` }] : [])),
+                  ...persistedAttachments(wizAttachments).map((a, idx) => ({ label: `Link: ${a.label || (a.labelColumn ? `da colonna ${a.labelColumn}` : `Allegato ${idx + 1}`)}`, token: `%%allegato${idx + 1}%%` })),
                   { label: 'Nominativo', token: '%%nominativo%%' },
                   { label: 'Codice Fiscale', token: '%%codice_fiscale%%' },
                   ...(wizProtocolla ? [{ label: 'Numero di Protocollo', token: '%%numero_protocollo%%' }] : []),
@@ -168,7 +168,7 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
             {wizPrimaryBodyOrphanPlaceholder && (
               <div className="alert alert-danger py-2 small mb-0" role="alert">
                 <AlertTriangle className="me-1" size={16} />
-                {orphanAttachmentPlaceholderMessage(wizPrimaryBodyOrphanPlaceholder, wizAttachmentSlotCount, attachmentsStep)}
+                {orphanAttachmentPlaceholderMessage(wizPrimaryBodyOrphanPlaceholder, wizAttachmentCount, attachmentsStep)}
               </div>
             )}
           </>
@@ -252,7 +252,7 @@ export function StepTemplate({ insertTokenIntoSubject, subjectInputRef }: { inse
                   {wizAppIoBodyOrphanPlaceholder && (
                     <div className="alert alert-danger py-2 small mb-0 mt-2" role="alert">
                       <AlertTriangle className="me-1" size={16} />
-                      {orphanAttachmentPlaceholderMessage(wizAppIoBodyOrphanPlaceholder, wizAttachmentSlotCount, attachmentsStep, 'Il testo App IO')}
+                      {orphanAttachmentPlaceholderMessage(wizAppIoBodyOrphanPlaceholder, wizAttachmentCount, attachmentsStep, 'Il testo App IO')}
                     </div>
                   )}
                 </>

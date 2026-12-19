@@ -142,7 +142,7 @@ export function StepMapping(): React.JSX.Element {
               <div key={idx} className="border rounded p-2 mb-2" style={{ background: 'var(--bo-surface-soft)' }}>
                 <div className="d-flex align-items-start gap-2">
                   <div className="flex-grow-1">
-                    <label className="form-label small mb-1">Allegato {idx + 1}: colonna file (%%allegato{idx + 1}%%)</label>
+                    <label className="form-label small mb-1">Allegato {idx + 1}: colonna file{a.key ? ` (%%allegato${wizAttachments.slice(0, idx + 1).filter(x => x.key).length}%%)` : ''}</label>
                     <select
                       className="form-select form-select-sm"
                       value={a.key}

@@ -63,8 +63,10 @@ export function hasValidAttachmentPlaceholders(body: string, count: number): boo
 
 // Regola opposta: un segnaposto allegati senza allegato corrispondente
 // (%%elenco_allegati%% con 0 allegati, %%allegatoK%% con K > allegati) arriva
-// al cittadino vuoto o letterale. Stesso riconoscimento del backend
-// (processTemplate: %%chiave%% con maiuscole e spazi indifferenti).
+// al cittadino vuoto o letterale. Riconosce anche le varianti con maiuscole o
+// spazi (%%Allegato2%%, %% elenco_allegati %%): processTemplate espande solo
+// la forma minuscola esatta, le varianti arrivano comunque rotte (elenco
+// vuoto, allegatoN letterale), quindi vanno segnalate anche loro.
 // Copia speculare di findOrphanAttachmentPlaceholder in
 // apps/backend/src/channels/template.helper.ts: tenerle allineate.
 // Restituisce il primo segnaposto orfano così come scritto, o null.
@@ -84,13 +86,22 @@ export function findOrphanAttachmentPlaceholder(text: string, count: number): st
   return null;
 }
 
-// Allegati raggiungibili da %%allegatoK%%: K è la posizione della riga al
-// Passo 3 (anche le righe senza colonna occupano un numero), quindi conta fino
-// all'ultima riga con colonna scelta. Senza righe vuote in mezzo coincide col
-// numero di allegati; 0 se nessuna riga ha la colonna.
-export function attachmentSlotCount(entries: ReadonlyArray<{ key?: string }>): number {
-  for (let i = entries.length - 1; i >= 0; i--) if (entries[i].key) return i + 1;
-  return 0;
+// Righe allegato del Passo 3 senza colonna scelta: non sono allegati, non
+// vengono salvate (bozza e lancio) e non prendono un numero %%allegatoK%%.
+// Bug reale: una riga vuota in coda contava come allegato e il lancio chiedeva
+// il segnaposto di un allegato inesistente.
+export function persistedAttachments<T extends { key: string }>(rows: readonly T[]): T[] {
+  return rows.filter(a => a.key);
+}
+
+// Allegati di una campagna salvata (ripresa bozza): righe con colonna, oppure
+// la vecchia colonna unica allegatoKey (come resolveAttachmentsConfig nel backend).
+export function configuredAttachmentCount(
+  channelConfig: { attachments?: ReadonlyArray<{ key?: string }>; allegatoKey?: string } | undefined,
+): number {
+  const keyed = (channelConfig?.attachments ?? []).filter(a => a.key).length;
+  if (keyed > 0) return keyed;
+  return channelConfig?.allegatoKey ? 1 : 0;
 }
 
 export function orphanAttachmentPlaceholderMessage(

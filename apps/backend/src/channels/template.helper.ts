@@ -252,8 +252,10 @@ export function hasValidAttachmentPlaceholders(body: string, count: number): boo
  * Regola opposta a `hasValidAttachmentPlaceholders`: un segnaposto allegati
  * senza allegato corrispondente (`%%elenco_allegati%%` con 0 allegati,
  * `%%allegatoK%%` con K > allegati) arriva al cittadino vuoto o letterale.
- * Riconosce i segnaposto come `processTemplate` (`%%chiave%%`, maiuscole e
- * spazi indifferenti). Restituisce il primo orfano così come scritto, o null.
+ * Riconosce anche le varianti con maiuscole o spazi: `processTemplate` espande
+ * solo la forma minuscola esatta, le varianti arrivano comunque rotte (elenco
+ * vuoto via getVal, allegatoN letterale). Restituisce il primo orfano così
+ * come scritto, o null.
  *
  * Copia speculare di `findOrphanAttachmentPlaceholder` in
  * apps/frontend-admin/src/wizard-rules.ts (blocco al Passo 4 del wizard):
@@ -277,8 +279,10 @@ export function findOrphanAttachmentPlaceholder(text: string, count: number): st
 
 /**
  * Allegati raggiungibili da `%%allegatoK%%` (K = posizione nella config,
- * righe senza colonna comprese): fino all'ultima riga con colonna. Copia
- * speculare di `attachmentSlotCount` in apps/frontend-admin/src/wizard-rules.ts.
+ * righe senza colonna comprese): fino all'ultima riga con colonna. Il wizard
+ * dalla v1.40.1 non salva più le righe senza colonna (persistedAttachments in
+ * apps/frontend-admin/src/wizard-rules.ts); qui restano solo nelle bozze
+ * salvate prima, e una riga vuota in coda non deve contare come allegato.
  */
 export function attachmentSlotCount(entries: ReadonlyArray<{ key?: string }>): number {
   for (let i = entries.length - 1; i >= 0; i--) if (entries[i].key) return i + 1;

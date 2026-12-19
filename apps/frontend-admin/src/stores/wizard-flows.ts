@@ -24,7 +24,7 @@ import { coDeliveryModeWithServices, pickRememberedIoServiceId, pickRememberedOn
 import { browserStorage, readWizardDefaults, saveWizardDefaults, type WizardDefaults } from '../lib/local-memory';
 import type { Route } from '../routes';
 import type { AppConfig } from './app-config';
-import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, SUBJECT_ATTACHMENT_PLACEHOLDER_RE, attachmentSlotCount, findOrphanAttachmentPlaceholder, hasValidAttachmentPlaceholders, isAutoSingleName, wizStepAfterTemplate, manualRowEffectiveChannel, wizPlainTextLength } from '../wizard-rules';
+import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, SUBJECT_ATTACHMENT_PLACEHOLDER_RE, findOrphanAttachmentPlaceholder, persistedAttachments, hasValidAttachmentPlaceholders, isAutoSingleName, wizStepAfterTemplate, manualRowEffectiveChannel, wizPlainTextLength } from '../wizard-rules';
 import type { WizardCore, WizardStoreDeps } from './wizard';
 import { DRAFT_NAME_REQUIRED } from '../views/wizard/setup-validation';
 
@@ -148,8 +148,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
           body: wizPreviewChannelTab === 'APP_IO'
             ? (wizAppIoDifferentiate ? wizAppIoBodyOverride : wizBody)
             : (wizBody || ''),
-          attachments: (wizAttachments || [])
-            .filter(a => a && (a.key || a.label || a.labelColumn))
+          attachments: persistedAttachments(wizAttachments || [])
             .map((a, i) => ({
               key: a.key || `key_${i + 1}`,
               label: a.label || a.key || (a.labelColumn ? `Da colonna ${a.labelColumn}` : `Allegato ${i + 1}`),
@@ -271,14 +270,13 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   // (%%elenco_allegati%% senza allegati, %%allegatoK%% oltre il numero
   // configurato) — il cittadino riceverebbe un punto vuoto. Stessi canali e
   // stesso testo App IO dei controlli sopra; il server ripete il blocco al lancio.
-  const wizAttachmentSlotCount = attachmentSlotCount(wizAttachments);
   const wizPrimaryBodyOrphanPlaceholder =
     (wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'APP_IO')
-      ? findOrphanAttachmentPlaceholder(wizBody, wizAttachmentSlotCount)
+      ? findOrphanAttachmentPlaceholder(wizBody, wizAttachmentCount)
       : null;
   const wizAppIoBodyOrphanPlaceholder =
     wizAppIoMode !== 'none' && wizAppIoDifferentiate
-      ? findOrphanAttachmentPlaceholder(wizAppIoBodyOverride, wizAttachmentSlotCount)
+      ? findOrphanAttachmentPlaceholder(wizAppIoBodyOverride, wizAttachmentCount)
       : null;
 
   // Passo 1 wizard: mittente predefinito anche quando EMAIL/PEC è già il canale
@@ -1238,7 +1236,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         cfg.userDataColumn = wizPostalUserDataColumn;
       }
     }
-    const effectiveAttachmentsForConfig = attachmentsOverride !== undefined ? attachmentsOverride : wizAttachments;
+    const effectiveAttachmentsForConfig = persistedAttachments(attachmentsOverride !== undefined ? attachmentsOverride : wizAttachments);
     if (effectiveAttachmentsForConfig.length > 0) cfg.attachments = effectiveAttachmentsForConfig;
     if (wizMapping.codice_fiscale) cfg.csvMapping = wizMapping;
     if (effectiveWizChannel === 'APP_IO') {
@@ -1743,14 +1741,14 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
           ioServiceId: svc ? svc.id : '',
           subject: wizSubject,
           body: wizBody,
-          attachments: wizAttachments,
+          attachments: persistedAttachments(wizAttachments),
         };
       } else if (wizChannel === 'EMAIL' || wizChannel === 'PEC') {
         const activeCfg = mailConfigs.find(c => c.id === wizMailConfigId);
         channelConfig = {
           subject: wizSubject,
           body: wizBody,
-          attachments: wizAttachments,
+          attachments: persistedAttachments(wizAttachments),
           mailConfigId: wizMailConfigId,
           from: activeCfg?.fromAddress || '',
         };
@@ -1761,7 +1759,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
           protocolla: true,
           taxonomyCode: wizTaxonomyCode,
           physicalCommunicationType: wizPhysicalCommunicationType,
-          attachments: wizAttachments,
+          attachments: persistedAttachments(wizAttachments),
         };
         // Vedi commento gemello in buildWizChannelConfigDraft: facoltativo per
         // SEND, va scritto sia in singolo che massivo quando mappato.
@@ -1784,7 +1782,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
         // (bug reale: buildWizChannelConfigDraft lo salva in bozza, questo
         // ramo lo perdeva al lancio per il replace completo di channelConfig).
         channelConfig.body = wizBody;
-        channelConfig.attachments = wizAttachments;
+        channelConfig.attachments = persistedAttachments(wizAttachments);
         channelConfig.postalServiceType = wizPostalServiceType;
         channelConfig.postalReturnReceipt = wizPostalReturnReceipt;
         channelConfig.postalColorPrint = wizPostalColorPrint;
@@ -2070,7 +2068,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     ? true
     : (wizChannel !== 'SEND' && wizChannel !== 'POSTAL'
       ? true
-      : wizAttachments.every((entry) => {
+      : persistedAttachments(wizAttachments).every((entry) => {
           const expectedFilename = wizValidRows[0]?.[entry.key];
           return expectedFilename && (wizUploadedAttachmentFiles?.includes(expectedFilename) ?? false);
         }));
@@ -2081,7 +2079,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     wizAppIoBodyLenInvalid, wizAppIoSubjectText, wizAppIoSubjectLen, wizAppIoSubjectLenInvalid,
     wizSubjectHasAttachmentPlaceholder, wizSendSubjectLenInvalid, wizSendSubjectColumnTooLong,
     wizAttachmentCount, wizPrimaryBodyMissingAttachmentPlaceholder,
-    wizAppIoBodyMissingAttachmentPlaceholder, wizAttachmentSlotCount, wizPrimaryBodyOrphanPlaceholder,
+    wizAppIoBodyMissingAttachmentPlaceholder, wizPrimaryBodyOrphanPlaceholder,
     wizAppIoBodyOrphanPlaceholder, wizPostalTestAppIo, wizPostalTestInad,
     wizTestSendAllowed, parseCsvFile, handleWizCsvChange, handleWizMappingChange, runWizAnprCheck,
     needsWizSinglePhysicalAddress, buildManualRowFromForm, clearManualRowForm, isManualCfDuplicate,

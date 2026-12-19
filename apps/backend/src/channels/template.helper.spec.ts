@@ -342,7 +342,7 @@ describe('findOrphanAttachmentPlaceholder', () => {
     expect(findOrphanAttachmentPlaceholder('%%allegato0%%', 2)).toBe('%%allegato0%%');
   });
 
-  it('riconosce maiuscole e spazi come processTemplate', () => {
+  it('riconosce anche le varianti di maiuscole e spazi (arrivano rotte al cittadino)', () => {
     expect(findOrphanAttachmentPlaceholder('%%ELENCO_ALLEGATI%%', 0)).toBe('%%ELENCO_ALLEGATI%%');
     expect(findOrphanAttachmentPlaceholder('%% Elenco_Allegati %%', 0)).toBe('%% Elenco_Allegati %%');
     expect(findOrphanAttachmentPlaceholder('%%Allegato2%%', 1)).toBe('%%Allegato2%%');

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  attachmentSlotCount,
+  configuredAttachmentCount,
   findOrphanAttachmentPlaceholder,
+  persistedAttachments,
   orphanAttachmentPlaceholderMessage,
   wizDisplayStep,
   wizResumeStep,
@@ -31,7 +32,7 @@ describe('findOrphanAttachmentPlaceholder', () => {
     expect(findOrphanAttachmentPlaceholder('%%allegato0%%', 2)).toBe('%%allegato0%%');
   });
 
-  it('riconosce le varianti di maiuscole e spazi che il backend sostituisce', () => {
+  it('riconosce anche le varianti di maiuscole e spazi (arrivano rotte al cittadino)', () => {
     expect(findOrphanAttachmentPlaceholder('%%ELENCO_ALLEGATI%%', 0)).toBe('%%ELENCO_ALLEGATI%%');
     expect(findOrphanAttachmentPlaceholder('%% Elenco_Allegati %%', 0)).toBe('%% Elenco_Allegati %%');
     expect(findOrphanAttachmentPlaceholder('%%Allegato2%%', 1)).toBe('%%Allegato2%%');
@@ -44,12 +45,20 @@ describe('findOrphanAttachmentPlaceholder', () => {
   });
 });
 
-describe('attachmentSlotCount', () => {
-  it('conta fino all\'ultima riga con colonna (righe vuote in coda escluse)', () => {
-    expect(attachmentSlotCount([])).toBe(0);
-    expect(attachmentSlotCount([{ key: '' }])).toBe(0);
-    expect(attachmentSlotCount([{ key: 'file1' }, { key: '' }])).toBe(1);
-    expect(attachmentSlotCount([{ key: '' }, { key: 'file2' }])).toBe(2);
+describe('persistedAttachments', () => {
+  it('le righe allegato senza colonna non vengono salvate (né in bozza né al lancio)', () => {
+    expect(persistedAttachments([{ key: '', label: '' }])).toEqual([]);
+    expect(persistedAttachments([{ key: '', label: 'Avviso' }, { key: 'file2', label: 'Ruolo' }])).toEqual([{ key: 'file2', label: 'Ruolo' }]);
+  });
+});
+
+describe('configuredAttachmentCount (ripresa bozza)', () => {
+  it('conta le righe con colonna e la vecchia colonna unica allegatoKey', () => {
+    expect(configuredAttachmentCount({ attachments: [{ key: 'f1' }, { key: '' }] })).toBe(1);
+    expect(configuredAttachmentCount({ allegatoKey: 'file' })).toBe(1);
+    expect(configuredAttachmentCount({ attachments: [], allegatoKey: 'file' })).toBe(1);
+    expect(configuredAttachmentCount({})).toBe(0);
+    expect(configuredAttachmentCount(undefined)).toBe(0);
   });
 });
 

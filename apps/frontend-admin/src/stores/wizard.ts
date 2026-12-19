@@ -13,7 +13,7 @@ import type { NavigateOpts } from '../app-context';
 import type { SignatureJobStatus } from '../components/signature/types';
 import { isChannelAlwaysLegalValue } from '../format';
 import { wizStepDirection } from '../lib/page-transition';
-import { wizResumeStep } from '../wizard-rules';
+import { configuredAttachmentCount, wizResumeStep } from '../wizard-rules';
 import { withViewTransition } from '../lib/view-transition';
 import { notify } from '../notify';
 import type { Route } from '../routes';
@@ -627,7 +627,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     setWizAttachmentFilter('all');
 
     // Bozza salvata sul passo 5 senza allegati: il passo è nascosto, si riprende dal 6.
-    const resumeAttachmentCount = ((source.channelConfig?.attachments || []) as Array<{ key?: string }>).filter(a => a.key).length;
+    const resumeAttachmentCount = configuredAttachmentCount(source.channelConfig);
     const initialStep = opts.isDuplicate
       ? 1
       : wizResumeStep(source.channelConfig?.wizStep || 1, !!source.channelConfig?.wizSingleMode, resumeAttachmentCount);
