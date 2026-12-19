@@ -36,6 +36,7 @@ import { useCampaignDetailStore } from './stores/campaign-detail';
 import { useWizardStore } from './stores/wizard';
 import { useViewMemory } from './stores/view-memory';
 import { SendStatusBadge } from './ui/badges';
+import { ToastHost } from './components/ui/ToastHost';
 
 export function App(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(localStorage.getItem('comunicapa_token'));
@@ -644,6 +645,7 @@ export function App(): React.JSX.Element {
   // Render Guest Login View
   if (!token) {
     return (
+      <>
       <div className="login-page-wrapper">
         <div className="login-glow-1"></div>
         <div className="login-glow-2"></div>
@@ -731,6 +733,8 @@ export function App(): React.JSX.Element {
           )}
         </div>
       </div>
+      <ToastHost />
+      </>
     );
   }
 
@@ -851,6 +855,7 @@ export function App(): React.JSX.Element {
         />
       )}
     </div>
+    <ToastHost />
     </AppContext>
   );
 }

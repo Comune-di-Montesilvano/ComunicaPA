@@ -1,18 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { errorMessage } from '../../error-message';
+import { notify } from '../../notify';
 
 export type ActionPhase = 'idle' | 'busy' | 'done' | 'error';
 
 export const DONE_MS = 1400;
 export const ERROR_MS = 400;
-
-// TEMPORANEO (Task 3): sostituire con notify.success / notify.error di src/notify.ts.
-function notifySuccess(text: string): void {
-  console.info(text);
-}
-function notifyError(text: string): void {
-  console.error(text);
-}
 
 export interface ActionRunnerOptions {
   successToast?: string;
@@ -52,7 +45,7 @@ export function useActionRunner(
     try {
       await fn();
     } catch (err) {
-      notifyError(optsRef.current.errorToast ? optsRef.current.errorToast(err) : errorMessage(err, 'Operazione non riuscita'));
+      notify.error(optsRef.current.errorToast ? optsRef.current.errorToast(err) : errorMessage(err, 'Operazione non riuscita'));
       if (mounted.current) {
         setPhase('error');
         timer.current = setTimeout(() => {
@@ -63,7 +56,7 @@ export function useActionRunner(
       return;
     }
     if (!mounted.current) {
-      if (optsRef.current.successToast) notifySuccess(optsRef.current.successToast);
+      if (optsRef.current.successToast) notify.success(optsRef.current.successToast);
       return;
     }
     setPhase('done');

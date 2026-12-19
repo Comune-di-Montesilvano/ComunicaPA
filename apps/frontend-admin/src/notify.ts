@@ -1,0 +1,89 @@
+// Avvisi nell'angolo al posto di window.alert: store puro, usabile anche fuori da React
+// (store di polling, job asincroni). La resa sta in components/ui/ToastHost.tsx.
+export type ToastKind = 'error' | 'info' | 'success';
+
+export interface Toast {
+  id: number;
+  kind: ToastKind;
+  message: string;
+}
+
+export const TOAST_AUTO_DISMISS_MS = 5000;
+export const TOAST_MAX_VISIBLE = 4;
+
+type Timer = ReturnType<typeof setTimeout>;
+
+export interface ToastStoreDeps {
+  now?: () => number;
+  setTimer?: (fn: () => void, ms: number) => Timer;
+  clearTimer?: (h: Timer) => void;
+}
+
+export function createToastStore(deps: ToastStoreDeps = {}) {
+  const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimer = deps.clearTimer ?? ((h) => clearTimeout(h));
+  let list: Toast[] = [];
+  let nextId = 1;
+  const timers = new Map<number, Timer>();
+  const listeners = new Set<(list: Toast[]) => void>();
+
+  const emit = () => {
+    for (const fn of [...listeners]) fn(list);
+  };
+
+  const clearFor = (id: number) => {
+    const h = timers.get(id);
+    if (h !== undefined) clearTimer(h);
+    timers.delete(id);
+  };
+
+  const arm = (t: Toast) => {
+    clearFor(t.id);
+    // Gli errori restano finché l'operatore non li chiude
+    if (t.kind === 'error') return;
+    timers.set(t.id, setTimer(() => dismiss(t.id), TOAST_AUTO_DISMISS_MS));
+  };
+
+  function dismiss(id: number): void {
+    if (!list.some((t) => t.id === id)) return;
+    clearFor(id);
+    list = list.filter((t) => t.id !== id);
+    emit();
+  }
+
+  function push(kind: ToastKind, message: string): void {
+    // Stesso tipo e stesso testo ancora visibile: niente doppione (info/successo ripartono da 5 s)
+    const dup = list.find((t) => t.kind === kind && t.message === message);
+    if (dup) {
+      arm(dup);
+      return;
+    }
+    const toast: Toast = { id: nextId++, kind, message };
+    if (list.length >= TOAST_MAX_VISIBLE) {
+      const victim = list.find((t) => t.kind !== 'error') ?? (kind === 'error' ? list[0] : undefined);
+      // Tutti errori e il nuovo non lo è: gli errori hanno la precedenza, il nuovo non si mostra
+      if (!victim) return;
+      clearFor(victim.id);
+      list = list.filter((t) => t.id !== victim.id);
+    }
+    list = [...list, toast];
+    arm(toast);
+    emit();
+  }
+
+  return {
+    error: (message: string) => push('error', message),
+    info: (message: string) => push('info', message),
+    success: (message: string) => push('success', message),
+    dismiss,
+    subscribe(fn: (list: Toast[]) => void): () => void {
+      listeners.add(fn);
+      fn(list);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+  };
+}
+
+export const notify = createToastStore();
