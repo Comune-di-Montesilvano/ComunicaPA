@@ -93,6 +93,8 @@ export function ConfirmButton({
   };
   // Diventato 'ready' con il puntatore già sopra (il caso del primo clic): parte in pausa
   useEffect(() => {
+    // Tornato a riposo: il prossimo armo non eredita un puntatore ormai altrove
+    if (arm === 'idle') holdRef.current.hover = false;
     if (arm !== 'ready') return;
     const { hover, focus } = holdRef.current;
     if (hover || focus) armingRef.current?.pause();
@@ -100,7 +102,10 @@ export function ConfirmButton({
 
   // Disabilitato mentre è armato: disarma
   useEffect(() => {
-    if (disabled) armingRef.current?.cancel();
+    if (!disabled) return;
+    // Un bottone spento non riceve pointerleave: il passaggio del puntatore va dimenticato
+    holdRef.current.hover = false;
+    armingRef.current?.cancel();
   }, [disabled]);
 
   // Esc e clic fuori attivi solo mentre è armato

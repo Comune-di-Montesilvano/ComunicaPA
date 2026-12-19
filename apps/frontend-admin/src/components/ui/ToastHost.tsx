@@ -56,7 +56,9 @@ export function ToastHost(): React.JSX.Element {
             key={t.id}
             className={`toast-item toast-${t.kind}${t.leaving ? ' is-leaving' : ''}`}
             role={t.kind === 'error' ? 'alert' : 'status'}
-            onPointerEnter={() => notify.pause(t.id)}
+            // Pausa al primo movimento sopra l'avviso, non all'ingresso: un avviso comparso sotto
+            // un puntatore fermo non deve restare in pausa senza che l'operatore lo sappia
+            onPointerMove={() => notify.pause(t.id)}
             onPointerLeave={(e) => {
               if (!e.currentTarget.contains(document.activeElement)) notify.resume(t.id);
             }}
