@@ -142,6 +142,18 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ...['--bo-bg', '--bo-surface', '--bo-surface-soft', '--bo-elev-2', '--bo-elev-3']
     .flatMap((bg): Array<[string, string]> => [['--bo-heading', bg], ['--bo-prose', bg]]),
   ['--bo-primary-hover', '--bo-surface'],
+  // testi con il valore chiaro di oggi (fix round 1)
+  ...['--bo-surface', '--bo-surface-soft', '--bo-input', '--bo-elev-2', '--bo-elev-3']
+    .flatMap((bg): Array<[string, string]> => [
+      ['--bo-ink-control', bg], ['--bo-ink-dark', bg], ['--bo-ink-soft', bg], ['--bo-ink-slate', bg],
+    ]),
+  ...['--bo-bg', '--bo-surface', '--bo-surface-soft', '--bo-elev-2', '--bo-neutral-soft']
+    .map((bg): [string, string] => ['--bo-ink-secondary', bg]),
+  ['--bo-surface', '--bo-ink-dark'], // hover di .btn-outline-dark
+  ['--bo-on-strip', '--bo-strip'],
+  ['--bo-alert-danger-ink', '--bo-alert-danger'], ['--bo-alert-danger-ink', '--bo-surface'],
+  ...['--bo-surface', '--bo-elev-2', '--bo-elev-3', '--bo-elev-4']
+    .map((bg): [string, string] => ['--bo-accent-text', bg]),
 ];
 // Bordi dei campi e componenti: 3:1
 const BORDER_PAIRS: Array<[string, string]> = [
@@ -151,6 +163,7 @@ const BORDER_PAIRS: Array<[string, string]> = [
   ['--bo-field-border', '--bo-elev-2'], // campi nei popover e nelle barre flottanti
   ['--bo-field-border', '--bo-elev-3'], // campi nelle finestre
   ['--bo-stemma-focus', '--bo-input'], // campo del login a fuoco
+  ['--bo-ink-icon', '--bo-surface'], ['--bo-ink-icon', '--bo-elev-3'], // icona di chiusura
 ];
 // Controlli disattivati: esenti da WCAG 1.4.3, soglia di leggibilità 3:1
 const DISABLED_PAIRS: Array<[string, string]> = [
@@ -168,6 +181,8 @@ const ROLES = [
   '--bo-badge-warning', '--bo-on-badge-warning', '--bo-badge-warning-line',
   '--bo-sidebar-strong', '--bo-sidebar-subtext', '--bo-sidebar-online', '--bo-sidebar-offline',
   '--bo-sidebar-checking', '--bo-sidebar-offline-text', '--bo-stemma-ink', '--bo-stemma-focus',
+  '--bo-ink-control', '--bo-ink-dark', '--bo-ink-soft', '--bo-ink-slate', '--bo-ink-secondary', '--bo-ink-icon',
+  '--bo-accent-text', '--bo-alert-danger-ink', '--bo-strip', '--bo-on-strip',
   '--bo-bg', '--bo-surface', '--bo-surface-soft', '--bo-input', '--bo-row-hover', '--bo-row-alt',
   '--bo-ink-1', '--bo-ink-2', '--bo-ink-3', '--bo-border', '--bo-border-strong', '--bo-field-border',
   '--bo-accent', '--bo-accent-hover', '--bo-on-accent', '--bo-accent-soft', '--bo-link', '--bo-shadow',
@@ -229,6 +244,16 @@ const LIGHT_TODAY: Vars = {
   '--bo-sidebar-offline-text': '#ff6b7a',
   '--bo-stemma-ink': '#3B2162', // --ms-purple-700
   '--bo-stemma-focus': '#5E3788', // --ms-purple-500
+  '--bo-ink-control': '#1f2937', // .btn, select, .form-control-plaintext
+  '--bo-ink-dark': '#243447', // .text-dark
+  '--bo-ink-soft': '#2b3d52', // .nav-link
+  '--bo-ink-slate': '#475569', // .login-footer-text (--ms-slate-600)
+  '--bo-ink-secondary': '#55657a', // .text-secondary
+  '--bo-ink-icon': '#5c6877', // .btn-close
+  '--bo-accent-text': 'var(--bi-navy)',
+  '--bo-alert-danger-ink': '#ce2741', // era #D9364F (3.9:1 su #fde9ec), stessa tinta scurita al minimo
+  '--bo-strip': '#1f2937', // thead.table-dark, .bg-dark
+  '--bo-on-strip': '#ffffff',
   '--bo-bg': '#f4f6fa',
   '--bo-surface': '#ffffff',
   '--bo-surface-soft': '#f8fafc',

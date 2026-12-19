@@ -1,6 +1,6 @@
 /* Piccolo CSS personalizzato per GOVPAY */
 body:not(.bo-shell) { background: var(--bo-bg); }
-.it-title { color: var(--bo-accent); }
+.it-title { color: var(--bo-accent-text); }
 .container .card { margin-top: 1rem; }
 #pendenze-output { white-space: pre-wrap; background: var(--bo-surface); padding: 1rem; border-radius: 6px; border: 1px solid var(--bo-border); }
 
@@ -236,7 +236,7 @@ body:not(.bo-shell) {
   display: block;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--bo-ink-2);
+  color: var(--bo-prose);
   margin-bottom: 0.5rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -319,7 +319,7 @@ body:not(.bo-shell) {
 .login-error-alert {
   background-color: var(--bo-alert-danger);
   border: 1px solid var(--bo-alert-danger-line);
-  color: var(--bo-on-danger-soft); /* AA: era --ms-danger, 3.9:1 */
+  color: var(--bo-alert-danger-ink);
   padding: 0.75rem 1rem;
   border-radius: 8px;
   font-size: 0.875rem;
@@ -345,7 +345,7 @@ body:not(.bo-shell) {
 
 .login-footer-text {
   font-size: 0.8125rem;
-  color: var(--bo-ink-2);
+  color: var(--bo-ink-slate);
   display: inline-flex;
   align-items: center;
   justify-content: center;

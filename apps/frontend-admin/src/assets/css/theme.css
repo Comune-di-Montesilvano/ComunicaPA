@@ -137,6 +137,17 @@
   /* Login: viola dello stemma */
   --bo-stemma-ink: #3B2162;      /* codice nel piè del login */
   --bo-stemma-focus: #5E3788;    /* bordo del campo a fuoco */
+  /* Testi dei componenti base con il valore di oggi (scarto visibile da ink-1/2/3) */
+  --bo-ink-control: #1f2937;     /* testo di bottoni, select, campi in sola lettura */
+  --bo-ink-dark: #243447;        /* .text-dark, .btn-outline-dark */
+  --bo-ink-soft: #2b3d52;        /* schede (.nav-link), .btn-outline-secondary */
+  --bo-ink-slate: #475569;       /* piè del login */
+  --bo-ink-secondary: #55657a;   /* .text-secondary */
+  --bo-ink-icon: #5c6877;        /* icona di chiusura (.btn-close), 3:1 */
+  --bo-accent-text: var(--bi-navy); /* accento usato come testo (outline, titoli) */
+  --bo-alert-danger-ink: #ce2741; /* errore del login: #D9364F scurito al minimo per 4.5:1 */
+  --bo-strip: #1f2937;           /* fascia scura (thead.table-dark, .bg-dark) */
+  --bo-on-strip: #ffffff;
 }
 
 [data-theme="dark"] {
@@ -250,4 +261,14 @@
   --bo-sidebar-offline-text: #ff6b7a;
   --bo-stemma-ink: #c7b6e0;
   --bo-stemma-focus: #9C82BD;
+  --bo-ink-control: #e6edf5;
+  --bo-ink-dark: #e6edf5;
+  --bo-ink-soft: #b8c4d3;
+  --bo-ink-slate: #b8c4d3;
+  --bo-ink-secondary: #9aa8ba;
+  --bo-ink-icon: #8a9ab0;
+  --bo-accent-text: #73a9e8;     /* #4f8fd9 è 4.34 sul livello 2 */
+  --bo-alert-danger-ink: #f6879a;
+  --bo-strip: #0a111a;           /* fascia scura anche in scuro, sotto il livello 1 */
+  --bo-on-strip: #ffffff;
 }
