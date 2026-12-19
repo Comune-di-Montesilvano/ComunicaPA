@@ -260,6 +260,18 @@
 - [ ] tsc, eslint and unit tests: PASS. Manual check in dev.
 - [ ] Commit `feat(admin): elastico, paginazione animata e scheletri`.
 
+### Task 8b: Pacchetto A (40 schede UI/UX)
+
+**Spec:** section "Pacchetto A dalle 40 schede UI/UX". Implement every numbered item listed there under "In questa PR".
+
+**Files:** `motion.css`; `components/ui/ActionButton.tsx`/`ConfirmButton.tsx` (pulse); the copy buttons (grep `navigator.clipboard`); `components/StatisticsView.tsx`/`stats-ui.tsx` (chart reveal); `ModalShell.tsx` (× hit area, content follow-through); the settings tabs (`views/settings/SettingsView.tsx`) and the filter pill groups (sliding indicator, pure helper for indicator geometry if any); the upload buttons with chunked progress (grep `chunked`/`onProgress`); the dropdown menus (grep `dropdown-menu`); the list search inputs; `SettingsView` save bar; icon-only buttons (grep buttons whose only child is an icon).
+**Interfaces:** consumes the Task 1–8 tokens and components; adds the `--ease-in-out` token.
+
+- [ ] Pure helpers (if any), with unit tests first (RED then GREEN). Example: the progress percentage formatting, or the indicator position from offsets.
+- [ ] Implement items 1, 3, 5, 8, 11/35, 14/39, 15, 16, 17/32, 18, 21, 26, 36, 37 and 39 per the spec. Under reduced motion each item is reduced to a fade or removed (the single block in `motion.css`).
+- [ ] Run the unit tests in both TZ, both tsc and eslint: all PASS. Manual check in dev of each item. Never launch or send.
+- [ ] Commit `feat(admin): micro-interazioni (impulso, linguette, menu, progresso, icone)`.
+
 ### Task 9: E2E, guide, final verification
 
 **Files:**

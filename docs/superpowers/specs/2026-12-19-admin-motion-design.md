@@ -175,6 +175,33 @@ Sono mie scelte, non dell'utente:
 - dentro, gli stessi bottoni di oggi (Indietro, Avanti, Salva bozza, Conferma ed Avvia…) con la stessa logica `disabled`;
 - le copie in cima allo step vengono tolte.
 
+## Pacchetto A dalle 40 schede UI/UX (utente, 2026-12-19)
+
+L'utente ha condiviso 40 schede di principi UI/UX ("non tutti si applicano ma vorrei implementarli"). Decisioni dell'utente:
+- il rimbalzo resta ovunque (punto 40 respinto);
+- le finestre restano a scala 0,6 dal punto del clic (punto 34 respinto per le finestre).
+
+Già coperti: 2, 4, 6, 7, 15, 21 (wizard), 31, 33, 35. Non adatti: 12 (si tiene la conferma a due clic), 13, 19, 20, 28, 38.
+
+In questa PR (task 8b):
+1. Successo con impulso: la spunta di `ActionButton`/`ConfirmButton` aggiunge un anello che pulsa (box-shadow che si espande e svanisce, ~600 ms).
+3. Icone che si scambiano con sfumatura: il passaggio "copia → copiato" e gli altri scambi di icona usano dissolvenza + `filter: blur` + scala. Classe riusabile e applicata ai bottoni di copia esistenti.
+5. Grafici di Statistiche che si rivelano con una maschera (`clip-path` a tendina, ~500 ms) al primo disegno.
+8. Bersagli: la × delle finestre e i bottoni a sola icona nelle righe hanno un'area cliccabile di almeno 36×36 px.
+11/35. Interruttori (`form-switch`) con "schiaccia e allunga": il pomello si allarga durante il passaggio.
+14/39. Linguetta che scivola: i tab delle Impostazioni e i gruppi di filtri a pillole hanno un indicatore che scivola sotto la voce attiva, con ease-in-out.
+15. Dissolvenza dallo scheletro al contenuto (esteso dal task 8).
+16. Bottone che diventa barra di avanzamento con percentuale, dove l'avanzamento è noto (caricamenti a blocchi: CSV, allegati, ZIP di Arricchimento).
+17/32. Menu che si aprono dal bottone che li ha aperti (transform-origin dal bottone), scala 0,95 → 1, in 180 ms.
+18. I campi di ricerca delle liste si allargano un po' quando ricevono il focus.
+21. Barra fissa in basso anche per "Salva impostazioni".
+26. Etichetta o `title`/`aria-label` su tutti i bottoni a sola icona.
+36. Piccola rincorsa (l'icona arretra di 2-3 px e poi scatta) sui bottoni di invio e lancio.
+37. Movimento che si assesta: nelle finestre il contenuto entra 60 ms dopo il contenitore.
+39. `--ease-in-out` per ciò che si sposta da un punto all'altro dello schermo (linguetta, voce attiva del menu).
+
+In una PR separata, con decisioni dell'utente (pacchetto B): 9, 10, 22, 23, 24, 25, 27, 29, 30.
+
 ## Lasciato a chi implementa
 
 - Come gli store espongono le conferme e gli esiti alle viste (prop, stato nello store, callback).
