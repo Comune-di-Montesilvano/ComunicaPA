@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickWizardMailConfigId, coDeliveryModeWithServices } from '../src/wizard-defaults';
+import { pickWizardMailConfigId, coDeliveryModeWithServices, pickRememberedIoServiceId } from '../src/wizard-defaults';
 
 const cfg = (id: string, type: 'EMAIL' | 'PEC', active = true, isDefault = false) => ({ id, type, active, isDefault });
 
@@ -55,5 +55,49 @@ describe('coDeliveryModeWithServices', () => {
 
   it('elenco non ancora caricato → modalità invariata', () => {
     expect(coDeliveryModeWithServices('parallel', false, 0)).toBe('parallel');
+  });
+});
+
+describe('pickWizardMailConfigId con il mittente ricordato', () => {
+  const configs = [
+    cfg('e1', 'EMAIL'),
+    cfg('e2', 'EMAIL', true, true),
+    cfg('e3', 'EMAIL', false),
+    cfg('p1', 'PEC'),
+  ];
+
+  it('nuova campagna: propone il mittente ricordato invece del predefinito', () => {
+    expect(pickWizardMailConfigId(configs, 'EMAIL', '', 'e1')).toBe('e1');
+  });
+
+  it('ricordato eliminato, disattivato o dell\'altro tipo → predefinito', () => {
+    expect(pickWizardMailConfigId(configs, 'EMAIL', '', 'gone')).toBe('e2');
+    expect(pickWizardMailConfigId(configs, 'EMAIL', '', 'e3')).toBe('e2');
+    expect(pickWizardMailConfigId(configs, 'EMAIL', '', 'p1')).toBe('e2');
+  });
+
+  it('passaggio EMAIL → PEC: propone il ricordato della PEC', () => {
+    expect(pickWizardMailConfigId([...configs, cfg('p2', 'PEC')], 'PEC', 'e2', 'p2')).toBe('p2');
+  });
+
+  it('scelta già fatta dello stesso tipo non sostituita', () => {
+    expect(pickWizardMailConfigId(configs, 'EMAIL', 'e2', 'e1')).toBe('e2');
+  });
+});
+
+describe('pickRememberedIoServiceId', () => {
+  const services = [{ id: 's1' }, { id: 's2' }];
+
+  it('campo vuoto e servizio ricordato ancora configurato → proposto', () => {
+    expect(pickRememberedIoServiceId(services, '', 's2')).toBe('s2');
+  });
+
+  it('servizio ricordato non più configurato o nessun ricordo → campo invariato', () => {
+    expect(pickRememberedIoServiceId(services, '', 'gone')).toBe('');
+    expect(pickRememberedIoServiceId(services, '', undefined)).toBe('');
+  });
+
+  it('scelta già fatta non sostituita', () => {
+    expect(pickRememberedIoServiceId(services, 's1', 's2')).toBe('s1');
   });
 });

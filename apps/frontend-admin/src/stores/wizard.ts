@@ -430,10 +430,14 @@ function useWizardCore(deps: WizardStoreDeps) {
   // precompilazione. Un flusso asincrono (lancio) sa così se il wizard in
   // memoria è ancora il suo.
   const wizGenerationRef = useRef(0);
+  // Campagna nuova (azzerata, non bozza ripresa né duplicata): solo qui il
+  // wizard propone gli ultimi valori scelti dall'operatore (wizard-flows.ts).
+  const wizFreshRef = useRef(true);
   // keepLoadingDraft: azzeramento chiesto da un flusso vecchio mentre si sta
   // caricando un'altra bozza: il segnaposto di quel caricamento resta.
   const resetWizard = (opts: { keepLoadingDraft?: boolean } = {}) => {
     wizGenerationRef.current++;
+    wizFreshRef.current = true;
     wizSavedAfterLeavingRef.current = null;
     setWizCampaignId(null);
     if (!opts.keepLoadingDraft) setWizLoadingDraft(null);
@@ -544,6 +548,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     isLegalValue?: boolean;
   }, opts: { isDuplicate: boolean; campaignId?: string; csv?: { file: File; text: string } | null }) => {
     wizGenerationRef.current++;
+    wizFreshRef.current = false;
     setWizCampaignId(opts.isDuplicate ? null : (opts.campaignId || null));
     setWizSingleMode(opts.isDuplicate ? false : Boolean(source.channelConfig?.wizSingleMode));
     setWizName(opts.isDuplicate ? `${source.name} (Copia)` : source.name);
@@ -907,7 +912,7 @@ function useWizardCore(deps: WizardStoreDeps) {
     setWizPaymentPayeeType, wizPaymentPayeeStatic, setWizPaymentPayeeStatic, wizPaymentPayeeCol,
     setWizPaymentPayeeCol, wizCampaignAccess,
     setWizCampaignAccess, wizCampaignAccessReload, setWizCampaignAccessReload, wizGenerationRef,
-    wizSavedAfterLeavingRef, applyCsvText, resetWizard, prefillWizardFrom, loadDraft,
+    wizSavedAfterLeavingRef, wizFreshRef, applyCsvText, resetWizard, prefillWizardFrom, loadDraft,
     assignWizCampaignId, releaseLaunchedDraft,
   };
 }

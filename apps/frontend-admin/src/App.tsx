@@ -38,6 +38,7 @@ import { SEND_STATUS_META, formatEuroCents, DEFAULT_BRAND_NAME } from './format'
 import { useCampaignsStore } from './stores/campaigns';
 import { useCampaignDetailStore } from './stores/campaign-detail';
 import { useWizardStore } from './stores/wizard';
+import { browserStorage, dropRecent } from './lib/local-memory';
 import { useViewMemory } from './stores/view-memory';
 import { SendStatusBadge } from './ui/badges';
 import { ToastHost } from './components/ui/ToastHost';
@@ -100,6 +101,10 @@ export function App(): React.JSX.Element {
     navEpoch,
     fetchCampaigns,
     patchCampaign,
+    onCampaignNotAccessible: (id) => {
+      const st = browserStorage();
+      if (st && username) dropRecent(st, username, id);
+    },
   });
   const {
     setSelectedCampaignId, selectedCampaignIdRef, setCampaign,
@@ -197,6 +202,7 @@ export function App(): React.JSX.Element {
     currentRoute: () => routeRef.current,
     fetchCampaigns,
     token,
+    username,
     route,
     config,
   });

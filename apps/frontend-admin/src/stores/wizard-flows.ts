@@ -20,7 +20,8 @@ import { isChannelAlwaysLegalValue, isValidCfOrPiva, isValidEmailFormat, resolve
 import { newWizardEntry } from '../navigation';
 import type { PhysicalAddressConfigColumns } from './campaigns';
 import type { ManualRow } from './wizard';
-import { coDeliveryModeWithServices, pickWizardMailConfigId } from '../wizard-defaults';
+import { coDeliveryModeWithServices, pickRememberedIoServiceId, pickWizardMailConfigId } from '../wizard-defaults';
+import { browserStorage, readWizardDefaults, saveWizardDefaults, type WizardDefaults } from '../lib/local-memory';
 import type { Route } from '../routes';
 import type { AppConfig } from './app-config';
 import { APP_IO_MARKDOWN_MAX, APP_IO_MARKDOWN_MIN, APP_IO_SUBJECT_MAX, APP_IO_SUBJECT_MIN, SEND_SUBJECT_MAX, SUBJECT_ATTACHMENT_PLACEHOLDER_RE, hasValidAttachmentPlaceholders, isAutoSingleName, manualRowEffectiveChannel, wizPlainTextLength } from '../wizard-rules';
@@ -28,13 +29,20 @@ import type { WizardCore, WizardStoreDeps } from './wizard';
 
 export interface WizardFlowDeps extends WizardStoreDeps {
   token: string | null;
+  /** Operatore connesso: chiave della memoria locale (ultimi valori scelti). */
+  username: string | null;
   route: Route;
   /** Configurazione salvata (mittenti, servizi App IO, fornitori postali, INAD). */
   config: AppConfig;
 }
 
+function rememberedDefaultsOf(username: string | null): WizardDefaults {
+  const st = browserStorage();
+  return st && username ? readWizardDefaults(st, username) : {};
+}
+
 export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
-  const { apiFetch, token, route, navigate, navEpoch, currentRoute, fetchCampaigns, config } = deps;
+  const { apiFetch, token, username, route, navigate, navEpoch, currentRoute, fetchCampaigns, config } = deps;
   const { ioServices, ioServicesLoaded, mailConfigs, postalProviders } = config;
   const draftRouteId = route.view === 'invio-massivo-wizard' && route.draftId ? route.draftId : null;
   const newWizardRouteMode = route.view === 'invio-massivo-wizard' && 'wizardMode' in route ? route.wizardMode : null;
@@ -68,7 +76,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
     wizAppIoDifferentiate, wizAppIoMode, wizAppIoServiceId, wizAppIoSubjectOverride,
     wizAttachments, wizBody, wizCampaignAccess, wizCampaignAccessReload, wizCampaignId, wizChannel,
     wizCsvFile, wizCsvFileSyncedRef, wizCsvHasHeaders, wizCsvHeaders, wizCsvRows, wizDesc,
-    wizGenerationRef, wizGroupChannels, wizGroupId, wizGroupIndex, wizIsLegalValue,
+    wizFreshRef, wizGenerationRef, wizGroupChannels, wizGroupId, wizGroupIndex, wizIsLegalValue,
     wizMailConfigId, wizManualChannelConfigs, wizManualEditingId, wizManualRows, wizMapping,
     wizName, wizPaymentAmountCol, wizPaymentAmountType, wizPaymentDueDateCol, wizPaymentEnabled,
     wizPaymentNoticeCol, wizPaymentPayeeCol, wizPaymentPayeeStatic, wizPaymentPayeeType,
@@ -262,9 +270,38 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
   // Passo 1 wizard: mittente predefinito anche quando EMAIL/PEC è già il canale
   // all'apertura (non solo al cambio canale) e mai un mittente dell'altro tipo
   // dopo un passaggio EMAIL ↔ PEC.
+  // In una campagna nuova propone prima l'ultimo mittente scelto dall'operatore
+  // per il canale, se ancora configurato e attivo.
   useEffect(() => {
-    setWizMailConfigId(prev => pickWizardMailConfigId(mailConfigs, wizChannel, prev));
-  }, [mailConfigs, wizChannel, wizMailConfigId, setWizMailConfigId]);
+    const remembered = wizFreshRef.current && (wizChannel === 'EMAIL' || wizChannel === 'PEC')
+      ? rememberedDefaultsOf(username).mailConfigByChannel?.[wizChannel]
+      : undefined;
+    setWizMailConfigId(prev => pickWizardMailConfigId(mailConfigs, wizChannel, prev, remembered));
+  }, [mailConfigs, wizChannel, wizMailConfigId, setWizMailConfigId, username, wizFreshRef]);
+
+  // Campagna nuova: ultimo servizio App IO scelto dall'operatore, se ancora
+  // configurato (bozza ripresa o duplicata: valore della campagna).
+  useEffect(() => {
+    if (!wizFreshRef.current) return;
+    const remembered = rememberedDefaultsOf(username).ioServiceId;
+    setWizAppIoServiceId(prev => pickRememberedIoServiceId(ioServices, prev, remembered));
+  }, [ioServices, wizChannel, wizAppIoServiceId, setWizAppIoServiceId, username, wizFreshRef]);
+
+  // Dopo un salvataggio bozza o un lancio riusciti: mittente del canale e
+  // servizio App IO usati diventano la proposta per la prossima campagna nuova.
+  const rememberWizardChoices = () => {
+    const st = browserStorage();
+    if (!st || !username) return;
+    const prev = readWizardDefaults(st, username);
+    const next: WizardDefaults = { ...prev };
+    if ((wizChannel === 'EMAIL' || wizChannel === 'PEC') && wizMailConfigId) {
+      next.mailConfigByChannel = { ...prev.mailConfigByChannel, [wizChannel]: wizMailConfigId };
+    }
+    const usesIo = wizChannel === 'APP_IO' ||
+      ((wizChannel === 'EMAIL' || wizChannel === 'PEC' || wizChannel === 'POSTAL') && wizAppIoMode !== 'none');
+    if (usesIo && wizAppIoServiceId) next.ioServiceId = wizAppIoServiceId;
+    saveWizardDefaults(st, username, next);
+  };
 
   // Co-consegna App IO senza servizi configurati: disabilitata, altrimenti il
   // passo 1 resta bloccato sul servizio obbligatorio senza alcun messaggio.
@@ -1366,6 +1403,7 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
 
       setWizMaxReachedStep(m => Math.max(m, targetStep));
       fetchCampaigns();
+      if (!channelOverride) rememberWizardChoices();
       return activeCampaignId ?? null;
     } catch (err) {
       if (err instanceof ApiAuthError) throw err;
@@ -1880,6 +1918,8 @@ export function useWizardFlows(w: WizardCore, deps: WizardFlowDeps) {
       if (launchData?.blocked) {
         throw new Error(launchData.message || 'Impossibile avviare la campagna.');
       }
+
+      rememberWizardChoices();
 
       if (launchData?.signatureWarning) {
         // Subito dopo si cambia vista: l'avviso resta finché l'operatore non lo chiude

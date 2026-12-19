@@ -32,6 +32,7 @@ import { useApp, useNotificationDetail } from '../../app-context';
 import { campaignAllFailed, campaignDeleteLocked, campaignIsLegalValue, deleteCampaignPrompt, handleDeleteCampaign } from '../../campaign-actions';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { ConfirmButton } from '../../components/ui/ConfirmButton';
+import { browserStorage, pushRecent } from '../../lib/local-memory';
 
 // Sentinella filtro "Stato Consegna" per attempt SUCCESS senza send_status/postal_status
 // ancora sincronizzato — stringa concordata a mano col backend (campaigns.service.ts),
@@ -454,6 +455,14 @@ export function CampaignDetailView(): React.JSX.Element {
     fetchDownloadCombinationStats, launching, setLaunching, cancelling, setCancelling, resendingOutcome,
     setResendingOutcome, resendStarting, setResendStarting, setOcrImportOpen,
   } = detail;
+  // Apertura riuscita: la campagna va in testa a "Aperte di recente" della
+  // dashboard (memoria locale per operatore, solo id e nome).
+  const openedCampaignName = campaign && campaign.id === selectedCampaignId ? campaign.name : null;
+  useEffect(() => {
+    if (!selectedCampaignId || openedCampaignName === null || !username) return;
+    const st = browserStorage();
+    if (st) pushRecent(st, username, { id: selectedCampaignId, name: openedCampaignName }, new Date());
+  }, [selectedCampaignId, openedCampaignName, username]);
   const [postalErrorsResetting, setPostalErrorsResetting] = useState(false);
   const [pecReviewResolving, setPecReviewResolving] = useState<string | null>(null);
   const [recipientsTagsMenuOpen, setRecipientsTagsMenuOpen] = useState(false);

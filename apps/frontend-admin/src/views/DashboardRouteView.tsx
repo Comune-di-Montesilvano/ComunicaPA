@@ -3,6 +3,7 @@ import { ApiAuthError } from '../api';
 import { useApp, useNotificationDetail } from '../app-context';
 import { DashboardView, type RecentCampaign } from '../components/DashboardView';
 import { formatEuroCents } from '../format';
+import { browserStorage, readRecent } from '../lib/local-memory';
 import type { EngineStatus } from '../stores/settings';
 
 /**
@@ -80,6 +81,12 @@ export function DashboardRouteView() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch* ricreate a ogni render: in deps rifarebbero la richiesta; il trigger è la sessione
   }, [token]);
 
+  // Letta a ogni ingresso in dashboard: il dettaglio campagna la aggiorna.
+  const [openedRecently] = useState(() => {
+    const st = browserStorage();
+    return st && username ? readRecent(st, username) : [];
+  });
+
   const { wizCampaignId, wizSingleMode } = wizard;
   return (
     <DashboardView
@@ -95,6 +102,7 @@ export function DashboardRouteView() {
       recent={recentActivityCampaigns}
       recentLoading={recentActivityLoading}
       recentError={recentActivityError}
+      openedRecently={openedRecently}
       onRefreshRecent={fetchRecentActivity}
       onNewCampaign={() => navigate(wizCampaignId ? { view: 'invio-massivo-wizard', draftId: wizCampaignId } : { view: 'invio-massivo-wizard', draftId: null, wizardMode: wizSingleMode ? 'singolo' : 'massivo' })}
       onSearch={() => navigate({ view: 'notifiche-ricerca' })}
