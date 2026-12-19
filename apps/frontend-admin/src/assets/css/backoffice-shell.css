@@ -315,6 +315,58 @@ body.bo-sidebar-collapsed .bo-nav-item .bo-nav-pill { display: block; }
   .bo-topbar-product { display: none; }
 }
 
+/* Selettore del tema (Automatico/Chiaro/Scuro): pillola segmentata, scelta attiva in rilievo.
+   In topbar a sinistra dell'avatar e in alto a destra nella pagina di login. */
+.bo-theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--bo-border);
+  border-radius: 999px;
+  background: var(--bo-surface-soft);
+}
+
+.bo-theme-switch-option {
+  width: 28px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--bo-ink-3);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bo-theme-switch-option:hover {
+  color: var(--bo-ink-1);
+}
+
+.bo-theme-switch-option.is-active {
+  background: var(--bo-surface);
+  color: var(--bo-accent);
+  box-shadow: 0 1px 3px rgba(15, 27, 45, 0.18);
+}
+
+.bo-theme-switch-option:focus-visible {
+  outline: 2px solid var(--bo-accent);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bo-theme-switch-option { transition: none; }
+}
+
+.login-theme-switch {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+}
+
 .bo-topbar-icon-btn:hover {
   border-color: var(--bo-border-strong);
   color: var(--bo-ink-1);

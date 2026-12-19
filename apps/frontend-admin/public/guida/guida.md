@@ -13,6 +13,7 @@ Ogni invio resta tracciato: stato di consegna, errori, costi e report si consult
 - **Indirizzo**: il portale operatori dell'Ente (il link è nella plancia dei dipendenti).
 - **Credenziali**: utente e password di dominio, cioè gli stessi con cui accedi al PC. Nella pagina di accesso premi **Accedi con Active Directory**.
 - **Ruoli**: gli operatori usano tutte le funzioni di invio e verifica. Gli amministratori vedono anche la voce **Impostazioni**.
+- **Tema chiaro/scuro**: tre icone nella barra in alto (e in alto a destra nella pagina di accesso): **Automatico** (monitor, come il computer), **Chiaro** (sole), **Scuro** (luna). La scelta resta su quel browser, anche dopo l'uscita.
 - **Posta cartacea**: il canale Posta è riservato agli amministratori e agli operatori abilitati (vedi «Non vedo il canale Posta nel wizard»).
 
 ## Operazioni frequenti
