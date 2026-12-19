@@ -60,6 +60,9 @@
 
 /* ---------- ActionButton / ConfirmButton ---------- */
 .act-btn { position: relative; overflow: hidden; }
+/* Icona e testo dell'etichetta su una riga, allineati come nei bottoni normali
+   (d-flex gap-1 del bottone non arriva dentro lo span) */
+.act-btn .act-lbl { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .act-lbl { display: inline-block; }
 .act-btn.is-busy .act-lbl,
 .act-btn.is-done .act-lbl { opacity: 0; }
