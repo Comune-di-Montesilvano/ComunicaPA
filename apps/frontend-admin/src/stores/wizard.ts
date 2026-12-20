@@ -22,6 +22,7 @@ import {
   CAMPAIGN_NOT_ACCESSIBLE_MESSAGE,
   type AppIoCoDeliveryMode, type CampaignChannelConfig, type PhysicalAddressConfigColumns, type WizMapping,
 } from './campaigns';
+import { detectCsvDelimiter, parseCsvLine as parseCsvLineWith } from '../csv-line';
 
 export interface ManualRow {
   id: string;
@@ -269,24 +270,8 @@ function useWizardCore(deps: WizardStoreDeps) {
     const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
     if (lines.length === 0) return [];
 
-    const parseCsvLine = (line: string) => {
-      const result: string[] = [];
-      let current = '';
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (char === '"') {
-          inQuotes = !inQuotes;
-        } else if ((char === ',' || char === ';') && !inQuotes) {
-          result.push(current.trim());
-          current = '';
-        } else {
-          current += char;
-        }
-      }
-      result.push(current.trim());
-      return result.map(col => col.replace(/^"(.*)"$/, '$1'));
-    };
+    const delimiter = detectCsvDelimiter(lines[0]);
+    const parseCsvLine = (line: string) => parseCsvLineWith(line, delimiter);
 
     let headers: string[] = [];
     let parsedRows: Record<string, string>[];
@@ -300,7 +285,7 @@ function useWizardCore(deps: WizardStoreDeps) {
           obj[h] = cols[idx] || '';
         });
         if (cols.length !== headers.length) {
-          obj.__colMismatch = `Numero di colonne non corrisponde all'intestazione (attese ${headers.length}, trovate ${cols.length}): probabile virgola non quotata in un campo (es. nominativo/ragione sociale) — verificare il file sorgente`;
+          obj.__colMismatch = `Numero di colonne non corrisponde all'intestazione (attese ${headers.length}, trovate ${cols.length}): probabile separatore (${delimiter === ';' ? 'punto e virgola' : 'virgola'}) non tra virgolette in un campo (es. nominativo/ragione sociale) — verificare il file sorgente`;
         }
         return obj;
       });
