@@ -1,6 +1,6 @@
 # ComunicaPA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-19_
+_Ultimo aggiornamento: 2026-12-20_
 
 ## Cos'è e chi lo usa
 
@@ -77,7 +77,7 @@ Su SEND l'oggetto si scrive in **Anteprima e Invio**: il contatore sotto il camp
 
 1. Apri **Invio Massivo** dal menu.
 2. **Dettagli & Canale**: dai un nome alla campagna e scegli il canale. Un invio massivo usa un solo canale. Per Email e PEC il mittente predefinito del canale è già selezionato: cambialo solo se serve un altro server. In una campagna nuova il portale propone invece l'ultimo mittente (per canale) e l'ultimo servizio App IO che hai usato in una bozza salvata o in un invio, se sono ancora configurati; le bozze riprese e le campagne duplicate tengono i loro valori. Il ricordo vale per il tuo utente su questo browser. Per la Posta scegli il tipo di invio e, nei riquadri affiancati sotto, le opzioni di stampa: **Ricevuta di ritorno (AR)**, **Stampa a colori** e **Fronte-retro** (clic sul riquadro per attivarla o spegnerla; per l'Atto Giudiziario la ricevuta di ritorno è sempre inclusa).
-3. **Caricamento File**: carica il CSV dei destinatari.
+3. **Caricamento File**: carica il CSV dei destinatari. Il separatore (punto e virgola o virgola) si riconosce dalla riga di intestazione e vale per tutto il file: un file salvato da Excel con il punto e virgola può avere importi come 187,72 senza virgolette.
 4. **Mappatura & Validazione**: indica quale colonna contiene codice fiscale, nome, email o PEC, allegato. Per SEND e Posta anche le colonne dell'indirizzo (via, città, CAP, provincia, paese): via e città sono obbligatorie, la provincia per gli indirizzi italiani. Le righe con errori sono elencate con il motivo e restano fuori dall'invio.
 5. **Template & Anteprima**: scrivi oggetto e testo, con i segnaposto se servono (vedi sotto).
 6. **Upload Allegati**: carica gli allegati, anche in un unico file ZIP. Se al passo Mappatura non hai indicato nessuna colonna allegato, questo passo non compare: da **Template & Anteprima** si va direttamente ad **Anteprima e Invio** (che nella barra dei passi diventa il quinto).

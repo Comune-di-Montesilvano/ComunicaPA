@@ -9,6 +9,7 @@ import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { ActionError, rethrowAction } from '../action-error';
 import { errorMessage } from '../error-message';
 import { StatusBadge } from '../ui/badges';
+import { detectCsvDelimiter, parseCsvLine } from '../csv-line';
 
 /**
  * Verifica Domicili Digitali. Tracciato, job aperto e storico vivono in
@@ -44,20 +45,7 @@ export function VerificaDomiciliView() {
       if (!text) return;
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
       if (lines.length === 0) { setDomicileVerifHeaders([]); return; }
-      const parseCsvLineLocal = (line: string) => {
-        const result: string[] = [];
-        let current = '';
-        let inQuotes = false;
-        for (let i = 0; i < line.length; i++) {
-          const char = line[i];
-          if (char === '"') inQuotes = !inQuotes;
-          else if ((char === ',' || char === ';') && !inQuotes) { result.push(current.trim()); current = ''; }
-          else current += char;
-        }
-        result.push(current.trim());
-        return result.map(col => col.replace(/^"(.*)"$/, '$1'));
-      };
-      const firstLineCols = parseCsvLineLocal(lines[0]);
+      const firstLineCols = parseCsvLine(lines[0], detectCsvDelimiter(lines[0]));
       const headers = hasHeaders ? firstLineCols : firstLineCols.map((_, idx) => `Colonna ${idx + 1}`);
       setDomicileVerifHeaders(headers);
       const guessed = headers.find(h => ['codicefiscale', 'cf'].includes(h.toLowerCase().replace(/[\s_-]/g, '')));
