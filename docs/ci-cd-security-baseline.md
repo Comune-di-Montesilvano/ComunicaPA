@@ -324,6 +324,7 @@ issuer `https://token.actions.githubusercontent.com`.
 | Temporanei | upload grandi su volume su disco (non tmpfs in RAM); `/tmp` in tmpfs piccolo dove basta |
 | Config runtime generata | scritta in tmpfs (es. `config.js` di nginx in `/tmp/runtime-config`), mai nella root servita |
 | Rete | porte sull'host solo per i due frontend (il proxy esterno punta lì); backend, DB, cache e servizio PDF solo sulla rete interna; frontend same-origin via nginx verso `backend:8080`. Le porte dirette di sviluppo stanno solo in `docker-compose.override.yml` |
+| Stato | `healthcheck` su DB, cache, servizio PDF, backend (`GET /health`: DB e Redis, 503 se uno manca) e frontend (`/healthz` di nginx); la risposta pubblica non contiene versione, host o errori. Docker e podman non riavviano un container `unhealthy`: serve alla visibilità |
 | Segreti | solo da variabili dello stack (`:?` per gli obbligatori), mai nell'immagine |
 
 ## 9. Monitoraggio e governance

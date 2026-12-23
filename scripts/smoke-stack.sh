@@ -36,6 +36,19 @@ verify=$($COMPOSE ps -a --format '{{.State}} {{.ExitCode}}' verify-images)
 [ "$verify" = "exited 0" ] || fail "verify-images: '$verify'"
 ok "servizi in esecuzione"
 
+# Healthcheck del compose: DB e Redis visti dal backend, nginx dei frontend.
+for svc in backend frontend-admin frontend-citizen; do
+  health=
+  for ((i = 0; i < TIMEOUT; i += 3)); do
+    health=$($COMPOSE ps -a --format '{{.Health}}' "$svc")
+    [ "$health" = healthy ] && break
+    sleep 3
+  done
+  [ "$health" = healthy ] || fail "$svc: healthcheck '$health' dopo ${TIMEOUT}s"
+done
+[ "$(curl -fsS "$ADMIN/api/health")" = '{"status":"ok"}' ] || fail "$ADMIN/api/health"
+ok "healthcheck di backend e frontend"
+
 for url in "$ADMIN" "$CITIZEN"; do
   curl -fsS "$url/config.js" | grep -q "apiBase: '/api'" || fail "$url/config.js non generato"
   curl -fsS -o /dev/null "$url/" || fail "$url/ non servito"

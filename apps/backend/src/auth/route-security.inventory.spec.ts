@@ -18,6 +18,7 @@ const key = (r: Pick<RouteInfo, 'method' | 'path'>) => `${r.method} ${r.path}`;
 const PUBLIC_ALLOWLIST: (string | RegExp)[] = [
   'GET /', // health (app.controller.ts)
   'GET /version', // app.controller.ts
+  'GET /health', // health.controller.ts: healthcheck del container e monitoraggio dell'ente
   'GET /branding', // branding.controller.ts: nome/logo per la pagina di login
   'GET /branding/logo',
   'GET /branding/favicon',
@@ -336,6 +337,7 @@ describe('Inventario sicurezza route', () => {
       POST /external/v2/domicilio/cerca | public | roles=- | guards=ApiKeyGuard
       POST /external/v2/notifications | public | roles=- | guards=ApiKeyGuard
       GET /external/v2/notifications/:notificationId | public | roles=- | guards=ApiKeyGuard
+      GET /health | public | roles=- | guards=-
       GET /public/download/:recipientId/:index | public | roles=- | guards=-
       GET /version | public | roles=- | guards=-
       "

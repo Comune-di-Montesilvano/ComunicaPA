@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { HealthModule } from './health/health.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { QueueModule } from './queue/queue.module.js';
@@ -44,6 +45,7 @@ import configuration from './config/configuration.js';
     }),
     ScheduleModule.forRoot(),
     DatabaseModule,
+    HealthModule,
     AuthModule,
     QueueModule,
     CampaignsModule,

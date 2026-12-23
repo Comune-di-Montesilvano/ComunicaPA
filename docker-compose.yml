@@ -143,6 +143,13 @@ services:
       # Upload in corso (chunk, multer, ZIP firmati): su disco e non in tmpfs, perche'
       # un CSV/ZIP grande occuperebbe RAM.
       - backend_tmp:/tmp
+    # DB e Redis raggiungibili (503 altrimenti). start_period lungo: le migration girano all'avvio.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
     depends_on:
       verify-images:
         condition: service_completed_successfully
@@ -187,6 +194,12 @@ services:
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
     ports:
       - "${ADMIN_PORT:-3000}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     depends_on:
       verify-images:
         condition: service_completed_successfully
@@ -208,6 +221,12 @@ services:
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
     ports:
       - "${CITIZEN_PORT:-3001}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     depends_on:
       verify-images:
         condition: service_completed_successfully
