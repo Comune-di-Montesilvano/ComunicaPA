@@ -55,7 +55,12 @@ svuota Mailpit.
 |------|---------------|
 | `tests/operator-email-campaign.spec.ts` | operatore (`operator`, ruolo `user`): wizard Email → CSV di 3 righe con suffisso del run → lancio → campagna `completed` (polling API, 120 s) → Mailpit ha i 3 messaggi, oggetti con segnaposto risolti |
 | `tests/citizen-pf-pg.spec.ts` | campagna creata via API con un destinatario CF `RSSMRA80A01H501U` e uno P.IVA `12345678903` (colonna `codice_fiscale`); simulatore cittadino PF → solo la notifica del CF; "per conto di un'impresa" → solo quella della P.IVA |
+| `tests/login-throttle.spec.ts` | 10 login errati sullo stesso utente → blocco (429) anche dalla pagina; gli altri utenti entrano |
+| `tests/security-headers.spec.ts` | i sei header di sicurezza una volta sola su pagine, asset, `config.js`, API e guida; font serviti dal portale; il controllo di `fixtures/test.ts` segnala davvero i problemi |
 | `tests/settings-secret.spec.ts` | `@phase1`: mail-config con password salvata da UI → in UI e API solo `••••••••`; `@phase2` (dopo il restart del backend) → "Invia Test" riuscito, quindi la password è stata decifrata dal processo nuovo |
+
+`test` si importa da `fixtures/test.ts`, mai da `@playwright/test`: aggiunge a ogni test il controllo
+che nessuna pagina violi la CSP o contatti host diversi dai due portali.
 
 Regole: ogni flusso crea i propri dati con un suffisso random (`runSuffix()`), nessun
 `waitForTimeout` (solo `expect`/`expect.poll`), un retry solo in CI (il test che passa al secondo tentativo risulta "flaky"), dati solo fittizi

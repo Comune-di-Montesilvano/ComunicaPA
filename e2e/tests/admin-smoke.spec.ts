@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from '../fixtures/test';
 import { Api, ApiError, runSuffix } from '../fixtures/api';
 import { ADMIN_URL, DEFAULT_MAIL_CONFIG_NAME } from '../fixtures/env';
 import { loginAdmin, sidebarLink } from '../fixtures/ui';

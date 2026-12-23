@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from '../fixtures/test';
 import { Api, runSuffix } from '../fixtures/api';
 import { STATE_DIR } from '../fixtures/env';
 import { searchMessages } from '../fixtures/mailpit';

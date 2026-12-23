@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Sentry from '@sentry/react'
+import './assets/css/fonts.css'
 import './assets/css/theme.css'
 import './assets/css/tokens.css'
 import './assets/css/no-bootstrap-compat.css'

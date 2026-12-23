@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Sentry from '@sentry/react'
+import '@fortawesome/fontawesome-free/css/all.min.css'
+import './assets/css/fonts.css'
 import './assets/css/tokens.css'
 import './assets/css/fo-components.css'
 import './assets/css/frontoffice.css'
