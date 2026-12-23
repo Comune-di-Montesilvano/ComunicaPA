@@ -18,7 +18,6 @@ import { resolvePhysicalAddress, resolvePaymentData } from '../channels/payment-
 import type { NotificationDetailDto } from './dto/notification-detail.dto.js';
 import { PostalPosteTracking } from '../entities/postal-poste-tracking.entity.js';
 import { posteDeliveredSql, toPosteVerificationDto } from '../channels/postal/poste-tracking/poste-tracking-effective.util.js';
-import { fromUtcWallClock } from '../legal-attention/legal-attention.util.js';
 import { buildSendPerfection } from '../campaigns/send-perfection.util.js';
 import { sendCancelBlockReason } from '../channels/send/send-cancel.util.js';
 
@@ -495,8 +494,7 @@ export class NotificationsSearchService {
             channelType: a.channelType,
             errorMessage: a.errorMessage,
             sentAt: a.sentAt ? a.sentAt.toISOString() : null,
-            // created_at è timestamp without time zone (UTC letto come ora locale).
-            createdAt: fromUtcWallClock(a.createdAt).toISOString(),
+            createdAt: a.createdAt.toISOString(),
             appIo: appIoPayload
               ? { attempted: true as const, success: !!appIoPayload.success, error: appIoPayload.error ?? null, messageId: resolvedAppIoMessageId }
               : (a.channelType === 'APP_IO' && resolvedAppIoMessageId

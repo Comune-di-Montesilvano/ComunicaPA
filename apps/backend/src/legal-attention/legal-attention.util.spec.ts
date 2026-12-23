@@ -5,7 +5,6 @@ import {
   isLegalAttentionCampaign,
   legalAttentionOf,
   isReviewOpen,
-  fromUtcWallClock,
   legalAttentionClassifiedSql,
   legalAttentionFlaggedSql,
   type LegalAttentionInput,
@@ -105,15 +104,6 @@ describe('legalAttentionOf — POSTAL', () => {
   });
 });
 
-describe('fromUtcWallClock', () => {
-  it('reinterpreta come UTC un timestamp senza fuso letto dal driver come ora locale', () => {
-    // node-postgres legge "timestamp without time zone" come ora locale del
-    // processo; created_at è scritto dal DB in UTC.
-    const parsedAsLocal = new Date(2026, 9, 10, 11, 22, 7, 505);
-    expect(fromUtcWallClock(parsedAsLocal).toISOString()).toBe('2026-10-10T11:22:07.505Z');
-  });
-});
-
 describe('isReviewOpen', () => {
   it('nessuna review → aperta', () => {
     expect(isReviewOpen(null, NOW)).toBe(true);
@@ -137,7 +127,7 @@ describe('SQL', () => {
     expect(sql).toContain("r.status NOT IN ('cancelled', 'skipped')");
     expect(sql).toContain("la.status = 'cancelled' THEN NULL");
     expect(sql).toContain("'REFUSED', 'CANCELLED', 'RETURNED_TO_SENDER'");
-    expect(sql).toContain("la.first_at <= (now() AT TIME ZONE 'UTC') - interval '45 days'");
+    expect(sql).toContain("la.first_at <= now() - interval '45 days'");
   });
   it('ricevuta di ritorno: stessa verità di JS per boolean, numero e stringa', () => {
     const sql = legalAttentionClassifiedSql();

@@ -12,7 +12,6 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { postalLegalOutcome } from '../campaigns/postal-legal-outcome.util.js';
 import { RESENT_EXISTS_SQL } from '../campaigns/recipient-resent.util.js';
 import {
-  fromUtcWallClock,
   isLegalAttentionCampaign,
   isReviewOpen,
   legalAttentionFlaggedSql,
@@ -172,7 +171,7 @@ export class LegalAttentionService {
         codiceFiscale: ctx.recipient.codiceFiscale,
         kind: c?.kind ?? row.kind,
         reason: c?.reason ?? '',
-        firstAttemptAt: ctx.firstAttempt ? fromUtcWallClock(ctx.firstAttempt.createdAt).toISOString() : null,
+        firstAttemptAt: ctx.firstAttempt ? ctx.firstAttempt.createdAt.toISOString() : null,
         iun: a?.iun ?? null,
         postalCode: a?.postalAcceptanceId ?? a?.postalTrackingId ?? null,
         lastReview: ctx.latest
@@ -309,7 +308,7 @@ export class LegalAttentionService {
         classification = legalAttentionOf({
           channelType: campaign.channelType,
           now,
-          firstAttemptAt: firstAttempt ? fromUtcWallClock(firstAttempt.createdAt) : null,
+          firstAttemptAt: firstAttempt?.createdAt ?? null,
           lastAttempt: lastAttempt
             ? {
                 status: lastAttempt.status,
