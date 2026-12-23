@@ -105,7 +105,7 @@ describe('nginx/default.conf', () => {
   });
 
   it('il blocco server li include per le altre location', () => {
-    expect(conf).toMatch(new RegExp(`^ {4}${INCLUDE.replace(/[.]/g, '\\.')}`, 'm'));
+    expect(conf).toContain(`\n    ${INCLUDE}`);
   });
 });
 
