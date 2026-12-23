@@ -309,6 +309,53 @@ describe('NotificationProcessor', () => {
       });
     });
 
+    it.each(['EMAIL', 'PEC', 'APP_IO', 'POSTAL'] as const)('%s: messageId già salvato → nessun reinvio, coda completata una volta', async (channel) => {
+      mockAttemptRepo.findOne.mockResolvedValueOnce({
+        id: 'att-1',
+        status: AttemptStatus.PROCESSING,
+        responsePayload: { messageId: 'msg-1' },
+      });
+
+      await processor.process(mockJob({ ...baseData, channel }));
+
+      expect(mockStrategy.send).not.toHaveBeenCalled();
+      expect(mockPostalStrategy.send).not.toHaveBeenCalled();
+      expect(mockAttemptRepo.update).toHaveBeenCalledWith('att-1', expect.objectContaining({
+        status: AttemptStatus.SUCCESS,
+        responsePayload: { messageId: 'msg-1' },
+      }));
+      expect(mockCampaignRepo.increment).toHaveBeenCalledTimes(1);
+      expect(mockCampaignRepo.increment).toHaveBeenCalledWith({ id: 'camp-1' }, 'sentCount', 1);
+    });
+
+    it('tentativo fallito senza messageId (solo App IO consegnata) → reinvio sul canale primario', async () => {
+      mockAttemptRepo.findOne.mockResolvedValueOnce({
+        id: 'att-1',
+        status: AttemptStatus.FAILED,
+        responsePayload: { appIo: { success: true, messageId: 'io-1' } },
+      });
+
+      await processor.process(mockJob(baseData));
+
+      expect(mockStrategy.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('POSTAL sostituita da App IO esclusiva: la riconsegna mantiene AppIoSostituito', async () => {
+      mockAttemptRepo.findOne.mockResolvedValueOnce({
+        id: 'att-1',
+        status: AttemptStatus.PROCESSING,
+        responsePayload: { messageId: 'io-1', deliveredVia: 'APP_IO' },
+      });
+
+      await processor.process(mockJob({ ...baseData, channel: 'POSTAL' }));
+
+      expect(mockPostalStrategy.send).not.toHaveBeenCalled();
+      expect(mockAttemptRepo.update).toHaveBeenCalledWith('att-1', expect.objectContaining({
+        status: AttemptStatus.SUCCESS,
+        postalStatus: 'AppIoSostituito',
+      }));
+    });
+
     it('procede normalmente (chiama strategy.send) se l\'attempt non è ancora SUCCESS e non ha notificationRequestId', async () => {
       mockAttemptRepo.findOne.mockResolvedValueOnce({
         id: 'att-1',
@@ -374,6 +421,30 @@ describe('NotificationProcessor', () => {
         postalStatus: 'AppIoSostituito',
       }));
       expect(mockAttemptRepo.update).not.toHaveBeenCalledWith('att-1', expect.objectContaining({ postalTrackingId: expect.anything() }));
+    });
+
+    it('esclusiva App IO riuscita: responsePayload salvato subito, prima dell\'update finale', async () => {
+      mockCampaignRepo.findOne.mockResolvedValueOnce({
+        ...mockCampaignPostal,
+        channelConfig: { appIo: { mode: 'exclusive', ioServiceId: 'svc-1' } },
+      });
+      (global as any).fetch = jest.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ sender_allowed: true }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'io-1' }) });
+
+      await processor.process(mockJob(postalData));
+
+      expect(mockAttemptRepo.update).toHaveBeenCalledWith('att-1', {
+        responsePayload: expect.objectContaining({ messageId: 'io-1', deliveredVia: 'APP_IO' }),
+      });
+    });
+
+    it('identificativo postale e ack del provider nello stesso update: la guardia non può vedere l\'uno senza l\'altro', async () => {
+      await processor.process(mockJob(postalData));
+
+      const ack = mockAttemptRepo.update.mock.calls.map((c: unknown[]) => c[1] as Record<string, any>)
+        .find((data: Record<string, any>) => data['responsePayload']?.messageId && !data['status']);
+      expect(ack).toMatchObject({ postalTrackingId: ack!['responsePayload'].messageId, postalStatusHistory: [expect.any(Object)] });
     });
 
     it('invio di prova POSTAL con App IO parallela: CF con App IO → solo App IO, la raccomandata non parte', async () => {

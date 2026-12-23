@@ -137,10 +137,10 @@ Riaggiungere un job con lo stesso `opts.jobId` di uno già presente in Redis
 logga nulla — semplicemente non rieseguirà mai il job. Un demone di
 "resume/retry" che riusa l'id originale come dedup naïve resta bloccato per
 sempre nonostante un log di successo apparente (bug reale, verificato dal
-vivo con crash reale simulato via `docker compose restart` — vedi
+vivo con crash reale simulato, oggi `docker compose restart -t 0 backend` — vedi
 `enrichment-resume.service.ts`). Ma rimuovere sempre `opts.jobId` non è la
 correzione giusta: se il vecchio job è ancora `active` (worker crashato,
-lock scaduto — questo repo non chiama `app.enableShutdownHooks()`, opzioni
+lock scaduto, o stop oltre i 50 s di attesa — vedi in fondo; opzioni
 BullMQ default), lo stalled-job recovery di BullMQ lo riprende da solo
 entro il `stalledInterval` (default 30s) — aggiungerne un secondo in quel
 caso produce due processor concorrenti sullo stesso job applicativo
@@ -270,3 +270,19 @@ tracking proprio deve essere consapevole che quella chiave è condivisa.
 ## Job falliti "superati" da un retry — tolti dai contatori
 
 `retryRecipient()` crea un attempt (e un job) nuovo: il job del tentativo precedente resterebbe per sempre nello ZSET `failed`, gonfiando "job falliti" di Motori e dashboard (caso reale: 2195 falliti di protocollazione per un disservizio, poi reinviati con successo). Ora `retryRecipient()` lo toglie subito (`NotificationQueuesService.removeFailedJob`, solo se `failed`, best-effort) e `OrphanReconciliationService.pruneSupersededFailed` (all'avvio e nel cron delle 03:00) toglie quelli rimasti: job il cui destinatario ha un attempt con `attempt_number` maggiore. L'errore resta in `notification_attempts.error_message`. Dashboard ("Da attenzionare" e riquadro motori): `failedRecent` di `GET admin/engines` = falliti negli ultimi 30 giorni. **Lo ZSET `failed` di BullMQ ha come punteggio `finishedOn`** (verificato su BullMQ 6), ma il client astratto di BullMQ 6 (`queue.getBackend().client`) non ha ZCOUNT: `countFailedSince` legge con `zrevrange … WITHSCORES` a pagine e si ferma al primo più vecchio. `queue.client` non esiste più nei tipi di BullMQ 6.
+
+## Stop del backend (`shutdown/`)
+
+`SIGTERM` → `ShutdownService.drain(50 s)` → `app.close()` → `process.exit()`, sotto lo `stop_grace_period: 60s` del
+compose. Il drain ferma i cron, aspetta job attivi e attività registrate con `track()`, poi chiude i worker. Oltre il
+limite li chiude con `close(true)`: il job resta `active` e BullMQ lo riconsegna (stalled, ~30 s).
+
+- Mai `app.enableShutdownHooks()`: `@nestjs/bullmq` 12 chiude i worker in `onModuleDestroy` senza limite di tempo, e Nest
+  alla fine rimanda il segnale a se stesso — PID 1 nel container lo ignora.
+- Per aspettare si usa `worker.pause()`, non `close()`: una `close(true)` dopo una `close()` in corso restituisce la
+  prima promise e non forza nulla.
+- Un cron nuovo che invia a un provider esterno e salva dopo l'identificativo va dentro
+  `shutdown.track('<Servizio>', …)`, con `if (this.shutdown.stopping) break;` nel ciclo.
+- La guardia di riconsegna di `NotificationProcessor` riconosce `messageId` e `notificationRequestId`. Resta scoperta
+  solo la finestra tra l'ack del provider e il salvataggio del payload.
+- In dev PID 1 è `nest start --watch` e l'attesa è di 5 s: lo stop si prova sullo stack di produzione (`-p <nome>`).

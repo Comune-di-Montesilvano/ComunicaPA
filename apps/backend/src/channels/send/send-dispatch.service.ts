@@ -19,6 +19,7 @@ import { splitDenominazione, type DenominazioneAbbreviation } from '../postal/de
 import { captureException } from '../../common/sentry.util.js';
 import { isPartitaIva } from '../tax-id.util.js';
 import { errorMessage } from '../../common/error-message.js';
+import { ShutdownService } from '../../shutdown/shutdown.service.js';
 
 const BATCH_SIZE = 200;
 
@@ -49,6 +50,7 @@ export class SendDispatchService {
     private readonly attachments: AttachmentService,
     private readonly attachmentUpload: SendAttachmentUploadService,
     private readonly campaignCompletion: CampaignCompletionService,
+    private readonly shutdown: ShutdownService,
   ) {}
 
   @Cron('*/2 * * * *')
@@ -59,7 +61,9 @@ export class SendDispatchService {
     }
     this.running = true;
     try {
-      await this.runOnce();
+      // Lo stop del backend aspetta il giro: interrotto tra l'accettazione di PN
+      // e markSuccess, l'attempt verrebbe rispedito al riavvio.
+      await this.shutdown.track('SendDispatchService', () => this.runOnce());
     } finally {
       this.running = false;
     }
@@ -96,6 +100,7 @@ export class SendDispatchService {
     });
 
     for (const attempt of attempts) {
+      if (this.shutdown.stopping) break;
       try {
         await this.dispatchOne(attempt);
       } catch (err) {

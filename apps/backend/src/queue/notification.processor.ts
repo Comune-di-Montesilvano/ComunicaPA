@@ -107,7 +107,9 @@ export class NotificationProcessor extends WorkerHost {
     //    l'incremento di sentCount) — non c'è nulla da fare, un secondo giro
     //    incrementerebbe i contatori due volte. Log e uscita.
     // 2. status non ancora SUCCESS ma responsePayload contiene già un
-    //    identificativo esterno (scritto subito dopo che strategy.send() ha
+    //    identificativo esterno: `messageId` per EMAIL/PEC/APP_IO/POSTAL (e
+    //    per un'App IO esclusiva), `notificationRequestId` per gli attempt
+    //    SEND storici (scritto subito dopo che strategy.send() ha
     //    ottenuto l'ack dal provider esterno, vedi sotto): il provider ha già
     //    accettato l'invio ma il worker è morto prima di completare gli
     //    aggiornamenti finali (recipient/campaign/attempt SUCCESS). In questo
@@ -122,11 +124,17 @@ export class NotificationProcessor extends WorkerHost {
       return;
     }
     const existingResponsePayload = existingAttempt?.responsePayload as Record<string, unknown> | null;
-    if (existingResponsePayload?.['notificationRequestId']) {
+    if (existingResponsePayload?.['notificationRequestId'] || existingResponsePayload?.['messageId']) {
       const msg = `Job ${job.id}: attempt ${attemptId} risulta già accettato dal provider esterno in un run precedente (redelivery BullMQ) — strategy.send() NON richiamato, completo gli aggiornamenti rimasti in sospeso.`;
       this.logger.warn(msg);
       jobLog(msg);
-      await this.completeSuccess(attemptId, recipientId, campaignId, campaign, existingResponsePayload);
+      if (!existingResponsePayload['appIo'] && resolveSecondaryAppIoConfig(campaign.channelConfig)) {
+        jobLog(`Co-consegna App IO non risultante dal run precedente per attempt ${attemptId}: non viene ritentata.`);
+      }
+      await this.completeSuccess(
+        attemptId, recipientId, campaignId, campaign, existingResponsePayload,
+        channel === 'POSTAL' && existingResponsePayload['deliveredVia'] === 'APP_IO',
+      );
       return;
     }
 
@@ -244,6 +252,8 @@ export class NotificationProcessor extends WorkerHost {
           appIoLinkDelivered = true;
           responsePayload.messageId = appIoResult.messageId;
           responsePayload.deliveredVia = 'APP_IO';
+          // Stesso motivo della scrittura immediata del canale primario sotto.
+          await this.attemptRepo.update(attemptId, { responsePayload: responsePayload as QueryDeepPartialEntity<Record<string, unknown>> });
           this.logger.log(`Consegna esclusiva App IO per CF ${recipient.codiceFiscale}: canale ${channel} saltato`);
           jobLog(`Consegna esclusiva App IO per CF ${recipient.codiceFiscale}: canale ${channel} saltato`);
           await this.recipientRepo.update(recipientId, { lastContentResendSignature: appIoContentSignature });
@@ -276,21 +286,24 @@ export class NotificationProcessor extends WorkerHost {
       // Scrittura immediata (subito dopo l'ack del provider esterno, PRIMA di
       // retention/App IO co-delivery che seguono): se il worker crasha in
       // questa finestra, la guardia redelivery in testa a process() vede già
-      // notificationRequestId su DB e non richiama strategy.send() una seconda
+      // l'identificativo esterno su DB e non richiama strategy.send() una seconda
       // volta — senza questa scrittura, un crash qui lascerebbe l'attempt in
       // PROCESSING con responsePayload vuoto, invisibile alla guardia.
+      // Un solo update anche per l'identificativo postale: la guardia completa
+      // l'attempt senza ripassare di qui, e senza postalTrackingId la lettera
+      // non verrebbe mai più seguita.
       if (primaryResult) {
-        await this.attemptRepo.update(attemptId, { responsePayload: responsePayload as QueryDeepPartialEntity<Record<string, unknown>> });
-        if (channel === 'POSTAL' && primaryResult.messageId) {
-          const statoIniziale = (primaryResult.responsePayload as Record<string, unknown> | undefined)?.['stato'] as string | undefined;
-          await this.attemptRepo.update(attemptId, {
+        const statoIniziale = primaryResult.responsePayload?.['stato'] as string | undefined;
+        await this.attemptRepo.update(attemptId, {
+          responsePayload: responsePayload as QueryDeepPartialEntity<Record<string, unknown>>,
+          ...(channel === 'POSTAL' && primaryResult.messageId ? {
             postalTrackingId: primaryResult.messageId,
             ...(statoIniziale ? {
               postalStatus: statoIniziale,
               postalStatusHistory: [{ stato: statoIniziale, rilevatoIl: new Date().toISOString() }],
             } : {}),
-          });
-        }
+          } : {}),
+        });
       }
 
       // 2. Co-delivery PARALLELA (comportamento attuale, solo primo tentativo

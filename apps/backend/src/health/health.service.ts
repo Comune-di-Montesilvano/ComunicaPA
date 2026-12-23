@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import type { Redis } from 'ioredis';
 import { errorMessage } from '../common/error-message.js';
+import { ShutdownService } from '../shutdown/shutdown.service.js';
 
 export const HEALTH_REDIS = 'HEALTH_REDIS';
 export const HEALTH_CHECK_TIMEOUT_MS = 2000;
@@ -22,6 +23,7 @@ export class HealthService implements OnModuleDestroy {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(HEALTH_REDIS) private readonly redis: Redis,
+    private readonly shutdown: ShutdownService,
   ) {
     // Senza listener ioredis scrive "Unhandled error event" a ogni riconnessione.
     this.redis.on('error', (err: Error) => this.logger.debug(`Redis: ${err.message}`));
@@ -32,6 +34,7 @@ export class HealthService implements OnModuleDestroy {
   }
 
   async check(): Promise<HealthReport> {
+    if (this.shutdown.stopping) return { status: 'error', checks: { db: 'error', redis: 'error' } };
     const [db, redis] = await Promise.all([
       this.probe('db', () => this.dataSource.query('SELECT 1')),
       this.probe('redis', () => this.redis.ping()),

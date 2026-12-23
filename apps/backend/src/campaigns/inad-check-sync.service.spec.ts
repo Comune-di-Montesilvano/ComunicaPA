@@ -6,9 +6,11 @@ import { Recipient } from '../entities/recipient.entity.js';
 import { InadService, InadQuotaExceededError } from '../channels/inad/inad.service.js';
 import { RegistroImpreseVerifyQueueService } from '../channels/registro-imprese/registro-imprese-verify-queue.service.js';
 import { CampaignsService } from './campaigns.service.js';
+import { ShutdownService } from '../shutdown/shutdown.service.js';
 
 describe('InadCheckSyncService', () => {
   let service: InadCheckSyncService;
+  let shutdown: ShutdownService;
   const mockCampaignRepo = { find: jest.fn(), save: jest.fn() };
   const mockRecipientRepo = { find: jest.fn() };
   const mockInadService = { getBulkState: jest.fn(), startBulkExtraction: jest.fn() };
@@ -17,6 +19,7 @@ describe('InadCheckSyncService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    shutdown = new ShutdownService({ getProviders: () => [] } as any, { getCronJobs: () => new Map() } as any);
     const module = await Test.createTestingModule({
       providers: [
         InadCheckSyncService,
@@ -25,6 +28,7 @@ describe('InadCheckSyncService', () => {
         { provide: InadService, useValue: mockInadService },
         { provide: RegistroImpreseVerifyQueueService, useValue: mockRegistroImpreseVerifyQueue },
         { provide: CampaignsService, useValue: mockCampaignsService },
+        { provide: ShutdownService, useValue: shutdown },
       ],
     }).compile();
     service = module.get(InadCheckSyncService);
@@ -44,6 +48,27 @@ describe('InadCheckSyncService', () => {
 
     expect(mockInadService.getBulkState).toHaveBeenCalledWith('b1');
     expect(mockCampaignsService.finalizeInadCheck).toHaveBeenCalledWith('c1');
+  });
+
+  it('stop durante il giro: finisce la campagna in corso, non passa alla successiva', async () => {
+    const campaign = (id: string) => ({
+      id,
+      status: CampaignStatus.CHECKING_INAD,
+      channelConfig: { inadCheck: { mechanism: 'bulk', batches: [{ id: `b-${id}`, done: false }] } },
+    });
+    mockCampaignRepo.find.mockResolvedValue([campaign('c1'), campaign('c2')]);
+    let drain: Promise<unknown> | undefined;
+    mockInadService.getBulkState.mockImplementation(async () => {
+      drain = shutdown.drain(5000);
+      return 'DISPONIBILE';
+    });
+
+    await service.handleCron();
+
+    expect(await drain).toEqual({ forced: [] });
+    expect(mockCampaignsService.finalizeInadCheck).toHaveBeenCalledWith('c1');
+    expect(mockCampaignsService.finalizeInadCheck).toHaveBeenCalledTimes(1);
+    expect(mockInadService.getBulkState).toHaveBeenCalledTimes(1);
   });
 
   it('non chiama finalizeInadCheck se un batch è ancora IN_ELABORAZIONE', async () => {

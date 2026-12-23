@@ -7,6 +7,7 @@ import { Recipient } from '../entities/recipient.entity.js';
 import { InadService, InadQuotaExceededError } from '../channels/inad/inad.service.js';
 import { RegistroImpreseVerifyQueueService } from '../channels/registro-imprese/registro-imprese-verify-queue.service.js';
 import { CampaignsService } from './campaigns.service.js';
+import { ShutdownService } from '../shutdown/shutdown.service.js';
 
 interface InadCheckBulkState {
   mechanism: 'bulk';
@@ -36,13 +37,20 @@ export class InadCheckSyncService {
     private readonly inadService: InadService,
     private readonly registroImpreseVerifyQueue: RegistroImpreseVerifyQueueService,
     private readonly campaignsService: CampaignsService,
+    private readonly shutdown: ShutdownService,
   ) {}
 
   @Cron('*/5 * * * *')
   async handleCron(): Promise<void> {
+    // Lo stop del backend aspetta il giro: gli id dei batch sottomessi a INAD si salvano a fine campagna.
+    await this.shutdown.track('InadCheckSyncService', () => this.runOnce());
+  }
+
+  private async runOnce(): Promise<void> {
     const campaigns = await this.campaignRepo.find({ where: { status: CampaignStatus.CHECKING_INAD } });
 
     for (const campaign of campaigns) {
+      if (this.shutdown.stopping) break;
       const inadCheck = campaign.channelConfig?.['inadCheck'] as InadCheckBulkState | undefined;
       if (!inadCheck || inadCheck.mechanism !== 'bulk') continue;
 

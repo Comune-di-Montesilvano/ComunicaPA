@@ -8,6 +8,7 @@ import { buildDomicileVerificationCsvs } from './domicile-verification-csv.util.
 import { DomicileVerificationEventsService } from './domicile-verification-events.service.js';
 import { AnprMassivoService } from '../anpr/anpr-massivo.service.js';
 import { errorMessage } from '../../common/error-message.js';
+import { ShutdownService } from '../../shutdown/shutdown.service.js';
 
 /** Rete di sicurezza: un job bloccato oltre questa soglia (una fonte mai
  * completa per un bug non ancora scoperto) va chiuso esplicitamente FAILED
@@ -41,6 +42,7 @@ export class DomicileVerificationSyncService {
     private readonly inadService: InadService,
     private readonly domicileEvents: DomicileVerificationEventsService,
     private readonly anprMassivo: AnprMassivoService,
+    private readonly shutdown: ShutdownService,
   ) {
     // Trigger immediato quando App IO/Registro Imprese completano — senza
     // questo l'ultima fonte a chiudersi resta invisibile fino al prossimo
@@ -60,10 +62,14 @@ export class DomicileVerificationSyncService {
 
   @Cron('* * * * *')
   async handleCron(): Promise<void> {
-    const jobs = await this.jobRepo.find({ where: { status: DomicileVerificationJobStatus.PROCESSING } });
-    for (const job of jobs) {
-      await this.trySyncOne(job);
-    }
+    // Lo stop del backend aspetta il job in corso (richieste INAD/ANPR già sottomesse da salvare).
+    await this.shutdown.track('DomicileVerificationSyncService', async () => {
+      const jobs = await this.jobRepo.find({ where: { status: DomicileVerificationJobStatus.PROCESSING } });
+      for (const job of jobs) {
+        if (this.shutdown.stopping) break;
+        await this.trySyncOne(job);
+      }
+    });
   }
 
   private async trySyncOne(job: DomicileVerificationJob): Promise<void> {
