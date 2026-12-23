@@ -152,7 +152,7 @@ export class NotificationAttempt {
   @Column({ name: 'error_message', type: 'text', nullable: true })
   errorMessage!: string | null;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
   @ManyToOne('Recipient', 'attempts', { onDelete: 'CASCADE' })

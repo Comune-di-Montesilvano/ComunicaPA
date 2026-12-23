@@ -11,7 +11,7 @@ export class AppSetting {
   @Column({ type: 'boolean', default: false })
   encrypted!: boolean;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
 
   @Column({ name: 'updated_by', type: 'varchar', length: 128, nullable: true })

@@ -14,7 +14,7 @@ export class ExternalApiClient {
   @Column({ type: 'boolean', default: true })
   active!: boolean;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
   @Column({ type: 'timestamptz', name: 'last_used_at', nullable: true })

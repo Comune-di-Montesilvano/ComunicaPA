@@ -30,7 +30,7 @@ export class DownloadEvent {
   @Column({ name: 'attachment_index', default: 0 })
   attachmentIndex!: number;
 
-  @CreateDateColumn({ name: 'downloaded_at' })
+  @CreateDateColumn({ name: 'downloaded_at', type: 'timestamptz' })
   downloadedAt!: Date;
 
   @ManyToOne('Recipient', { onDelete: 'CASCADE' })

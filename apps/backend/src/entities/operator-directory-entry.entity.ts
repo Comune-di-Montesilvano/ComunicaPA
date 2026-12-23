@@ -14,6 +14,6 @@ export class OperatorDirectoryEntry {
   @Column({ name: 'display_name', length: 255 })
   displayName!: string;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
 }
