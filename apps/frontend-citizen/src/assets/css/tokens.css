@@ -11,13 +11,11 @@
 
 /* ---------- FONT FACES ----------
    Primary: Titillium Web — the .italia design system typeface, used by every
-   conformant Comune website. Loaded from Google Fonts (Bunny.net-style mirror).
+   conformant Comune website. Bundled locally: see fonts.css.
    Secondary: Lora — serif for editorial / civic content (optional).
    Mono:     JetBrains Mono — administrative data, codice fiscale, protocollo.
    Fallback: Figtree from ProntoPA is kept as a secondary sans for dashboards.
 */
-@import url('https://fonts.googleapis.com/css2?family=Titillium+Web:wght@300;400;600;700;900&family=Lora:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&display=swap');
-
 :root {
   /* ============= COLOR — BRAND (dallo stemma) ============= */
   --ms-purple-900: #2C184A;   /* shadow of shield */

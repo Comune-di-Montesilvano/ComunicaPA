@@ -1,3 +1,6 @@
+import appIoLogo from '../assets/logos/app-io.svg'
+import pagopaLogo from '../assets/logos/pagopa-bianco.svg'
+import sendLogo from '../assets/logos/send.svg'
 import React from 'react';
 
 interface FooterProps {
@@ -43,15 +46,15 @@ export function Footer({ entityName, logoUrl, version }: FooterProps): React.JSX
             <span className="lbl">Servizi collegati</span>
             <div className="chips">
               <a href="https://ioapp.it" target="_blank" rel="noopener noreferrer" className="f-partner-link">
-                <span className="f-partner-chip"><img src="https://ioapp.it/assets/IO_84d780c485.svg" alt="" width={12} height={12} /></span>
+                <span className="f-partner-chip"><img src={appIoLogo} alt="" width={12} height={12} /></span>
                 App IO
               </a>
               <a href="https://www.notifichedigitali.it" target="_blank" rel="noopener noreferrer" className="f-partner-link">
-                <span className="f-partner-chip"><img src="https://notifichedigitali.it/assets/logo_d7df1d4592.svg" alt="" width={12} height={12} /></span>
+                <span className="f-partner-chip"><img src={sendLogo} alt="" width={12} height={12} /></span>
                 SEND
               </a>
               <a href="https://www.pagopa.it" target="_blank" rel="noopener noreferrer" className="f-partner-link">
-                <img src="https://www.pagopa.gov.it/assets/images/logo-pagopa-bianco.svg" alt="PagoPA" height={12} style={{ marginLeft: 4 }} />
+                <img src={pagopaLogo} alt="PagoPA" height={12} style={{ marginLeft: 4 }} />
               </a>
             </div>
           </div>

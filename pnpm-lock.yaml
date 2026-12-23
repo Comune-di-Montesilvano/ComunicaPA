@@ -385,6 +385,18 @@ importers:
       '@comunicapa/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@fontsource/figtree':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/jetbrains-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/lora':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/titillium-web':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@sentry/react':
         specifier: ^11.27.0
         version: 11.27.0(react@19.3.1)
@@ -458,6 +470,21 @@ importers:
       '@comunicapa/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@fontsource/figtree':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/jetbrains-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/lora':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/titillium-web':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fortawesome/fontawesome-free':
+        specifier: ^6.7.2
+        version: 6.7.2
       '@sentry/react':
         specifier: ^11.27.0
         version: 11.27.0(react@19.3.1)
@@ -792,6 +819,22 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource/figtree@5.3.1':
+    resolution: {integrity: sha512-gFL+iWf8pq4tHWaeRzPyQlZZF/0hqDOUhkg1y+6pRmVFmOUGn7GqasNFTmlWoiolxzAvEVjUdHD39Qio8zcK8Q==}
+
+  '@fontsource/jetbrains-mono@5.3.1':
+    resolution: {integrity: sha512-3OfoLKmS/+uhTMWUhJRlrzkw/1L0fFQ76nMa6KEa4XooF2vI1h8kFIf2G7LOt9GMiYnXWHBfFKwDjrpjqy/5bQ==}
+
+  '@fontsource/lora@5.3.1':
+    resolution: {integrity: sha512-0hXt42iaD/kCVHxBi5Txxc09vHsaAvOAaaFkVNmEYRcrccfdbYyJjBts2A6HjTuD+2MkThQM3O7UVAoIBR3nXg==}
+
+  '@fontsource/titillium-web@5.3.1':
+    resolution: {integrity: sha512-txF29UZsXLU2PJIEGDB5gvgeyk97GX/M2gE4NYkO6eY3qQhAOhAwS/pbCagr68nneGJEuL3h7ZdXX/xVmhfxvA==}
+
+  '@fortawesome/fontawesome-free@6.7.2':
+    resolution: {integrity: sha512-JUOtgFW6k9u4Y+xeIaEiLr3+cjoUPiAuLXoyKOJSia6Duzb7pq+A76P9ZdPDoAoxHdHzq6gE9/jKBGXlZT8FbA==}
+    engines: {node: '>=6'}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -5660,6 +5703,16 @@ snapshots:
 
   '@floating-ui/utils@0.2.12':
     optional: true
+
+  '@fontsource/figtree@5.3.1': {}
+
+  '@fontsource/jetbrains-mono@5.3.1': {}
+
+  '@fontsource/lora@5.3.1': {}
+
+  '@fontsource/titillium-web@5.3.1': {}
+
+  '@fortawesome/fontawesome-free@6.7.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
