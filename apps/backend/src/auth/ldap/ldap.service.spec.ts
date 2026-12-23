@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { LdapService, groupsByCnFilter, recursiveMembershipFilter, userLookupFilter } from './ldap.service.js';
+import { InvalidCredentialsException } from './invalid-credentials.exception.js';
 import ldapjs from 'ldapjs';
 
 // Solo il client è finto: le classi filtro restano quelle vere, il servizio le
@@ -313,6 +314,35 @@ describe('LdapService', () => {
       );
       expect(ldapjs.createClient).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('LdapService — password errata distinta dagli altri errori', () => {
+  const failBind = async (err: Error): Promise<unknown> => {
+    jest.clearAllMocks();
+    (ldapjs.createClient as jest.Mock).mockReturnValue(mockClient);
+    mockClient.unbind.mockImplementation((cb: () => void) => cb());
+    mockClient.bind.mockImplementation((_dn: string, _pw: string, cb: (e: Error) => void) => cb(err));
+    const service = await buildService('ldap://localhost:389');
+    return service.authenticate('mrossi', 'x').catch((e: unknown) => e);
+  };
+
+  it('bind rifiutato con codice LDAP 49 → InvalidCredentialsException', async () => {
+    const err = await failBind(Object.assign(new Error('Invalid Credentials'), { code: 49 }));
+    expect(err).toBeInstanceOf(InvalidCredentialsException);
+    expect((err as Error).message).toBe('Credenziali non valide');
+  });
+
+  it('server irraggiungibile → 401 con lo stesso testo, ma non InvalidCredentialsException', async () => {
+    const err = await failBind(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+    expect(err).not.toBeInstanceOf(InvalidCredentialsException);
+    expect((err as { getStatus(): number }).getStatus()).toBe(401);
+    expect((err as Error).message).toBe('Credenziali non valide');
+  });
+
+  it('modalità mock: password errata → InvalidCredentialsException', async () => {
+    const service = await buildService('mock');
+    expect(await service.authenticate('admin', 'x').catch((e: unknown) => e)).toBeInstanceOf(InvalidCredentialsException);
   });
 });
 

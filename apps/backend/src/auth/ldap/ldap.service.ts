@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import ldapjs from 'ldapjs';
 import type { OperatorRole } from '@comunicapa/shared-types';
 import type { AppConfiguration } from '../../config/configuration.js';
-import { describeLdapError, patchLdapjsDiagnosticMessage } from './ldap-errors.js';
+import { describeLdapError, isInvalidCredentialsError, patchLdapjsDiagnosticMessage } from './ldap-errors.js';
+import { InvalidCredentialsException } from './invalid-credentials.exception.js';
 
 // Il messaggio diagnostico di AD (es. `data 775` = account bloccato) arriva nell'errore.
 patchLdapjsDiagnosticMessage();
@@ -87,7 +88,7 @@ export class LdapService {
           role: isAdminOverride ? 'admin' : 'user',
         };
       }
-      throw new UnauthorizedException('Credenziali non valide');
+      throw new InvalidCredentialsException();
     }
     const baseDn = this.config.get('ldap.baseDn', { infer: true });
     const dnTemplate = this.config.get('ldap.userDnTemplate', { infer: true });
@@ -216,6 +217,7 @@ export class LdapService {
     } catch (error) {
       if (error instanceof UnauthorizedException) throw error;
       this.logger.error(`LDAP error for user ${opts.username}: ${describeLdapError(error)}`);
+      if (isInvalidCredentialsError(error)) throw new InvalidCredentialsException();
       throw new UnauthorizedException('Credenziali non valide');
     } finally {
       client.unbind(() => {

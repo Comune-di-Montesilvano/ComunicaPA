@@ -51,3 +51,8 @@ export function describeLdapError(err: unknown): string {
   const hint = code ? AD_BIND_SUBCODES[code] : undefined;
   return hint ? `${text} (AD: ${hint})` : text;
 }
+
+/** Bind rifiutato (LDAP 49): password errata, ma per AD anche account bloccato, scaduto o disabilitato. */
+export function isInvalidCredentialsError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 49;
+}

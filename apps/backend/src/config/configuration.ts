@@ -23,12 +23,26 @@ export interface AppConfiguration {
     adminGroup: string;
     adminUsernames: string[];
   };
+  login: {
+    /** Login falliti per utente prima del blocco di 15 minuti. */
+    maxFailedAttempts: number;
+    /** Proxy davanti al backend (nginx compreso); null = sconosciuto, limite per IP spento. */
+    trustProxyHops: number | null;
+  };
   downloadLink: {
     secret: string;
   };
   pdfExtractor: {
     url: string;
   };
+}
+
+/** Intero >= 1 da env; null se assente o vuota (il compose passa '' per le variabili non impostate). */
+function positiveInt(name: string): number | null {
+  const raw = (process.env[name] ?? '').trim();
+  if (raw === '') return null;
+  if (!/^[1-9]\d*$/.test(raw)) throw new Error(`${name} deve essere un intero maggiore o uguale a 1 (valore: "${raw}")`);
+  return Number(raw);
 }
 
 export default (): AppConfiguration => ({
@@ -58,6 +72,10 @@ export default (): AppConfiguration => ({
       .split(',')
       .map((u) => u.trim().toLowerCase())
       .filter((u) => u.length > 0),
+  },
+  login: {
+    maxFailedAttempts: positiveInt('LOGIN_MAX_FAILED_ATTEMPTS') ?? 10,
+    trustProxyHops: positiveInt('TRUST_PROXY_HOPS'),
   },
   downloadLink: {
     secret: process.env['DOWNLOAD_LINK_SECRET'] ?? 'change-me-in-production',
