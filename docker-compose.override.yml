@@ -57,6 +57,9 @@ services:
       dockerfile: apps/frontend-admin/Dockerfile.dev
     ports: !override
       - "${ADMIN_PORT:-3000}:3000"
+    # Dev: Vite, non nginx (il controllo di produzione chiama /healthz sulla 8080).
+    healthcheck:
+      disable: true
     environment:
       NODE_ENV: development
     volumes:
@@ -73,6 +76,9 @@ services:
       dockerfile: apps/frontend-citizen/Dockerfile.dev
     ports: !override
       - "${CITIZEN_PORT:-3001}:3001"
+    # Dev: Vite, non nginx (il controllo di produzione chiama /healthz sulla 8080).
+    healthcheck:
+      disable: true
     environment:
       NODE_ENV: development
     volumes:
