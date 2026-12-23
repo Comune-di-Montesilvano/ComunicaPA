@@ -104,16 +104,13 @@ stessa finestra: se il DB si chiude lì, al riavvio l'attempt non ha
 
 ### Design
 
-- `main.ts`: `app.enableShutdownHooks()`.
-- Nuovo servizio (es. `queue/worker-drain.service.ts`) con
-  `beforeApplicationShutdown()`: chiude tutti i worker BullMQ
-  (`worker.close()`, che smette di prendere job e aspetta quelli attivi) e
-  ritorna solo quando hanno finito o è passato il tempo interno. Serve questo
-  hook e non il solo `onApplicationShutdown` di `@nestjs/bullmq`
-  (`BullExplorer` chiude già i worker lì): in `onApplicationShutdown` anche
-  TypeORM chiude la connessione, e un job che finisce dopo non riuscirebbe a
-  scrivere `SUCCESS`. `beforeApplicationShutdown` gira prima di tutti gli
-  `onApplicationShutdown`.
+- `main.ts` installa un gestore proprio di `SIGTERM`/`SIGINT`
+  (`shutdown/install-signal-handlers.ts`): prima `ShutdownService.drain()`, poi
+  `app.close()`, poi `process.exit()`. Non `app.enableShutdownHooks()`, per tre
+  motivi verificati sulle versioni installate: `@nestjs/bullmq` 12 chiude i
+  worker in `onModuleDestroy`, senza limite di tempo e prima di ogni altro
+  hook; `@nestjs/schedule` ferma i cron solo dopo; a fine stop Nest rimanda il
+  segnale al processo, che come PID 1 del container lo ignora.
 - I worker si trovano tramite `DiscoveryService` (istanze di `WorkerHost`),
   non con un elenco a mano: un processor nuovo è coperto da solo.
 - Invii fatti da cron: lo stesso servizio aspetta anche il giro in corso di
@@ -139,9 +136,7 @@ stessa finestra: se il DB si chiude lì, al riavvio l'attempt non ha
 - `docker-compose.yml`, servizio `backend`: `stop_grace_period: 60s` (10 s di
   margine per chiudere DB e Redis dopo i worker).
 - Dal momento dello stop `/health` risponde 503 (vedi punto 4).
-- I client Redis creati a mano (`THROTTLE_REDIS`, quello di `external-api`,
-  `OidcCitizenStrategy`) si chiudono in `onModuleDestroy`/`onApplicationShutdown`
-  come fa già `OidcFlowService`, altrimenti il processo non esce da solo.
+- L'uscita è esplicita: non serve chiudere a mano i client Redis dedicati.
 - Aggiornare i commenti che citano l'assenza di `enableShutdownHooks`
   (`enrichment-resume.service.ts`).
 

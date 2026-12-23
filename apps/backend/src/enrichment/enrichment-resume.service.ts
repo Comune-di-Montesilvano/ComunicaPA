@@ -33,7 +33,8 @@ function isLive(state: string | null): boolean {
  *    nonostante il log "riprendo da riga N").
  * 2. Il vecchio job BullMQ è ancora **active** (worker crashato mentre lo
  *    stava eseguendo, lock non rilasciato) — qui NON bisogna toccarlo:
- *    `main.ts` non chiama `app.enableShutdownHooks()` e la coda usa le
+ *    un crash o uno stop oltre i 50 s di attesa (`ShutdownService`, che allora
+ *    chiude il worker senza aspettare) lascia il job `active`, e la coda usa le
  *    opzioni default di BullMQ (`stalledInterval`/`maxStalledCount`), quindi
  *    il meccanismo di stalled-job recovery di BullMQ stesso lo rimette in
  *    coda e lo rielabora DA SOLO entro pochi secondi dal boot del nuovo
@@ -88,7 +89,7 @@ export class EnrichmentResumeService implements OnModuleInit {
         // "bloccato", è solo il nostro stato DB (aggiornato solo a fine job)
         // a non riflettere ancora la realtà, oppure è genuinamente `active`
         // con lock scaduto: in quel caso lo stalled-job recovery di BullMQ
-        // (opzioni default, nessun enableShutdownHooks in main.ts) lo
+        // (opzioni default, job lasciato active da crash o stop forzato) lo
         // riprende da solo entro pochi secondi. Aggiungerne un secondo qui
         // produrrebbe due process() concorrenti sullo stesso jobId — mai
         // farlo, si limita a loggare. Vale ANCHE senza checkpoint: il primo

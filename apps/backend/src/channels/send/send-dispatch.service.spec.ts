@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { SendDispatchService } from './send-dispatch.service.js';
@@ -9,6 +10,7 @@ import { PdndAuthService } from '../../pdnd/pdnd-auth.service.js';
 import { AttachmentService } from '../../attachments/attachment.service.js';
 import { SendAttachmentUploadService } from './send-attachment-upload.service.js';
 import { CampaignCompletionService } from '../../campaigns/campaign-completion.service.js';
+import { ShutdownService } from '../../shutdown/shutdown.service.js';
 
 const mockFetch = jest.fn();
 global.fetch = mockFetch as unknown as typeof fetch;
@@ -24,6 +26,7 @@ const settingsValues: Record<string, unknown> = {
 
 describe('SendDispatchService', () => {
   let service: SendDispatchService;
+  let shutdown: ShutdownService;
   const mockQb = {
     select: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
@@ -83,6 +86,7 @@ describe('SendDispatchService', () => {
     mockAttemptRepo.exists.mockResolvedValue(true);
     mockFetch.mockResolvedValue({ ok: true, status: 202, json: () => Promise.resolve({ notificationRequestId: 'req-001' }) });
     settingsValues['retention.maxDays'] = 90;
+    shutdown = new ShutdownService({ getProviders: () => [] } as any, { getCronJobs: () => new Map() } as any);
     const module = await Test.createTestingModule({
       providers: [
         SendDispatchService,
@@ -94,6 +98,7 @@ describe('SendDispatchService', () => {
         { provide: AttachmentService, useValue: mockAttachments },
         { provide: SendAttachmentUploadService, useValue: mockUpload },
         { provide: CampaignCompletionService, useValue: mockCompletion },
+        { provide: ShutdownService, useValue: shutdown },
       ],
     }).compile();
     service = module.get(SendDispatchService);
@@ -137,6 +142,34 @@ describe('SendDispatchService', () => {
     );
     expect(mockRecipientRepo.update).toHaveBeenCalledWith('r1', expect.objectContaining({ status: RecipientStatus.SENT }));
     expect(mockCampaignRepo.increment).toHaveBeenCalledWith({ id: 'camp-1' }, 'sentCount', 1);
+  });
+
+  it('stop durante un invio: l\'esito viene scritto prima che lo stop finisca, gli attempt successivi restano in coda', async () => {
+    mockBatch([makeAttempt(), makeAttempt({ id: 'att-2' })]);
+    let answer!: (r: unknown) => void;
+    mockFetch.mockReturnValue(new Promise((r) => { answer = r; }));
+    const events: string[] = [];
+    mockAttemptRepo.update.mockImplementation(async (_where: unknown, data: { status?: AttemptStatus }) => {
+      if (data.status === AttemptStatus.SUCCESS) events.push('success');
+      return { affected: 1 };
+    });
+
+    const tick = service.handleCron();
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    const drain = shutdown.drain(5000).then((r) => { events.push('drained'); return r; });
+    answer({ ok: true, status: 202, json: () => Promise.resolve({ notificationRequestId: 'req-001' }) });
+
+    expect(await drain).toEqual({ forced: [] });
+    await tick;
+    expect(events).toEqual(['success', 'drained']);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockAttemptRepo.update).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'att-2' }), expect.anything());
+  });
+
+  it('dopo lo stop un giro non legge nemmeno i candidati', async () => {
+    await shutdown.drain(1000);
+    await service.handleCron();
+    expect(mockAttemptRepo.createQueryBuilder).not.toHaveBeenCalled();
   });
 
   it('marca FAILED e incrementa failedCount se PN risponde errore', async () => {

@@ -1,18 +1,46 @@
 import { DomicileVerificationSyncService } from './domicile-verification-sync.service.js';
 import { DomicileVerificationJobStatus } from '../../entities/domicile-verification-job.entity.js';
 import { InadQuotaExceededError } from '../inad/inad.service.js';
+import { ShutdownService } from '../../shutdown/shutdown.service.js';
 
 const mockJobRepo = { find: jest.fn(), update: jest.fn(), findOneBy: jest.fn() };
 const mockInad = { getBulkState: jest.fn(), getBulkResult: jest.fn() };
 const mockDomicileEvents = { onJobProgress: jest.fn(), notifyJobProgress: jest.fn() };
 const mockAnprMassivo = { download: jest.fn() };
 
+const newShutdown = () => new ShutdownService({ getProviders: () => [] } as any, { getCronJobs: () => new Map() } as any);
+
 describe('DomicileVerificationSyncService.handleCron', () => {
   let service: DomicileVerificationSyncService;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any);
+    service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any, newShutdown());
+  });
+
+  it('stop durante il giro: finisce il job in corso, non passa al successivo', async () => {
+    const shutdown = newShutdown();
+    service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any, shutdown);
+    const job = (id: string) => ({
+      id, status: DomicileVerificationJobStatus.PROCESSING, createdAt: new Date(),
+      inadBatches: [{ id: `batch-${id}`, size: 1, done: false }], inadFetched: false, inadFoundMap: {},
+      cfFisicoTotal: 1, pivaTotal: 0, appIoDone: true,
+      registroImpreseTotal: 1, registroImpreseDone: 1,
+      sourceCsv: 'cf\nRRANGL74M28R701D\n', hasHeaders: true, cfColumn: 'cf',
+    });
+    mockJobRepo.find.mockResolvedValue([job('job-1'), job('job-2')]);
+    let drain: Promise<unknown> | undefined;
+    mockInad.getBulkState.mockImplementation(async () => {
+      drain = shutdown.drain(5000);
+      return 'IN_ELABORAZIONE';
+    });
+
+    await service.handleCron();
+
+    expect(await drain).toEqual({ forced: [] });
+    expect(mockInad.getBulkState).toHaveBeenCalledTimes(1);
+    expect(mockJobRepo.update).toHaveBeenCalledWith('job-1', expect.anything());
+    expect(mockJobRepo.update).not.toHaveBeenCalledWith('job-2', expect.anything());
   });
 
   it('non finalizza se i batch INAD non sono ancora tutti pronti', async () => {
@@ -211,7 +239,7 @@ describe('DomicileVerificationSyncService.handleCron', () => {
 
 describe('DomicileVerificationSyncService — trigger on-demand (evento App IO/Registro Imprese)', () => {
   it('il costruttore si sottoscrive all\'evento e richiama checkJobById col jobId ricevuto', () => {
-    const service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any);
+    const service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any, newShutdown());
     const spy = jest.spyOn(service, 'checkJobById').mockResolvedValue(undefined);
 
     expect(mockDomicileEvents.onJobProgress).toHaveBeenCalledTimes(1);
@@ -226,7 +254,7 @@ describe('DomicileVerificationSyncService — trigger on-demand (evento App IO/R
 
     beforeEach(() => {
       jest.clearAllMocks();
-      service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any);
+      service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any, newShutdown());
     });
 
     it('ignora un job non trovato', async () => {
@@ -273,7 +301,7 @@ describe('DomicileVerificationSyncService — elaborazioni massive ANPR', () => 
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any);
+    service = new DomicileVerificationSyncService(mockJobRepo as any, mockInad as any, mockDomicileEvents as any, mockAnprMassivo as any, newShutdown());
   });
 
   it('esito non pronto: job resta PROCESSING, ultima risposta salvata per la diagnosi', async () => {
