@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DataSource } from 'typeorm';
-import { legalAttentionClassifiedSql, legalAttentionOf, isLegalAttentionCampaign, fromUtcWallClock } from './legal-attention.util.js';
+import { legalAttentionClassifiedSql, legalAttentionOf, isLegalAttentionCampaign } from './legal-attention.util.js';
 import { postalLegalOutcome } from '../campaigns/postal-legal-outcome.util.js';
 
 /**
@@ -107,7 +107,7 @@ describe.skipIf(!process.env.DATABASE_URL)('legal-attention — parità TS/SQL s
           // Come il default del DB: ora UTC senza fuso.
           await client.query(
             `INSERT INTO notification_attempts (id, recipient_id, channel_type, status, attempt_number, send_status, send_status_history, postal_status, postal_delivery_status, created_at)
-             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6::jsonb, $7, $8, (now() AT TIME ZONE 'UTC') - make_interval(days => $9))`,
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6::jsonb, $7, $8, now() - make_interval(days => $9))`,
             [recipientIds[f.key], CAMPAIGNS[f.campaign].channelType, a.status ?? 'success', i + 1, a.sendStatus ?? null,
               a.history ? JSON.stringify(a.history) : null, a.postalStatus ?? null, a.postalDeliveryStatus ?? null, a.daysAgo],
           );
@@ -140,7 +140,7 @@ describe.skipIf(!process.env.DATABASE_URL)('legal-attention — parità TS/SQL s
           ? legalAttentionOf({
               channelType: c.channelType,
               now,
-              firstAttemptAt: first ? fromUtcWallClock(first) : null,
+              firstAttemptAt: first,
               lastAttempt: last ? { status: last.status, errorMessage: last.error_message, sendStatus: last.send_status, sendStatusHistory: last.send_status_history } : null,
               postal: c.channelType === 'POSTAL'
                 ? postalLegalOutcome({

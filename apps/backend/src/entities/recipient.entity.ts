@@ -111,7 +111,7 @@ export class Recipient {
   @Column({ type: 'varchar', length: 512, name: 'last_content_resend_signature', nullable: true })
   lastContentResendSignature!: string | null;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
   @ManyToOne('Campaign', 'recipients', { onDelete: 'CASCADE' })

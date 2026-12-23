@@ -56,7 +56,7 @@ export class EnrichmentAddressOverride {
   @Column({ name: 'corrected_by', type: 'varchar', length: 256, nullable: true })
   correctedBy!: string | null;
 
-  @CreateDateColumn({ name: 'corrected_at' })
+  @CreateDateColumn({ name: 'corrected_at', type: 'timestamptz' })
   correctedAt!: Date;
 
   // Avviso "smarcato" dall'operatore senza modificare alcun dato (es. un

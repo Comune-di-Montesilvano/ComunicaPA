@@ -187,6 +187,33 @@ tabella eventi); numero download mostrato = il maggiore tra le due fonti
 colonna del dettaglio campagna, report CSV download — mai `downloadCount`
 da solo.
 
-## Timestamp senza fuso letti come ora di Roma
+## Colonne data: sempre `timestamptz`
 
-Le colonne `timestamp without time zone` (es. `notification_attempts.created_at`, default `now()` del DB, sessione Postgres in UTC) vengono lette da node-postgres come **ora locale del processo Node** — il container backend gira in `Europe/Rome`, quindi il `Date` risultante è 1-2 h nel passato (verificato: raw `2026-10-10 11:22:07` → `2026-10-10T09:22:07Z`). In SQL confrontare in UTC esplicito (`now() AT TIME ZONE 'UTC'`), in TS ricostruire l'istante con `fromUtcWallClock` (`legal-attention.util.ts`). Le colonne `timestamptz` (es. `sent_at`, `notification_reviews.created_at`) non hanno il problema. Altri punti del codice che confrontano o mostrano colonne senza fuso potrebbero avere lo stesso scarto: non ancora verificato.
+Anche per `@CreateDateColumn`/`@UpdateDateColumn` va scritto `type: 'timestamptz'`: il default di TypeORM è senza fuso, e node-postgres legge quelle colonne come ora locale del processo (1-2 h di scarto nel container `Europe/Rome`). `timestamptz.integration.spec.ts` va in rosso se una migration ne crea una senza fuso. Mai compensare a mano (`AT TIME ZONE`, ricostruzioni in TS).
+
+**DB dev creato prima della v1.41.0**: `synchronize` cambia tipo con DROP + ADD, cioè azzera quelle date (`now()` per tutte le righe). Prima di avviare il backend con le entity nuove, a backend fermo e dopo un `pg_dump`:
+
+```sql
+BEGIN;
+SET LOCAL TimeZone = 'UTC';
+ALTER TABLE agid_trust_list_cache ALTER COLUMN fetched_at TYPE timestamptz;
+ALTER TABLE app_settings ALTER COLUMN updated_at TYPE timestamptz;
+ALTER TABLE audit_logs ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE campaign_bulk_retry_jobs ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE campaigns ALTER COLUMN created_at TYPE timestamptz, ALTER COLUMN updated_at TYPE timestamptz;
+ALTER TABLE domicile_verification_jobs ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE download_events ALTER COLUMN downloaded_at TYPE timestamptz;
+ALTER TABLE enrichment_address_overrides ALTER COLUMN corrected_at TYPE timestamptz;
+ALTER TABLE enrichment_jobs ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE external_api_clients ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE io_service_configs ALTER COLUMN created_at TYPE timestamptz, ALTER COLUMN updated_at TYPE timestamptz;
+ALTER TABLE mail_server_configs ALTER COLUMN created_at TYPE timestamptz, ALTER COLUMN updated_at TYPE timestamptz;
+ALTER TABLE notification_attempts ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE operator_directory ALTER COLUMN updated_at TYPE timestamptz;
+ALTER TABLE postal_authorized_users ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE postal_provider_configs ALTER COLUMN created_at TYPE timestamptz, ALTER COLUMN updated_at TYPE timestamptz;
+ALTER TABLE recipients ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE signature_verification_jobs ALTER COLUMN created_at TYPE timestamptz;
+ALTER TABLE templates ALTER COLUMN created_at TYPE timestamptz, ALTER COLUMN updated_at TYPE timestamptz;
+COMMIT;
+```

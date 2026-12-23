@@ -1154,7 +1154,7 @@ export class CampaignsService {
     const cfKey = (cf: string) => cf.trim().toUpperCase();
     const cfs = [...new Set(recipients.flatMap((r) => [r.codiceFiscale, cfKey(r.codiceFiscale)]))];
     const rows: Array<{ id: string; codice_fiscale: string; extra_data: Record<string, unknown>; campaign_id: string; campaign_name: string; channel_config: Record<string, unknown>; created_at: Date }> = await this.recipientRepo.query(
-      `SELECT r.id, r.codice_fiscale, r.extra_data, r.campaign_id, r.created_at AT TIME ZONE 'UTC' AS created_at,
+      `SELECT r.id, r.codice_fiscale, r.extra_data, r.campaign_id, r.created_at,
               c.name AS campaign_name, c.channel_config
          FROM recipients r
          JOIN campaigns c ON c.id = r.campaign_id
@@ -1164,7 +1164,7 @@ export class CampaignsService {
           AND c.is_test = false
           AND c.status <> 'draft'
           AND r.status NOT IN ('failed', 'cancelled', 'skipped')
-          AND r.created_at > (now() AT TIME ZONE 'UTC') - make_interval(days => $3)
+          AND r.created_at > now() - make_interval(days => $3)
           -- Notifica annullata/rifiutata da SEND (o annullamento già chiesto
           -- dal dettaglio notifica): nulla di valido notificato, il reinvio
           -- corretto non è un doppione.
@@ -2753,8 +2753,7 @@ export class CampaignsService {
         .andWhere('c.channelType = :channel')
         .andWhere('a.costCents > 0')
         .andWhere('c.isTest = false')
-        // created_at senza fuso, scritto in UTC: confronto con l'ora UTC.
-        .andWhere("c.createdAt >= (now() AT TIME ZONE 'UTC') - interval '180 days'");
+        .andWhere("c.createdAt >= now() - interval '180 days'");
       if (visible) qb.andWhere(visible.sql, visible.params);
       return qb;
     };

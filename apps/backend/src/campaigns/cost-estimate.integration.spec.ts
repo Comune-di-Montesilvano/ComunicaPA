@@ -35,7 +35,7 @@ describe.skipIf(!process.env.DATABASE_URL)('stima costo pre-lancio su Postgres',
       }): Promise<string> => {
         const [{ id }] = await m.query(
           `INSERT INTO campaigns (name, status, channel_type, channel_config, created_by, is_test, created_at)
-           VALUES ('STIMA-TEST', $1, $2, $3, $4, $5, (now() AT TIME ZONE 'UTC') - make_interval(days => $6::int))
+           VALUES ('STIMA-TEST', $1, $2, $3, $4, $5, now() - make_interval(days => $6::int))
            RETURNING id`,
           [
             opts.status ?? 'completed',

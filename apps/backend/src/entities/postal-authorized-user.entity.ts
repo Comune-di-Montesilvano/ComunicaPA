@@ -18,6 +18,6 @@ export class PostalAuthorizedUser {
   @Column({ name: 'added_by', type: 'varchar', length: 255 })
   addedBy!: string;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 }

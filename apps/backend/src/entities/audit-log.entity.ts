@@ -25,6 +25,6 @@ export class AuditLog {
   @Column({ type: 'jsonb', nullable: true })
   details!: Record<string, unknown> | null;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 }

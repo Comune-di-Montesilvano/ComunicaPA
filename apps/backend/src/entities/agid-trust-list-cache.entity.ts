@@ -17,6 +17,6 @@ export class AgidTrustListCache {
   @Column({ type: 'jsonb', name: 'certificates_pem' })
   certificatesPem!: string[];
 
-  @UpdateDateColumn({ name: 'fetched_at' })
+  @UpdateDateColumn({ name: 'fetched_at', type: 'timestamptz' })
   fetchedAt!: Date;
 }

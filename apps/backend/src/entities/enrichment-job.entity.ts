@@ -98,7 +98,7 @@ export class EnrichmentJob {
   @Column({ name: 'created_by', type: 'varchar', length: 256 })
   createdBy!: string;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
   @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
