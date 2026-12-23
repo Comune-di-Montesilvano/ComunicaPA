@@ -470,7 +470,9 @@ Il backend non ha un endpoint di stato.
 
 ---
 
-## Punti 5-12 — ambito e criteri (senza piano)
+## Punti 5-12 — ambito e criteri
+
+Piano: `docs/superpowers/plans/2026-12-23-robustezza-manutenibilita.md`.
 
 Ordine consigliato: 8, 7, 10, 6, 12, 11, 9, 5.
 
@@ -536,8 +538,8 @@ design.
 Nel repo non c'è nulla su `pg_dump` o ripristino.
 **Ambito:** procedura documentata di backup e ripristino (DB, volume allegati,
 `JWT_SECRET` senza il quale i secret in `app_settings` non si decifrano);
-eventuale servizio opzionale nel compose. Serve sapere come ogni ente fa i
-backup oggi.
+eventuale servizio opzionale nel compose. Il backup dell'intera
+VM copre i guasti, ma recuperare da lì il solo DB è lento.
 **Fatto quando:** un ripristino di prova da backup dà uno stack funzionante.
 
 ---
