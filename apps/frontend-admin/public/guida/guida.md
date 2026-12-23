@@ -1,6 +1,6 @@
 # ComunicaPA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-20_
+_Ultimo aggiornamento: 2026-12-23_
 
 ## Cos'è e chi lo usa
 
@@ -719,6 +719,18 @@ Rimessi in coda, i loro vecchi errori escono dai **job falliti** dei motori di i
 3. Se anche i colleghi non riescono ad accedere, il problema è del server, non tuo.
 
 **Apri un ticket se:** le credenziali funzionano sul PC ma non qui, oppure nessuno riesce ad accedere.
+
+### Accesso: «Troppi tentativi falliti»
+
+**Causa:** dopo 10 tentativi con la password sbagliata, l'accesso a ComunicaPA con quell'utente è sospeso per 15 minuti. Il blocco riguarda solo ComunicaPA: il PC e gli altri servizi continuano a funzionare.
+
+**Soluzione:**
+
+1. Aspetta i minuti indicati nel messaggio. Riprovare prima non allunga l'attesa, ma non serve.
+2. Verifica la password accedendo al PC, poi riprova una volta sola.
+3. Controlla che il browser non inserisca da solo una vecchia password salvata.
+
+**Apri un ticket se:** il messaggio compare senza che tu abbia provato ad accedere: qualcun altro potrebbe usare il tuo utente.
 
 ## Contatti
 

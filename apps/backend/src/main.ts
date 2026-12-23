@@ -106,6 +106,16 @@ async function bootstrap(): Promise<void> {
     config.get('downloadLink.secret', { infer: true }),
   );
 
+  // Quanti proxy precedono il backend (nginx del frontend + eventuale reverse proxy
+  // dell'ente): serve a ricavare l'IP reale da X-Forwarded-For. Vedi .env.example.
+  const trustProxyHops = config.get('login', { infer: true }).trustProxyHops;
+  if (trustProxyHops !== null) {
+    app.set('trust proxy', trustProxyHops);
+    new Logger('Bootstrap').log(`TRUST_PROXY_HOPS=${trustProxyHops}: limite dei login falliti attivo anche per IP`);
+  } else {
+    new Logger('Bootstrap').warn('TRUST_PROXY_HOPS non impostata: limite dei login falliti solo per utente');
+  }
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

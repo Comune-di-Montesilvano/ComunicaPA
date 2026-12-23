@@ -3,7 +3,9 @@ import { JwtModule, type JwtModuleOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import type { SignOptions } from 'jsonwebtoken';
+import { Redis } from 'ioredis';
 import { AuthService } from './auth.service.js';
+import { LOGIN_REDIS, LoginThrottleService } from './login-throttle.service.js';
 import { AuthController } from './auth.controller.js';
 import { CitizenAuthController } from './citizen-auth.controller.js';
 import { LdapService } from './ldap/ldap.service.js';
@@ -33,7 +35,26 @@ import type { AppConfiguration } from '../config/configuration.js';
     }),
     OperatorDirectoryModule,
   ],
-  providers: [AuthService, LdapService, JwtStrategy, OidcCitizenStrategy, OidcFlowService],
+  providers: [
+    AuthService,
+    LdapService,
+    JwtStrategy,
+    OidcCitizenStrategy,
+    OidcFlowService,
+    LoginThrottleService,
+    {
+      // Client dedicato: con Redis giù il login deve proseguire subito
+      // (THROTTLE_REDIS ha maxRetriesPerRequest: null e resterebbe in attesa).
+      provide: LOGIN_REDIS,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<AppConfiguration, true>) =>
+        new Redis(config.get('redis.url', { infer: true }), {
+          lazyConnect: true,
+          maxRetriesPerRequest: 1,
+          connectTimeout: 2000,
+        }),
+    },
+  ],
   controllers: [AuthController, CitizenAuthController],
   exports: [AuthService, JwtModule, PassportModule],
 })

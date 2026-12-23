@@ -44,6 +44,7 @@ import { SendStatusBadge } from './ui/badges';
 import { ToastHost } from './components/ui/ToastHost';
 import { ThemeSwitch } from './components/ui/ThemeSwitch';
 import { useLastNonNull } from './components/ui/use-last-non-null';
+import { loginErrorMessage } from './login-error';
 
 export function App(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(localStorage.getItem('comunicapa_token'));
@@ -335,7 +336,7 @@ export function App(): React.JSX.Element {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || 'Credenziali non valide o servizio LDAP non disponibile.');
+        throw new Error(loginErrorMessage(res.status, errData));
       }
 
       const data = await res.json();
