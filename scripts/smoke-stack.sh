@@ -53,6 +53,9 @@ for url in "$ADMIN" "$CITIZEN"; do
   curl -fsS "$url/config.js" | grep -q "apiBase: '/api'" || fail "$url/config.js non generato"
   curl -fsS -o /dev/null "$url/" || fail "$url/ non servito"
   curl -fsS "$url/api/branding" | grep -q '"name"' || fail "$url/api/branding"
+  for path in / /api/version; do
+    curl -fsS -D - -o /dev/null "$url$path" | grep -qi '^content-security-policy:' || fail "$url$path senza Content-Security-Policy"
+  done
 done
 curl -fsS -o /dev/null "$ADMIN/guida/guida.md" || fail "guida operatori non servita"
 ok "frontend, config.js e proxy /api"

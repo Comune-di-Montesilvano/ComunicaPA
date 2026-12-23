@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures/test';
 import { Api, runSuffix } from '../fixtures/api';
 import { ADMIN_URL, DEFAULT_MAIL_CONFIG_NAME } from '../fixtures/env';
 import { loginAdmin, sidebarLink } from '../fixtures/ui';

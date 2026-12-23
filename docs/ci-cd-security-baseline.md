@@ -325,6 +325,7 @@ issuer `https://token.actions.githubusercontent.com`.
 | Config runtime generata | scritta in tmpfs (es. `config.js` di nginx in `/tmp/runtime-config`), mai nella root servita |
 | Rete | porte sull'host solo per i due frontend (il proxy esterno punta lì); backend, DB, cache e servizio PDF solo sulla rete interna; frontend same-origin via nginx verso `backend:8080`. Le porte dirette di sviluppo stanno solo in `docker-compose.override.yml` |
 | Stato | `healthcheck` su DB, cache, servizio PDF, backend (`GET /health`: DB e Redis, 503 se uno manca) e frontend (`/healthz` di nginx); la risposta pubblica non contiene versione, host o errori. Docker e podman non riavviano un container `unhealthy`: serve alla visibilità |
+| Header HTTP | CSP (`script-src 'self'`, nessun CDN), HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` su ogni risposta dei due nginx, API comprese. Li genera `nginx/20-runtime-config.sh` all'avvio (`connect-src` dipende da `SENTRY_DSN` e `API_BASE`). Ogni `location` con un `add_header` deve ripetere l'`include`. Ogni test E2E fallisce su una violazione CSP o una richiesta a terzi. Il reverse proxy non deve impostare gli stessi header |
 | Login operatori | dopo 10 errori sullo stesso utente (`LOGIN_MAX_FAILED_ATTEMPTS`) blocco di 15 minuti senza interrogare LDAP; con `TRUST_PROXY_HOPS` impostata anche 30 errori per IP. Contatori su Redis; con Redis fermo il login resta possibile |
 | Segreti | solo da variabili dello stack (`:?` per gli obbligatori), mai nell'immagine |
 
