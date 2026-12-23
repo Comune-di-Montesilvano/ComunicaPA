@@ -11,6 +11,7 @@ import type { AppConfiguration } from './config/configuration.js';
 import { assertProductionSecrets } from './config/production-guards.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import { AppSetting } from './entities/app-setting.entity.js';
+import { installSignalHandlers } from './shutdown/install-signal-handlers.js';
 import { enforceAuthModeLock } from './auth/auth-mode-lock.js';
 
 // docker-compose.yml passa già LOG_LEVEL al container (default 'info'), ma
@@ -68,7 +69,8 @@ async function bootstrap(): Promise<void> {
 
   const logLevelName = (process.env['LOG_LEVEL'] ?? 'info').toLowerCase();
   const logger = LOG_LEVELS_BY_NAME[logLevelName] ?? LOG_LEVELS_BY_NAME['info'];
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger });
+  // forceCloseConnections: app.close() non aspetta le connessioni keep-alive inattive.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger, forceCloseConnections: true });
 
   // Blocco modalità mock (vedi auth/auth-mode-lock.ts). Qui e non in un
   // onModuleInit/onApplicationBootstrap: NestFactory.create ha già aperto la
@@ -125,6 +127,12 @@ async function bootstrap(): Promise<void> {
     ].filter(Boolean),
     credentials: true,
   });
+
+  // Stop ordinato (docker stop, redeploy): 50 s per finire gli invii in corso + 8 s per
+  // chiudere DB e Redis, sotto lo stop_grace_period di 60 s del compose. In dev l'attesa è
+  // breve: `nest start --watch` ferma il processo a ogni modifica.
+  const isDev = config.get('nodeEnv', { infer: true }) === 'development';
+  installSignalHandlers(app, { drainMs: isDev ? 5_000 : 50_000, closeMs: 8_000 });
 
   const port = Number(process.env['PORT'] ?? 8080);
   await app.listen(port, '0.0.0.0');

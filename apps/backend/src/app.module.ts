@@ -5,6 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { HealthModule } from './health/health.module.js';
+import { ShutdownModule } from './shutdown/shutdown.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { QueueModule } from './queue/queue.module.js';
@@ -44,6 +45,7 @@ import configuration from './config/configuration.js';
       load: [configuration],
     }),
     ScheduleModule.forRoot(),
+    ShutdownModule,
     DatabaseModule,
     HealthModule,
     AuthModule,

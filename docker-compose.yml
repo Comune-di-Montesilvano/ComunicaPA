@@ -143,6 +143,9 @@ services:
       # Upload in corso (chunk, multer, ZIP firmati): su disco e non in tmpfs, perche'
       # un CSV/ZIP grande occuperebbe RAM.
       - backend_tmp:/tmp
+    # Allo stop il backend finisce gli invii in corso (main.ts: 50 s + 8 s di chiusura) e poi
+    # esce da solo; oltre i 60 s viene ucciso. Non incide sulla velocità degli invii.
+    stop_grace_period: 60s
     # DB e Redis raggiungibili (503 altrimenti). start_period lungo: le migration girano all'avvio.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
