@@ -6,7 +6,7 @@ import { LegalAttentionService } from './legal-attention.service.js';
 
 describe('LegalAttentionController', () => {
   let controller: LegalAttentionController;
-  const svc = { getSummary: vi.fn(), getCampaignItems: vi.fn(), applyReviews: vi.fn() };
+  const svc = { getSummary: vi.fn(), getCampaignItems: vi.fn(), applyReviews: vi.fn(), countSendReminders: vi.fn(), exportSendReminders: vi.fn() };
   const req = { user: { sub: 'x', username: 'mrossi', role: 'user', type: 'operator' } } as any;
 
   beforeEach(async () => {
@@ -32,6 +32,18 @@ describe('LegalAttentionController', () => {
     expect(svc.getCampaignItems).toHaveBeenCalledWith('c1', { username: 'mrossi', role: 'user' }, 1, 50);
     await controller.getCampaignItems('c1', '3', '20', req);
     expect(svc.getCampaignItems).toHaveBeenLastCalledWith('c1', { username: 'mrossi', role: 'user' }, 3, 20);
+  });
+
+  it('solleciti SEND: giorni normalizzati, conteggio e CSV con BOM', async () => {
+    svc.countSendReminders.mockResolvedValueOnce({ count: 3, days: 30 });
+    await expect(controller.getSendReminders('30', req)).resolves.toEqual({ count: 3, days: 30 });
+    expect(svc.countSendReminders).toHaveBeenCalledWith(30, { username: 'mrossi', role: 'user' });
+    svc.exportSendReminders.mockResolvedValueOnce('"IUN"');
+    const res = { setHeader: vi.fn(), send: vi.fn() } as any;
+    await controller.exportSendReminders('abc', req, res);
+    expect(svc.exportSendReminders).toHaveBeenCalledWith(15, { username: 'mrossi', role: 'user' });
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/csv; charset=utf-8');
+    expect(res.send).toHaveBeenCalledWith('\uFEFF"IUN"');
   });
 
   it('reviews delega il body', async () => {

@@ -249,6 +249,8 @@ describe('Inventario sicurezza route', () => {
       GET /admin/legal-attention | auth | roles=user,admin | guards=-
       GET /admin/legal-attention/campaigns/:id | auth | roles=user,admin | guards=-
       POST /admin/legal-attention/reviews | auth | roles=user,admin | guards=-
+      GET /admin/legal-attention/send-reminders | auth | roles=user,admin | guards=-
+      GET /admin/legal-attention/send-reminders.csv | auth | roles=user,admin | guards=-
       GET /admin/mail-configs | auth | roles=user,admin | guards=-
       POST /admin/mail-configs | auth | roles=admin | guards=-
       DELETE /admin/mail-configs/:id | auth | roles=admin | guards=-

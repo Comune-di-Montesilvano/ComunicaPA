@@ -1,10 +1,12 @@
 // apps/frontend-admin/src/components/legal-attention/LegalAttentionCard.tsx
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
+import { ChevronRight, Download, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 import { getChannelMeta } from '../../data/channels';
 import { plural } from '../stats-utils';
 import { LegalAttentionPanel } from './LegalAttentionPanel';
 import type { ApiFetch, LegalAttentionSummaryItem } from './types';
+
+const REMINDER_DAYS = [15, 30, 45];
 
 interface Props {
   apiFetch: ApiFetch;
@@ -26,6 +28,49 @@ export function LegalAttentionCard({ apiFetch, isAdmin, onOpenNotification, onOp
   const [error, setError] = useState<string | null>(null);
   const [openCampaign, setOpenCampaign] = useState<LegalAttentionSummaryItem | null>(null);
 
+  const [reminderDays, setReminderDays] = useState(REMINDER_DAYS[0]);
+  /** Solleciti SEND con la soglia più bassa: decide se mostrare la riga. */
+  const [reminderTotal, setReminderTotal] = useState(0);
+  const [reminderCount, setReminderCount] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+
+  const loadReminders = useCallback(async (days: number) => {
+    const res = await apiFetchRef.current(`/legal-attention/send-reminders?days=${days}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const count = Number((await res.json()).count ?? 0);
+    setReminderCount(count);
+    if (days === REMINDER_DAYS[0]) setReminderTotal(count);
+  }, []);
+
+  const changeReminderDays = async (days: number) => {
+    setReminderDays(days);
+    setError(null);
+    try {
+      await loadReminders(days);
+    } catch {
+      setError('Impossibile contare le notifiche SEND da sollecitare.');
+    }
+  };
+
+  const downloadReminders = async () => {
+    setDownloading(true);
+    setError(null);
+    try {
+      const res = await apiFetchRef.current(`/legal-attention/send-reminders.csv?days=${reminderDays}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'solleciti_send.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Impossibile scaricare l\'elenco dei solleciti SEND.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
     setError(null);
@@ -34,16 +79,18 @@ export function LegalAttentionCard({ apiFetch, isAdmin, onOpenNotification, onOp
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setItems(data.items ?? []);
+      setReminderDays(REMINDER_DAYS[0]);
+      await loadReminders(REMINDER_DAYS[0]);
     } catch {
       setError('Impossibile caricare le notifiche senza esito legale.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadReminders]);
 
   useEffect(() => { void load(); }, [load]);
 
-  if (!error && (!items || items.length === 0)) return null;
+  if (!error && (!items || items.length === 0) && reminderTotal === 0) return null;
 
   return (
     <div className="stx-card stx-alerts">
@@ -54,6 +101,19 @@ export function LegalAttentionCard({ apiFetch, isAdmin, onOpenNotification, onOp
         </button>
       </div>
       {error && <div className="text-danger small px-3 pb-2">{error}</div>}
+      {reminderTotal > 0 && (
+        <div className="d-flex flex-wrap align-items-center gap-2 px-3 pb-2 small">
+          <span>
+            <strong>Solleciti SEND</strong>: {plural(reminderCount, 'notifica con esito noto ma non confermato', 'notifiche con esito noto ma non confermato')} da almeno
+          </span>
+          <select className="form-select form-select-sm" style={{ width: 'auto' }} aria-label="Giorni dall'esito" value={reminderDays} onChange={(e) => void changeReminderDays(Number(e.target.value))}>
+            {REMINDER_DAYS.map((d) => <option key={d} value={d}>{d} giorni</option>)}
+          </select>
+          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => void downloadReminders()} disabled={downloading || reminderCount === 0}>
+            {downloading ? <Loader2 className="icon-spin me-1" size={14} /> : <Download className="me-1" size={14} />}Scarica CSV
+          </button>
+        </div>
+      )}
       {/* Molte campagne (es. invii singoli): lista a scorrimento, la dashboard resta leggibile. */}
       <div style={{ maxHeight: 360, overflowY: 'auto' }}>
       {(items ?? []).map((c) => {

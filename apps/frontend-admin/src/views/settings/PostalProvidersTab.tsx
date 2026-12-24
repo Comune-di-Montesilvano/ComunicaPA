@@ -27,7 +27,7 @@ export function PostalProvidersTab() {
     newPostalAuthorizedUsername, setNewPostalAuthorizedUsername, settPostalPosteTrackingEnabled,
     setSettPostalPosteTrackingEnabled, settPostalPosteIntervalSeconds, setSettPostalPosteIntervalSeconds,
     settPostalPosteCooldownMinutes, setSettPostalPosteCooldownMinutes, settPostalPosteStaleDays,
-    setSettPostalPosteStaleDays, settPostalPosteRecheckDays, setSettPostalPosteRecheckDays,
+    setSettPostalPosteStaleDays, settPostalPosteSendStaleDays, setSettPostalPosteSendStaleDays, settPostalPosteRecheckDays, setSettPostalPosteRecheckDays,
     fetchPostalAuthorizedUsers,
   } = settings;
 
@@ -230,6 +230,11 @@ export function PostalProvidersTab() {
             <label className="form-label small fw-semibold" htmlFor="postal_poste_stale">Verifica anche gli invii fermi da (giorni)</label>
             <input id="postal_poste_stale" type="number" min={1} className="form-control form-control-sm" value={settPostalPosteStaleDays} onChange={(e) => setSettPostalPosteStaleDays(e.target.value)} />
             <div className="form-text small">Oltre ai Non consegnati: invii che GlobalCom non dà consegnati e non aggiorna da questi giorni.</div>
+          </div>
+          <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+            <label className="form-label small fw-semibold" htmlFor="postal_poste_send_stale">Verifica le SEND in consegna da (giorni)</label>
+            <input id="postal_poste_send_stale" type="number" min={1} className="form-control form-control-sm" value={settPostalPosteSendStaleDays} onChange={(e) => setSettPostalPosteSendStaleDays(e.target.value)} />
+            <div className="form-text small">Prima di questi giorni l'esito arriva di norma da SEND; nel dettaglio resta «Verifica ora su Poste».</div>
           </div>
           <div style={{ flex: '1 1 220px', minWidth: 0 }}>
             <label className="form-label small fw-semibold" htmlFor="postal_poste_recheck">Ricontrolla ogni (giorni)</label>

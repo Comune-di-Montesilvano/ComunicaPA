@@ -72,6 +72,19 @@ describe('LegalAttentionService', () => {
     service = module.get(LegalAttentionService);
   });
 
+  describe('solleciti SEND', () => {
+    it('operatore: solo le sue campagne; amministratore: tutte', async () => {
+      recipientRepo.query.mockResolvedValue([{ iun: 'X' }, { iun: 'Y' }]);
+      await expect(service.countSendReminders(30, OPERATOR)).resolves.toEqual({ count: 2, days: 30 });
+      expect(recipientRepo.query.mock.calls[0][0]).toContain('c.created_by = $1');
+      expect(recipientRepo.query.mock.calls[0][0]).toContain("interval '30 days'");
+      expect(recipientRepo.query.mock.calls[0][1]).toEqual(['mrossi']);
+      await service.countSendReminders(15, ADMIN);
+      expect(recipientRepo.query.mock.calls[1][0]).not.toContain('created_by = $1');
+      expect(recipientRepo.query.mock.calls[1][1]).toEqual([]);
+    });
+  });
+
   describe('getSummary', () => {
     it('operatore: filtra per created_by e risolve il nome', async () => {
       recipientRepo.query.mockResolvedValueOnce([{ campaign_id: 'c1', name: 'TARI 2026', channel_type: 'SEND', created_by: 'mrossi', blocking_count: 2, stale_count: 3 }]);
