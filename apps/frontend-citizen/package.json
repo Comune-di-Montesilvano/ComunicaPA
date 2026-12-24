@@ -17,7 +17,7 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/lora": "^5.3.1",
     "@fontsource/titillium-web": "^5.3.1",
-    "@fortawesome/fontawesome-free": "^6.7.2",
+    "@fortawesome/fontawesome-free": "^7.3.1",
     "@sentry/react": "^11.27.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
