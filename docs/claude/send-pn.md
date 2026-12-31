@@ -269,3 +269,24 @@ solo nel log, nessun retry (`retryRecipient` vuole FAILED). Ora
 `CampaignCompletionService.refreshAfterLateFailure` (COMPLETED→FAILED se
 nessun SENT). I REFUSED rimasti SUCCESS (pre-fix) vengono ripollati una
 volta da `resolveMissingIun` per recuperare il motivo da PN.
+
+## SEND — esito senza ricevuta (pre-esito) e solleciti (v1.41.1)
+
+Il recapitista manda l'esito in tre fasi: `…A` (`…D` per l'irreperibilità) =
+pre-esito, `…B`/`…E` = scansione arrivata, `…C`/`…F` = fascicolo chiuso, che
+genera `SEND_ANALOG_FEEDBACK`. **PN perfeziona solo con la scansione** (risposta
+dell'assistenza SEND, 2026-12): il pre-esito informa, mai data legale; quando
+la ricevuta arriva la decorrenza parte dalla data scritta sulla ricevuta, anche
+se passata. `RECAG011A` finisce per A ma è la giacenza 890, non un esito.
+
+Il percorso e la nota del verdetto mostrano il pre-esito finché non arriva il
+FEEDBACK (`pendingOutcomeOf`, `send-timeline.ts`). Dashboard → "Solleciti SEND"
+(`legal-attention/send-reminders.util.ts`, stessa regola in SQL): DELIVERING con
+pre-esito, o esito Poste sull'ultima raccomandata, da almeno N giorni; CSV senza
+dati personali. I giorni in consegna da soli non bastano per un ticket: con la
+giacenza di 30 giorni una notifica regolare supera facilmente i 45.
+
+**Verifica Poste solo dopo `postalPosteTracking.sendStaleDays` giorni di
+DELIVERING** (default 15, `sendDeliveringSinceSql`): con ~8.000 SEND in viaggio
+e ~950 controlli al giorno un giro durava 9 giorni. PN che chiude prima della
+soglia → riga `gave_up` senza interrogare Poste.

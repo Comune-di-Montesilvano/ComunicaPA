@@ -3,7 +3,7 @@
 // del cittadino), più un verdetto con l'esito effettivo. I canali cambiano
 // gli eventi, non la struttura: nessuna colonna specifica per canale.
 
-import { describeSendTimelineEvent, type SendTimelineEvent } from './send-timeline';
+import { describeSendTimelineEvent, pendingOutcomeOf, type SendTimelineEvent } from './send-timeline';
 
 export interface JourneyMovement { at: string; luogo: string; statoLavorazione: string; box: string; flagRitorno: boolean }
 
@@ -464,10 +464,14 @@ export function computeVerdict(d: JourneyDetail, labels: JourneyLabels): Verdict
     // notifica si perfeziona con valore legale, ma senza
     // consegna al destinatario: l'operatore deve vederlo.
     const viaUnreachable = last.sendStatus === 'EFFECTIVE_DATE' && (last.sendStatusHistory ?? []).some((h) => h.status === 'UNREACHABLE');
+    // Esito comunicato dal recapitista senza ricevuta: informa, mai data legale.
+    const pending = pnOpen ? pendingOutcomeOf(last.sendTimeline) : null;
     const note = posteOutcome
       // "returned" scatta al primo movimento con flagRitorno: per SEND il plico
       // torna al recapitista, la restituzione è avviata, non conclusa.
       ? `Poste: ${posteOutcome.status === 'delivered' ? 'consegnata' : 'restituzione al mittente avviata'}${posteWhen ? ` il ${new Date(posteWhen).toLocaleDateString('it-IT')}` : ''}; SEND non ha ancora ricevuto l'esito dal recapitista`
+      : pending
+      ? `${pending.title} secondo il recapitista (${new Date(pending.at).toLocaleDateString('it-IT')}): ${pending.receiptArrived ? 'SEND ha la ricevuta ma non ha ancora confermato l\'esito' : 'SEND attende la scansione della ricevuta, senza la quale l\'esito non è valido'}`
       : viaUnreachable && !last.sendPerfection
       ? "Destinatario irreperibile: nessuna consegna. Date nella timeline qui sopra (art. 26, comma 7, D.L. 76/2020)."
       : null;

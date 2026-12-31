@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeSendTimelineEvent, type SendTimelineEvent } from '../src/components/notification-detail/send-timeline';
+import { describeSendTimelineEvent, pendingOutcomeOf, type SendTimelineEvent } from '../src/components/notification-detail/send-timeline';
 
 const AT = '2026-03-10T09:00:00.000Z';
 const ev = (e: Partial<SendTimelineEvent> & { category: string }): SendTimelineEvent => ({ at: AT, ...e });
@@ -100,10 +100,42 @@ describe('describeSendTimelineEvent', () => {
   });
 
   describe('SEND_ANALOG_PROGRESS', () => {
-    it('senza codice o con codice intermedio (A/B): null', () => {
+    it('senza codice o con scansione arrivata (B/E): null', () => {
       expect(describeSendTimelineEvent(ev({ category: 'SEND_ANALOG_PROGRESS' }))).toBeNull();
-      expect(describeSendTimelineEvent(ev({ category: 'SEND_ANALOG_PROGRESS', code: 'RECRN001A' }))).toBeNull();
       expect(describeSendTimelineEvent(ev({ category: 'SEND_ANALOG_PROGRESS', code: 'RECRN001B' }))).toBeNull();
+      expect(describeSendTimelineEvent(ev({ category: 'SEND_ANALOG_PROGRESS', code: 'RECRN002E' }))).toBeNull();
+    });
+
+    it('esito senza ricevuta (A/D): mostrato finché non arriva quello definitivo', () => {
+      const pre = ev({ category: 'SEND_ANALOG_PROGRESS', code: 'RECRN005A' });
+      expect(describeSendTimelineEvent(pre, [pre])).toEqual({
+        title: 'Compiuta giacenza: in attesa della ricevuta',
+        detail: "Esito comunicato dal recapitista, non ancora valido: SEND attende la scansione della ricevuta · Codice evento RECRN005A",
+        tone: 'warn',
+      });
+      const irr = ev({ category: 'SEND_ANALOG_PROGRESS', code: 'RECRN002D' });
+      expect(describeSendTimelineEvent(irr, [irr])?.title).toBe('Irreperibilità assoluta: in attesa della ricevuta');
+      const done = ev({ category: 'SEND_ANALOG_FEEDBACK', code: 'RECRN005C', at: '2026-03-12T09:00:00.000Z' });
+      expect(describeSendTimelineEvent(pre, [pre, done])).toBeNull();
+    });
+
+    it('esito del primo tentativo: non nasconde quello del secondo', () => {
+      const first = ev({ category: 'SEND_ANALOG_FEEDBACK', code: 'RECRN002F', at: '2026-03-01T09:00:00.000Z' });
+      const pre = ev({ category: 'SEND_ANALOG_PROGRESS', code: 'RECRN001A' });
+      expect(describeSendTimelineEvent(pre, [first, pre])?.title).toBe('Consegnata: in attesa della ricevuta');
+    });
+
+    it('giacenza 890 (RECAG011A): passaggio, non un esito', () => {
+      const e = ev({ category: 'SEND_ANALOG_PROGRESS', code: 'RECAG011A' });
+      expect(describeSendTimelineEvent(e, [e])?.title).toBe('In giacenza');
+      expect(pendingOutcomeOf([e])).toBeNull();
+    });
+
+    it('pendingOutcomeOf: ultimo esito ancora senza ricevuta', () => {
+      const pre = ev({ category: 'SEND_ANALOG_PROGRESS', code: 'RECRN003A' });
+      expect(pendingOutcomeOf([pre])).toEqual({ title: 'Ritirata in giacenza', at: AT, code: 'RECRN003A' });
+      expect(pendingOutcomeOf([pre, ev({ category: 'SEND_ANALOG_FEEDBACK', at: '2026-03-12T09:00:00.000Z' })])).toBeNull();
+      expect(pendingOutcomeOf(null)).toBeNull();
     });
 
     it('codice noto', () => {

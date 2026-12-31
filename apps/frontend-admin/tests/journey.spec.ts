@@ -204,6 +204,17 @@ describe('SEND con raccomandata Poste: blocchi e discrepanza', () => {
     expect(poste).toMatchObject({ title: 'Consegnata', tone: 'ok', groupLabel: 'Recapito cartaceo · raccomandata n. 698139123456' });
   });
 
+  it('esito comunicato ma ricevuta mancante: nota nel verdetto, stato e data legale restano di SEND', () => {
+    const pre = [...timeline, { category: 'SEND_ANALOG_PROGRESS', code: 'RECRN003A', at: '2027-01-10T09:00:00.000Z' }];
+    const d = detail('SEND', [attempt({ channelType: 'SEND', sendStatus: 'DELIVERING', sendTimeline: pre })]);
+    const v = computeVerdict(d, labels);
+    expect(v.headline).toBe('SEND:DELIVERING');
+    expect(v.discrepancy).toBe(false);
+    expect(v.note).toBe(`Ritirata in giacenza secondo il recapitista (${new Date('2027-01-10T09:00:00.000Z').toLocaleDateString('it-IT')}): SEND attende la scansione della ricevuta, senza la quale l'esito non è valido`);
+    const closed = detail('SEND', [attempt({ channelType: 'SEND', sendStatus: 'EFFECTIVE_DATE', sendTimeline: pre })]);
+    expect(computeVerdict(closed, labels).note).toBeNull();
+  });
+
   it('PN ancora in consegna ma Poste ha consegnato: discrepanza segnalata, esito legale resta di SEND', () => {
     const d = detail('SEND', [attempt({ channelType: 'SEND', sendStatus: 'DELIVERING', sendTimeline: timeline, posteVerification: posteDelivered })]);
     const v = computeVerdict(d, labels);

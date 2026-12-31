@@ -14,6 +14,7 @@ import { isDeliveryToSender, lastMovement, mapPosteOutcome, PosteTrackingError, 
 import { PostalProvidersService } from '../../../postal-providers/postal-providers.service.js';
 import { resolvePhysicalAddress } from '../../payment-config.util.js';
 import { POSTE_TRACKING_DAYS } from './poste-tracking-effective.util.js';
+import { sendDeliveringSinceSql } from '../../send/send-delivering-since.util.js';
 const NETWORK_ERROR_THRESHOLD = 5;
 const BLOCK_THRESHOLD = 2;
 const MAX_COOLDOWN_MS = 4 * 60 * 60_000;
@@ -61,7 +62,7 @@ export function latestPosteLetterCode(timeline: Array<{ at: string; registeredLe
  * (già Consegnato per GlobalCom, posta semplice, SEND non più in consegna)
  * dava un numero che non scendeva mai.
  */
-const CRON_DUE_SQL = [
+const cronDueSql = (sendStaleDays: number) => [
   // delivered con next_check_at impostato = riverifica una tantum (righe
   // valutate prima del flusso verifica+cookie, su dati ridotti di Poste).
   "t.status IN ('pending', 'delivered')",
@@ -70,6 +71,9 @@ const CRON_DUE_SQL = [
   POSTE_TRACKABLE_SERVICE_SQL,
   // SEND: finché PN la dà in consegna, più un ultimo controllo dopo il
   // cambio stato (backfillSend poi la chiude).
+  // SEND appena in consegna: quasi tutte si chiudono da sole con l'esito PN,
+  // controllarle toglieva posto a quelle ferme (~950 controlli al giorno).
+  `a.channel_type <> 'SEND' OR ${sendDeliveringSinceSql('a')} <= now() - interval '${sendStaleDays} days'`,
   "(a.channel_type <> 'SEND' OR a.send_status = 'DELIVERING' OR t.last_checked_at IS NULL OR t.last_checked_at < COALESCE(a.send_status_updated_at, a.created_at))",
 ].map((c) => `(${c})`).join(' AND ');
 
@@ -226,6 +230,16 @@ export class PostePostalTrackingService {
     return Number.isFinite(d) && d > 0 ? d : 30;
   }
 
+  /** SEND: verifica su Poste solo da N giorni di consegna (intero validato, finisce nel testo SQL). */
+  private async sendStaleDays(): Promise<number> {
+    const d = Math.floor(Number(await this.settings.get<number>('postalPosteTracking.sendStaleDays')));
+    return Number.isFinite(d) && d > 0 ? d : 15;
+  }
+
+  private async cronDueSql(): Promise<string> {
+    return cronDueSql(await this.sendStaleDays());
+  }
+
   /**
    * Ogni quanto si ricontrolla una raccomandata ancora senza esito. Poste
    * blocca dopo ~20 controlli per ~30 minuti (visto in produzione, anche a
@@ -287,7 +301,7 @@ export class PostePostalTrackingService {
   }
 
   /**
-   * Raccomandate SEND in consegna: codice della raccomandata dalla timeline
+   * Raccomandate SEND in consegna da almeno sendStaleDays giorni: codice della raccomandata dalla timeline
    * PN (registeredLetterCode, l'ultimo: un secondo tentativo ha un codice
    * nuovo e una riga sua; quella del tentativo prima esce dalla coda ma
    * resta, con esito e movimenti). Solo percorso, mai esito: l'esito
@@ -295,6 +309,7 @@ export class PostePostalTrackingService {
    * "non trovato" e si fermano col cambio stato PN (sotto).
    */
   async backfillSend(): Promise<number> {
+    const staleDays = await this.sendStaleDays();
     const rows = await this.repo.query(
       `INSERT INTO postal_poste_tracking (attempt_id, tracking_code, status, next_check_at, tracking_until)
        SELECT na.id, code.value, 'pending', now(), COALESCE(na.sent_at, na.created_at) + interval '90 days'
@@ -308,6 +323,7 @@ export class PostePostalTrackingService {
        ) code
        WHERE na.channel_type = 'SEND'
          AND na.send_status = 'DELIVERING'
+         AND ${sendDeliveringSinceSql('na')} <= now() - interval '${staleDays} days'
        ON CONFLICT (attempt_id, tracking_code) DO NOTHING
        RETURNING id`,
     );
@@ -321,13 +337,15 @@ export class PostePostalTrackingService {
     );
     // PN non è più "in consegna" e Poste è già stato interrogato dopo il
     // cambio stato: fine verifica (l'ultimo giro raccoglie i movimenti finali).
+    // Chiusa da PN prima della soglia: fine senza interrogare Poste.
     await this.repo.query(
       `UPDATE postal_poste_tracking t SET status = 'gave_up', next_check_at = NULL
        FROM notification_attempts na
        WHERE na.id = t.attempt_id AND na.channel_type = 'SEND' AND t.status = 'pending'
          AND COALESCE(na.send_status, '') <> 'DELIVERING'
-         AND t.last_checked_at IS NOT NULL AND t.last_error IS NULL
-         AND t.last_checked_at >= COALESCE(na.send_status_updated_at, na.created_at)`,
+         AND ((t.last_checked_at IS NOT NULL AND t.last_error IS NULL
+               AND t.last_checked_at >= COALESCE(na.send_status_updated_at, na.created_at))
+              OR COALESCE(na.send_status_updated_at, now()) < ${sendDeliveringSinceSql('na')} + interval '${staleDays} days')`,
     );
     // Righe entrate prima del filtro di formato (v1.16.0): un vettore diverso
     // da Poste non avrà mai movimenti su poste.it.
@@ -442,7 +460,7 @@ export class PostePostalTrackingService {
       .innerJoin(Campaign, 'c', 'c.id = r.campaign_id')
       // delivered con next_check_at impostato = riverifica una tantum (righe
       // valutate prima del flusso verifica+cookie, su dati ridotti di Poste).
-      .where(CRON_DUE_SQL)
+      .where(await this.cronDueSql())
       .orderBy(NEVER_CHECKED_FIRST_SQL, 'ASC')
       .addOrderBy('t.last_checked_at', 'ASC', 'NULLS FIRST')
       .addOrderBy('t.created_at', 'ASC')
@@ -672,7 +690,7 @@ export class PostePostalTrackingService {
          JOIN notification_attempts a ON a.id = t.attempt_id
          JOIN recipients r ON r.id = a.recipient_id
          JOIN campaigns c ON c.id = r.campaign_id
-        WHERE ${CRON_DUE_SQL}`,
+        WHERE ${await this.cronDueSql()}`,
     )) ?? [];
     const by = (s: string) => rows.find((r) => r.status === s);
     return {

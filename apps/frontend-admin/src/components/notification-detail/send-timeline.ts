@@ -22,7 +22,8 @@ export type SendTimelineTone = 'neutral' | 'ok' | 'ko' | 'warn';
 // PagoPA (pn-helpdesk-fe, src/model/notification.ts), senza la fase
 // "Fascicolo Chiuso" (l'esito finale è comunque quello). I codici A/B
 // (pre-esito, dematerializzazione) sono passaggi intermedi dello stesso
-// esito e non si mostrano: l'esito arriva con SEND_ANALOG_FEEDBACK.
+// esito: il pre-esito (A, o D per l'irreperibilità) si mostra solo finché non
+// arriva quello definitivo con SEND_ANALOG_FEEDBACK.
 const DELIVERY_CODES: Record<string, { title: string; tone: SendTimelineTone }> = {
   CON080: { title: 'Stampata e imbustata', tone: 'neutral' },
   // "Affido conservato": archiviata la copia conforme dell'avviso. Può
@@ -128,9 +129,45 @@ const CHANNEL_LABELS: Record<string, string> = {
   SERCQ: 'domicilio digitale SERCQ',
 };
 
-/** Codice intermedio (pre-esito "A" / dematerializzazione "B") di un esito: non mostrato. */
+/** Codice intermedio (pre-esito "A"/"D", dematerializzazione "B"/"E") di un esito. RECAG011A è la giacenza, non un esito. */
 function isIntermediateOutcome(code: string): boolean {
-  return /^REC[A-Z]+\d{3}[ABDE]$/.test(code);
+  return /^REC[A-Z]+\d{3}[ABDE]$/.test(code) && !DELIVERY_CODES[code];
+}
+
+const FINAL_LETTER: Record<string, string> = { A: 'C', D: 'F' };
+
+export interface PendingOutcome {
+  title: string;
+  at: string;
+  code: string;
+  /** Scansione della ricevuta già arrivata a SEND (codice B/E), esito non ancora confermato. */
+  receiptArrived?: true;
+}
+
+/**
+ * Esito comunicato dal recapitista ma non ancora confermato da SEND: l'ultimo
+ * codice A/D non seguito da SEND_ANALOG_FEEDBACK. Stessa regola in SQL nel
+ * backend (send-reminders.util.ts).
+ */
+export function pendingOutcomeOf(timeline: readonly SendTimelineEvent[] | null | undefined): PendingOutcome | null {
+  const time = (e: SendTimelineEvent) => new Date(e.at).getTime();
+  let last: SendTimelineEvent | null = null;
+  for (const e of timeline ?? []) {
+    if (e.category !== 'SEND_ANALOG_PROGRESS' || !e.code || !isIntermediateOutcome(e.code) || !FINAL_LETTER[e.code.slice(-1)]) continue;
+    if (!last || time(e) >= time(last)) last = e;
+  }
+  if (!last?.code) return null;
+  const { code, at } = last;
+  const since = time(last);
+  if ((timeline ?? []).some((e) => e.category === 'SEND_ANALOG_FEEDBACK' && time(e) >= since)) return null;
+  const base = code.slice(0, -1);
+  const receiptArrived = (timeline ?? []).some((e) => (e.code === `${base}B` || e.code === `${base}E`) && time(e) >= since);
+  return {
+    title: DELIVERY_CODES[base + FINAL_LETTER[code.slice(-1)]]?.title ?? 'Esito comunicato',
+    at,
+    code,
+    ...(receiptArrived ? { receiptArrived: true as const } : {}),
+  };
 }
 
 function attemptSuffix(e: SendTimelineEvent): string {
@@ -249,7 +286,16 @@ export function describeSendTimelineEvent(e: SendTimelineEvent, timeline: readon
     case 'SEND_SIMPLE_REGISTERED_LETTER':
       return { title: 'Raccomandata semplice di avviso affidata al recapitista', detail: sentTo(e, timeline), tone: 'neutral' };
     case 'SEND_ANALOG_PROGRESS': {
-      if (!e.code || isIntermediateOutcome(e.code)) return null;
+      if (!e.code) return null;
+      if (isIntermediateOutcome(e.code)) {
+        const pending = pendingOutcomeOf(timeline);
+        if (!pending || pending.code !== e.code || pending.at !== e.at) return null;
+        return {
+          title: `${pending.title}: in attesa ${pending.receiptArrived ? 'della conferma di SEND' : 'della ricevuta'}`,
+          detail: `Esito comunicato dal recapitista, non ancora valido: ${pending.receiptArrived ? 'SEND ha la ricevuta ma non ha ancora chiuso la verifica' : 'SEND attende la scansione della ricevuta'} · Codice evento ${e.code}`,
+          tone: 'warn',
+        };
+      }
       const known = DELIVERY_CODES[e.code];
       return known
         ? { title: known.title, detail: `Codice evento ${e.code}`, tone: known.tone }

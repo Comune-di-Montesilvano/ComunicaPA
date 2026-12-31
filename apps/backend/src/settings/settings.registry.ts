@@ -120,6 +120,8 @@ export const SETTING_DEFS = {
   'postalPosteTracking.cooldownMinutes': { type: 'number', default: 30 },
   // Invio "fermo": GlobalCom non lo dà consegnato e non lo aggiorna da N giorni → entra nella verifica Poste.
   'postalPosteTracking.staleDays': { type: 'number', default: 30 },
+  // SEND: verifica su Poste solo quelle in consegna da N giorni (prima l'esito arriva di norma da PN).
+  'postalPosteTracking.sendStaleDays': { type: 'number', default: 15 },
   // Ricontrollo di una raccomandata ancora senza esito ogni N giorni: Poste
   // regge circa 950 controlli al giorno (blocco dopo ~20 per ~30 minuti).
   'postalPosteTracking.recheckDays': { type: 'number', default: 1 },

@@ -20,6 +20,7 @@ import {
   type LegalAttentionKind,
   type LegalAttentionResult,
 } from './legal-attention.util.js';
+import { buildSendRemindersCsv, sendRemindersSql, type SendReminderRow } from './send-reminders.util.js';
 
 export interface LegalAttentionUser {
   username: string;
@@ -134,6 +135,19 @@ export class LegalAttentionService {
     };
     this.summaryCache.set(cacheKey, { at: Date.now(), value });
     return value;
+  }
+
+  private sendReminders(days: number, user: LegalAttentionUser): Promise<SendReminderRow[]> {
+    const isAdmin = user.role === 'admin';
+    return this.recipientRepo.query(sendRemindersSql(days, isAdmin ? '' : 'c.created_by = $1'), isAdmin ? [] : [user.username]);
+  }
+
+  async countSendReminders(days: number, user: LegalAttentionUser): Promise<{ count: number; days: number }> {
+    return { count: (await this.sendReminders(days, user)).length, days };
+  }
+
+  async exportSendReminders(days: number, user: LegalAttentionUser): Promise<string> {
+    return buildSendRemindersCsv(await this.sendReminders(days, user), new Date());
   }
 
   async getCampaignItems(campaignId: string, user: LegalAttentionUser, page: number, pageSize: number): Promise<{ items: LegalAttentionItem[]; total: number }> {

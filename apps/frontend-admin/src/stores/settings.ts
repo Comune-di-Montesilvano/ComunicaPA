@@ -128,6 +128,7 @@ export function useSettingsStore(apiFetch: ApiFetch, token: string | null, role:
   const [settPostalPosteIntervalSeconds, setSettPostalPosteIntervalSeconds] = useState('15');
   const [settPostalPosteCooldownMinutes, setSettPostalPosteCooldownMinutes] = useState('30');
   const [settPostalPosteStaleDays, setSettPostalPosteStaleDays] = useState('30');
+  const [settPostalPosteSendStaleDays, setSettPostalPosteSendStaleDays] = useState('15');
   const [settPostalPosteRecheckDays, setSettPostalPosteRecheckDays] = useState('1');
   const [settInadTestPurposeId, setSettInadTestPurposeId] = useState('');
   const [settInadProdPurposeId, setSettInadProdPurposeId] = useState('');
@@ -242,6 +243,7 @@ export function useSettingsStore(apiFetch: ApiFetch, token: string | null, role:
         setSettPostalPosteIntervalSeconds(String(s['postalPosteTracking.intervalSeconds'] ?? '15'));
         setSettPostalPosteCooldownMinutes(String(s['postalPosteTracking.cooldownMinutes'] ?? '30'));
         setSettPostalPosteStaleDays(String(s['postalPosteTracking.staleDays'] ?? '30'));
+        setSettPostalPosteSendStaleDays(String(s['postalPosteTracking.sendStaleDays'] ?? '15'));
         setSettPostalPosteRecheckDays(String(s['postalPosteTracking.recheckDays'] ?? '1'));
         setSettInadTestPurposeId(String(s['inad.test.purposeId'] ?? ''));
         setSettInadProdPurposeId(String(s['inad.prod.purposeId'] ?? ''));
@@ -320,6 +322,7 @@ export function useSettingsStore(apiFetch: ApiFetch, token: string | null, role:
     'postalPosteTracking.intervalSeconds': Number(settPostalPosteIntervalSeconds) || 15,
     'postalPosteTracking.cooldownMinutes': Number(settPostalPosteCooldownMinutes) || 30,
     'postalPosteTracking.staleDays': Number(settPostalPosteStaleDays) || 30,
+    'postalPosteTracking.sendStaleDays': Number(settPostalPosteSendStaleDays) || 15,
     'postalPosteTracking.recheckDays': Number(settPostalPosteRecheckDays) || 1,
     'inad.test.purposeId': settInadTestPurposeId,
     'inad.prod.purposeId': settInadProdPurposeId,
@@ -425,7 +428,7 @@ export function useSettingsStore(apiFetch: ApiFetch, token: string | null, role:
     setSettPdndTestResult, settInadCheckEnabled, setSettInadCheckEnabled, settPostalPosteTrackingEnabled,
     setSettPostalPosteTrackingEnabled, settPostalPosteIntervalSeconds, setSettPostalPosteIntervalSeconds,
     settPostalPosteCooldownMinutes, setSettPostalPosteCooldownMinutes, settPostalPosteStaleDays,
-    setSettPostalPosteStaleDays, settPostalPosteRecheckDays, setSettPostalPosteRecheckDays,
+    setSettPostalPosteStaleDays, settPostalPosteSendStaleDays, setSettPostalPosteSendStaleDays, settPostalPosteRecheckDays, setSettPostalPosteRecheckDays,
     settInadTestPurposeId, setSettInadTestPurposeId, settInadProdPurposeId, setSettInadProdPurposeId,
     settInadTesting, setSettInadTesting, settInadTestResult, setSettInadTestResult, settInadExtractCf,
     setSettInadExtractCf, settInadExtracting, setSettInadExtracting, settInadExtractResult,

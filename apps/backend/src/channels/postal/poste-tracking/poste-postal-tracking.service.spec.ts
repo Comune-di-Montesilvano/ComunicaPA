@@ -118,6 +118,19 @@ describe('PostePostalTrackingService', () => {
       expect(sql).toContain('t.last_checked_at >= COALESCE(na.send_status_updated_at, na.created_at)');
     });
 
+    it('soglia dalle Impostazioni, 15 giorni se assente o non valida', async () => {
+      await service.backfillSend();
+      expect(repo.query.mock.calls[0][0]).toContain("now() - interval '15 days'");
+      settingsValues['postalPosteTracking.sendStaleDays'] = 20;
+      repo.query.mockClear();
+      await service.backfillSend();
+      expect(repo.query.mock.calls[0][0]).toContain("now() - interval '20 days'");
+      settingsValues['postalPosteTracking.sendStaleDays'] = "1 day'; --";
+      repo.query.mockClear();
+      await service.backfillSend();
+      expect(repo.query.mock.calls[0][0]).toContain("now() - interval '15 days'");
+    });
+
     it('tick: inserisce anche le SEND', async () => {
       await service.tick();
       expect(repo.query.mock.calls.some((c: any[]) => String(c[0]).includes("na.send_status = 'DELIVERING'"))).toBe(true);
